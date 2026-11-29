@@ -59,6 +59,7 @@ test("orders proactive blocks after the existing context blocks", () => {
     proactivePreferences: "preferences",
     waitingOn: "follow-up",
     pendingSignals: "signal",
+    conversationPacing: "pacing",
   });
 
   assert.deepEqual(turn.context.blocks, [
@@ -67,6 +68,7 @@ test("orders proactive blocks after the existing context blocks", () => {
     { name: "proactive-preferences", content: "preferences" },
     { name: "waiting-on", content: "follow-up" },
     { name: "pending-signals", content: "signal" },
+    { name: "conversation-pacing", content: "pacing" },
   ]);
 });
 
@@ -77,6 +79,7 @@ test("omits empty context blocks", () => {
     proactivePreferences: "",
     waitingOn: "",
     pendingSignals: "",
+    conversationPacing: "",
   });
 
   assert.equal(turn.context.blocks, undefined);

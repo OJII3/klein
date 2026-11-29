@@ -265,7 +265,8 @@ function isDiscordMessage(value: unknown): value is DiscordMessage {
     typeof value.id === "string" &&
     Array.isArray(value.images) &&
     value.images.every((image) => isDiscordImageAttachment(image)) &&
-    (value.replyTo === undefined || isDiscordReplyReference(value.replyTo))
+    (value.replyTo === undefined || isDiscordReplyReference(value.replyTo)) &&
+    (value.mentionsSelf === undefined || typeof value.mentionsSelf === "boolean")
   );
 }
 

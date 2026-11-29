@@ -6,6 +6,7 @@ import {
   formatDiscordMessage,
   formatDiscordReply,
   formatDiscordUser,
+  isDiscordMessageAddressedToCharacter,
   resolveDiscordMentions,
   type DiscordChannelHistoryMessage,
   type DiscordRole,
@@ -197,5 +198,43 @@ test("resolves role mentions without changing unrelated numbers", () => {
       role: (roleId) => (roleId === role.id ? role : undefined),
     }),
     "@開発チーム の番号は123456です。<@&999999999999999999>",
+  );
+});
+
+test("detects whether a Discord message addresses the character", () => {
+  assert.equal(
+    isDiscordMessageAddressedToCharacter(
+      { author: user, content: "独り言", guildId: "guild-1" },
+      "クライン",
+    ),
+    false,
+  );
+  assert.equal(
+    isDiscordMessageAddressedToCharacter(
+      { author: user, content: "独り言", guildId: undefined },
+      "クライン",
+    ),
+    true,
+  );
+  assert.equal(
+    isDiscordMessageAddressedToCharacter(
+      { author: user, content: "これ見て", guildId: "guild-1", mentionsSelf: true },
+      "クライン",
+    ),
+    true,
+  );
+  assert.equal(
+    isDiscordMessageAddressedToCharacter(
+      { author: user, content: "クラインこれ見て", guildId: "guild-1" },
+      "クライン",
+    ),
+    true,
+  );
+  assert.equal(
+    isDiscordMessageAddressedToCharacter(
+      { author: bot, content: "クラインこれ見て", guildId: "guild-1", mentionsSelf: true },
+      "クライン",
+    ),
+    false,
   );
 });

@@ -9,6 +9,7 @@ export interface DiscordTurnContext {
   readonly proactivePreferences?: string;
   readonly waitingOn?: string;
   readonly pendingSignals?: string;
+  readonly conversationPacing?: string;
   /** Why: the owner session must tell its owner apart from an admitted non-owner speaker. */
   readonly audience?: "owner" | "bystander";
 }
@@ -74,7 +75,8 @@ export function createDiscordMessageAgentTurn(
       context.channelRule ||
       context.proactivePreferences ||
       context.waitingOn ||
-      context.pendingSignals
+      context.pendingSignals ||
+      context.conversationPacing
         ? {
             blocks: [
               ...(context.sharedMemory
@@ -89,6 +91,9 @@ export function createDiscordMessageAgentTurn(
               ...(context.waitingOn ? [{ name: "waiting-on", content: context.waitingOn }] : []),
               ...(context.pendingSignals
                 ? [{ name: "pending-signals", content: context.pendingSignals }]
+                : []),
+              ...(context.conversationPacing
+                ? [{ name: "conversation-pacing", content: context.conversationPacing }]
                 : []),
             ],
           }

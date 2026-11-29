@@ -61,7 +61,9 @@ function createHarness(
     AgentCoordinatorDependencies,
     | "channelSessionStateStore"
     | "accessPolicy"
+    | "characterName"
     | "ownerUserId"
+    | "sharedMemoryCoordinator"
     | "userMemoryCoordinator"
     | "userMemoryStore"
     | "proactive"
@@ -231,7 +233,7 @@ function createMessage(
   channelId: string,
   id: string,
   content: string,
-  options: Pick<DiscordMessage, "guildId" | "parentChannelId" | "threadId"> & {
+  options: Pick<DiscordMessage, "guildId" | "parentChannelId" | "threadId" | "mentionsSelf"> & {
     readonly author?: DiscordMessage["author"];
   } = {},
 ): DiscordMessage {
@@ -2091,5 +2093,64 @@ test("keeps bots and denied messages out of owner-channel message processing", a
   } finally {
     await ownerChannel.agentCoordinator.dispose();
     await deniedChannel.agentCoordinator.dispose();
+  }
+});
+
+test("suppresses consecutive unaddressed spontaneous replies and resets on mention", async () => {
+  const sharedMemoryEnqueued: string[] = [];
+  const harness = createHarness(
+    undefined,
+    undefined,
+    {
+      characterName: "クライン",
+      sharedMemoryCoordinator: {
+        async getContext() {
+          return undefined;
+        },
+        enqueue(message) {
+          sharedMemoryEnqueued.push(message.id);
+        },
+      },
+    },
+    undefined,
+    false,
+    true,
+  );
+
+  try {
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("channel-a", "m-1", "雑談1", { guildId: "guild-123" }),
+    );
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("channel-a", "m-2", "雑談2", { guildId: "guild-123" }),
+    );
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("channel-a", "m-3", "雑談3", { guildId: "guild-123" }),
+    );
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("channel-a", "m-4", "クラインこれどう思う", {
+        guildId: "guild-123",
+        mentionsSelf: true,
+      }),
+    );
+
+    const turns = harness.prompts.get("channel-a") ?? [];
+    assert.equal(turns.length, 3);
+    assert.equal(
+      turns[0]?.context.blocks?.some((block) => block.name === "conversation-pacing"),
+      undefined,
+    );
+    assert.equal(
+      turns[1]?.context.blocks?.some((block) => block.name === "conversation-pacing"),
+      true,
+    );
+    assert.equal(turns[2]?.event.id, "m-4");
+    assert.equal(
+      turns[2]?.context.blocks?.some((block) => block.name === "conversation-pacing"),
+      undefined,
+    );
+    assert.deepEqual(sharedMemoryEnqueued, ["m-1", "m-2", "m-3", "m-4"]);
+  } finally {
+    await harness.agentCoordinator.dispose();
   }
 });
