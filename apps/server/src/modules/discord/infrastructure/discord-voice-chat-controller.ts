@@ -24,9 +24,9 @@ import {
 export const VOICE_COMMAND = new SlashCommandBuilder()
   .setName("voice")
   .setDescription("VC音声を使った会話を開始・終了します")
+  .setDMPermission(false)
   .addSubcommand((command) => command.setName("join").setDescription("VCに参加して会話を開始"))
-  .addSubcommand((command) => command.setName("leave").setDescription("VCから退出して会話を終了"))
-  .toJSON();
+  .addSubcommand((command) => command.setName("leave").setDescription("VCから退出して会話を終了"));
 
 export interface VoiceCaptureSession {
   start(): Promise<void>;

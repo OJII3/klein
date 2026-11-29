@@ -16,6 +16,7 @@
     "build:web": "bun run --filter @klein/web build",
     "dev:web": "bun run --filter @klein/web dev",
     "generate:config-schema": "bun apps/server/scripts/generate-config-schema.ts && bun fmt config/config.schema.json",
+    "generate:discord-commands": "bun apps/server/scripts/generate-discord-commands-reference.ts",
     "inspect:context": "bun apps/server/scripts/inspect-context.ts",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",

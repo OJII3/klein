@@ -2,7 +2,6 @@ import {
   ActionRowBuilder,
   ModalBuilder,
   PermissionFlagsBits,
-  SlashCommandBuilder,
   TextInputBuilder,
   TextInputStyle,
   type ApplicationCommandDataResolvable,
@@ -31,39 +30,12 @@ import {
 } from "./discord-component-message";
 import type { DiscordChannelLink, DiscordChannelLinkTarget } from "../domain/discord-channel-link";
 import type { DiscordChannelLinkCommandInteraction } from "./discord-channel-link-requester";
+import { createDiscordCommands } from "./discord-command-catalog";
 import {
   DiscordVoiceChatController,
-  VOICE_COMMAND,
   type VoiceChatCommandInteraction,
 } from "./discord-voice-chat-controller";
 
-const OPERATING_MODE_COMMAND = new SlashCommandBuilder()
-  .setName("status")
-  .setDescription("Botの稼働状態を変更します")
-  .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-  .setDMPermission(false)
-  .addSubcommand((subcommand) => subcommand.setName("idle").setDescription("Botを一時停止します"))
-  .addSubcommand((subcommand) => subcommand.setName("online").setDescription("Botを再開します"));
-const CHANNEL_RULE_COMMAND = new SlashCommandBuilder()
-  .setName("rule")
-  .setDescription("このチャンネルまたはスレッドのルールを編集します")
-  .setDefaultMemberPermissions(PermissionFlagsBits.UseApplicationCommands)
-  .setDMPermission(false);
-const ALLOWED_CHANNELS_COMMAND = new SlashCommandBuilder()
-  .setName("channels")
-  .setDescription("このサーバーで明示的に許可されたチャンネルとスレッドを表示します")
-  .setDefaultMemberPermissions(PermissionFlagsBits.UseApplicationCommands)
-  .setDMPermission(false);
-const CHANNEL_LINK_COMMAND = new SlashCommandBuilder()
-  .setName("link")
-  .setDescription("この場所をあなたのチャンネルとして登録します")
-  .setDefaultMemberPermissions(PermissionFlagsBits.UseApplicationCommands)
-  .setDMPermission(false);
-const CHANNEL_UNLINK_COMMAND = new SlashCommandBuilder()
-  .setName("unlink")
-  .setDescription("この場所のユーザーリンクを解除します")
-  .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-  .setDMPermission(false);
 const CHANNEL_RULE_MODAL_ID = "channel-rule-edit";
 const CHANNEL_RULE_INPUT_ID = "channel-rule";
 const OPERATING_MODE_REJECTION_MESSAGES: Readonly<
@@ -194,14 +166,7 @@ export class DiscordJsInteractionHandler {
     private readonly secretRequester?: Pick<DiscordSecretRequester, "handleModalSubmit">,
   ) {
     this.channelRuleCommand = new DiscordChannelRuleCommand(channelRuleStore);
-    this.commands = [
-      OPERATING_MODE_COMMAND,
-      CHANNEL_RULE_COMMAND,
-      ALLOWED_CHANNELS_COMMAND,
-      CHANNEL_LINK_COMMAND,
-      CHANNEL_UNLINK_COMMAND,
-      ...(voiceChatController ? [VOICE_COMMAND] : []),
-    ];
+    this.commands = createDiscordCommands({ voiceChatEnabled: voiceChatController !== undefined });
   }
 
   async handle(interaction: DiscordHandlerInteraction): Promise<void> {
