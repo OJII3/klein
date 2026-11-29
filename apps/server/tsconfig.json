@@ -12,6 +12,9 @@
   "include": [
     "src/**/*.ts",
     "scripts/build.ts",
+    "scripts/discord-command-reference.ts",
+    "scripts/discord-command-reference.test.ts",
+    "scripts/generate-discord-commands-reference.ts",
     "scripts/install-systemd-user-unit.ts",
     "scripts/systemd-user-unit.ts",
     "scripts/systemd-user-unit.test.ts"

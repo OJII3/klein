@@ -1314,7 +1314,13 @@ test("loads skills from the default profile directory", async () => {
       .getSkills()
       .skills.map((skill) => skill.name)
       .toSorted(),
-    ["browser-use", "coding-task", "honkai-character-dialogue", "self-improvement"],
+    [
+      "browser-use",
+      "capability-guide",
+      "coding-task",
+      "honkai-character-dialogue",
+      "self-improvement",
+    ],
   );
   assert.deepEqual(loader.getSkills().diagnostics, []);
 });
@@ -1364,6 +1370,7 @@ test("loads yachiyo profile and shared skills without diagnostics", async () => 
       .toSorted(),
     [
       "browser-use",
+      "capability-guide",
       "coding-task",
       "discord-conversation",
       "grounded-research",
