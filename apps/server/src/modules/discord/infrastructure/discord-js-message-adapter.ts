@@ -93,8 +93,10 @@ export class DiscordJsMessageAdapter implements DiscordGatewayMessageReader {
     const thread = message.channel.isThread() ? message.channel : undefined;
     const channelName =
       "name" in message.channel && typeof message.channel.name === "string"
-        ? message.channel.name
+        ? message.channel.name.trim()
         : "";
+    const guildName = message.guild?.name?.trim() ?? "";
+    const parentChannelName = thread?.parent?.name?.trim() ?? "";
 
     return {
       occurredAt: message.createdAt.toISOString(),
@@ -103,9 +105,11 @@ export class DiscordJsMessageAdapter implements DiscordGatewayMessageReader {
       ...(channelName ? { channelName } : {}),
       content: this.normalizeMessageContent(message),
       guildId: message.guildId ?? undefined,
+      ...(guildName ? { guildName } : {}),
       id: message.id,
       images: [],
       parentChannelId: thread?.parentId ?? undefined,
+      ...(parentChannelName ? { parentChannelName } : {}),
       threadId: thread?.id,
     };
   }

@@ -70,12 +70,35 @@ test("preserves the original Discord message timestamp including milliseconds", 
   const adapter = new DiscordJsMessageAdapter();
   const message = createMessageStub({
     channel: { id: "public", isThread: () => false, name: "general" },
+    guild: { name: "Test Guild" },
     createdAt: new Date("2026-10-14T18:30:42.123+09:00"),
   });
 
   const event = adapter.toDiscordMessage(message);
   assert.equal(event.channelName, "general");
+  assert.equal(event.guildName, "Test Guild");
   assert.equal(event.occurredAt, "2026-10-14T09:30:42.123Z");
+});
+
+test("captures parentChannelName and guildName on thread messages", () => {
+  const adapter = new DiscordJsMessageAdapter();
+  const message = createMessageStub({
+    channelId: "thread-1",
+    channel: {
+      id: "thread-1",
+      isThread: () => true,
+      name: "klein-thread",
+      parentId: "parent-1",
+      parent: { name: "times-ojii3" },
+    },
+    guild: { name: "Home Server" },
+  });
+
+  const event = adapter.toDiscordMessage(message);
+  assert.equal(event.guildName, "Home Server");
+  assert.equal(event.parentChannelName, "times-ojii3");
+  assert.equal(event.channelName, "klein-thread");
+  assert.equal(event.threadId, "thread-1");
 });
 
 test("maps history messages with attachment names and URLs", () => {

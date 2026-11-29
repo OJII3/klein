@@ -28,13 +28,16 @@ export interface DiscordMessage {
   readonly channelId: string;
   readonly channelName?: string;
   readonly guildId?: string;
+  readonly guildName?: string;
   readonly parentChannelId?: string;
+  readonly parentChannelName?: string;
   readonly threadId?: string;
   readonly author: DiscordUser;
   readonly content: string;
   readonly id: string;
   readonly images: readonly DiscordImageAttachment[];
   readonly replyTo?: DiscordReplyReference;
+  readonly mentionsSelf?: boolean;
 }
 
 export interface DiscordMessageLocator {
@@ -132,4 +135,16 @@ export function resolveDiscordMentions(
     const user = resolvers.user(id);
     return user ? `@${formatDiscordUser(user)}` : mention;
   });
+}
+
+export function isDiscordMessageAddressedToCharacter(
+  message: Pick<DiscordMessage, "guildId" | "author" | "mentionsSelf" | "content">,
+  characterName?: string,
+): boolean {
+  if (message.author.bot) return false;
+  if (message.guildId === undefined) return true;
+  if (message.mentionsSelf) return true;
+  const trimmedName = characterName?.trim();
+  if (!trimmedName) return false;
+  return message.content.toLowerCase().includes(trimmedName.toLowerCase());
 }

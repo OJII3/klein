@@ -23,6 +23,7 @@ export interface DiscordGatewayChannel {
   readonly id: string;
   readonly name?: string | null;
   readonly parentId?: string | null;
+  readonly parent?: { readonly name?: string | null } | null;
   isThread(): boolean;
 }
 
@@ -30,6 +31,7 @@ export interface DiscordGatewayMessage {
   readonly id: string;
   readonly channelId: string;
   readonly guildId: string | null;
+  readonly guild?: { readonly name?: string | null } | null;
   readonly content: string;
   readonly createdAt: Date;
   readonly author: DiscordGatewayUser;

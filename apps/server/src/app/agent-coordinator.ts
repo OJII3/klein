@@ -4,8 +4,12 @@ import type { AgentEvent } from "@agents/core/agent-event";
 import type { AgentTurnProgress } from "@agents/core/agent-runtime";
 import type { WorkerControl, WorkerResult } from "@agents/core/worker-agent";
 import type { DiscordConversationAgent } from "@agents/discord/discord-agent";
+import { formatDiscordLocationContext } from "@agents/discord/discord-message-agent-turn";
 import type { DiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
-import type { DiscordMessage } from "@modules/discord/domain/discord-message";
+import {
+  isDiscordMessageAddressedToCharacter,
+  type DiscordMessage,
+} from "@modules/discord/domain/discord-message";
 import type { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import type { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
@@ -44,6 +48,10 @@ import type { ConversationInboxStore, InboxItem, InboxItemOutcome } from "./conv
 import { ScheduledTaskDeliveryCoordinator } from "./scheduled-task-delivery-coordinator";
 import type { ClosedWorker } from "./worker-agent-coordinator";
 import { SessionSpeakerTracker } from "./session-speaker-tracker";
+import {
+  ConversationPacingTracker,
+  formatSpontaneousReplyPacingGuidance,
+} from "./conversation-pacing";
 
 const MAX_INBOX_ATTEMPTS = 3;
 const HOUR_MS = 60 * 60 * 1_000;
@@ -52,6 +60,7 @@ export interface AgentCoordinatorDependencies {
   readonly channelApi: DiscordChannelApi;
   readonly accessPolicy?: DiscordAccessPolicy;
   readonly workers: WorkerControl;
+  readonly characterName?: string;
   readonly ownerUserId?: string;
   readonly createDiscordAgent: (
     channelId: string,
@@ -87,6 +96,7 @@ export class AgentCoordinator {
   private readonly logger: Logger;
   private readonly sessionManager: ChannelSessionManager<DiscordConversationAgent>;
   private readonly sessionSpeakers = new SessionSpeakerTracker();
+  private readonly conversationPacing = new ConversationPacingTracker();
   private readonly scheduledTaskDeliveryCoordinator: ScheduledTaskDeliveryCoordinator;
   private drainsEnabled = false;
 
@@ -333,6 +343,7 @@ export class AgentCoordinator {
 
   async dispose(): Promise<void> {
     this.sessionSpeakers.clear();
+    this.conversationPacing.clear();
     await this.sessionManager.dispose();
   }
 
@@ -511,6 +522,26 @@ export class AgentCoordinator {
     const startedAt = Date.now();
     logger.debug({ event: "discord_message_processing_started" }, "Processing Discord message");
     try {
+      const addressedToSelf = isDiscordMessageAddressedToCharacter(
+        message,
+        this.dependencies.characterName,
+      );
+      const pacing = this.conversationPacing.evaluateIncoming(message.channelId, {
+        addressedToSelf,
+        fromBot: message.author.bot,
+      });
+      if (pacing.action === "suppress") {
+        logger.debug(
+          {
+            event: "conversation_spontaneous_reply_suppressed",
+            channelId: message.channelId,
+            messageId: message.id,
+          },
+          "Skipped unaddressed Discord message during spontaneous reply cooldown",
+        );
+        return "done";
+      }
+
       await this.sessionManager.runTurn(
         conversationKey,
         accessScope,
@@ -531,8 +562,24 @@ export class AgentCoordinator {
           const proactive = bystander
             ? undefined
             : await this.resolveProactiveContext(message.channelId, accessScope, logger);
+          const locationAccess =
+            message.guildId === undefined
+              ? ownerFeaturesAllowed
+                ? "owner direct message"
+                : linkedUser
+                  ? "linked user direct message"
+                  : "direct message"
+              : ownerFeaturesAllowed
+                ? "owner channel"
+                : bystander
+                  ? "owner channel (bystander speaker)"
+                  : linkedUser
+                    ? "linked user private channel"
+                    : "public channel";
+          const location = formatDiscordLocationContext(message, locationAccess);
           const sentBefore = agent.getSentMessageCount?.();
           await agent.promptMessage(message, {
+            location,
             userMemory,
             sharedMemory,
             channelRule,
@@ -542,6 +589,18 @@ export class AgentCoordinator {
             ...(proactive?.preferences ? { proactivePreferences: proactive.preferences } : {}),
             ...(proactive?.waitingOn ? { waitingOn: proactive.waitingOn } : {}),
             ...(proactive?.pendingSignals ? { pendingSignals: proactive.pendingSignals } : {}),
+            ...(pacing.action === "allow-with-caution"
+              ? {
+                  conversationPacing: formatSpontaneousReplyPacingGuidance(pacing.consecutiveCount),
+                }
+              : {}),
+          });
+          const sentAfter = agent.getSentMessageCount?.();
+          this.conversationPacing.recordOutcome(message.channelId, {
+            addressedToSelf,
+            sentReply:
+              sentBefore !== undefined && sentAfter !== undefined && sentAfter > sentBefore,
+            fromBot: message.author.bot,
           });
           await this.surfacePendingSignalsAfterReply(
             message.channelId,

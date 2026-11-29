@@ -601,6 +601,7 @@ export async function bootstrapApplication(): Promise<void> {
     : undefined;
   agentCoordinator = new AgentCoordinator({
     accessPolicy: discordAccessPolicy,
+    characterName: profile.characterName,
     workers: workerAgentCoordinator,
     ownerUserId,
     createDiscordAgent,

@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { createDiscordAccessPolicy, type DiscordAccess } from "../domain/discord-access-policy";
 import type { DiscordChannelAccessRequest } from "../domain/discord-access-request";
-import type { DiscordMessage } from "../domain/discord-message";
+import type { DiscordMessage, DiscordReplyReference } from "../domain/discord-message";
 import type {
   DiscordGatewayMessage,
   DiscordGatewayMessageReader,
@@ -71,7 +71,11 @@ function createMessage(
   };
 }
 
-function createReader(hasImage = false, onFetchImages?: () => void): DiscordGatewayMessageReader {
+function createReader(
+  hasImage = false,
+  onFetchImages?: () => void,
+  replyTo?: DiscordReplyReference,
+): DiscordGatewayMessageReader {
   return {
     hasSupportedImageAttachment: (message) =>
       [...message.attachments.values()].some((attachment) =>
@@ -102,7 +106,7 @@ function createReader(hasImage = false, onFetchImages?: () => void): DiscordGate
           ]
         : [];
     },
-    fetchReplyReference: async () => undefined,
+    fetchReplyReference: async () => replyTo,
   };
 }
 
@@ -116,6 +120,7 @@ function createIngest(
     requestAccess?: (request: DiscordChannelAccessRequest) => Promise<void>;
     selfUserId?: string;
     onFetchImages?: () => void;
+    replyTo?: DiscordReplyReference;
   } = {},
 ) {
   const delivered: DiscordMessage[] = [];
@@ -128,7 +133,7 @@ function createIngest(
       },
       options.ownerUserId,
     ),
-    reader: createReader(options.hasImage, options.onFetchImages),
+    reader: createReader(options.hasImage, options.onFetchImages, options.replyTo),
     selfUserId: () => options.selfUserId ?? "bot-123",
     canAccept: options.canAccept ?? (() => true),
     onMessage:
@@ -256,4 +261,22 @@ test("does not ask the owner without a mention and stops when acceptance is clos
   accepting = false;
   assert.equal(await closed.ingest.handle(createMessage()), false);
   assert.equal(closed.delivered.length, 0);
+});
+
+test("marks mentionsSelf when a message mentions or replies to the bot", async () => {
+  const plainHarness = createIngest();
+  const replyHarness = createIngest({
+    replyTo: {
+      id: "bot-msg",
+      author: { bot: true, id: "bot-123", username: "klein", displayName: "クライン" },
+    },
+  });
+
+  await plainHarness.ingest.handle(createMessage({ content: "雑談" }));
+  await plainHarness.ingest.handle(createMessage({ mentionsBot: true }));
+  await replyHarness.ingest.handle(createMessage({ content: "なるほど" }));
+
+  assert.equal(plainHarness.delivered[0]?.mentionsSelf, undefined);
+  assert.equal(plainHarness.delivered[1]?.mentionsSelf, true);
+  assert.equal(replyHarness.delivered[0]?.mentionsSelf, true);
 });

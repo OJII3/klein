@@ -258,14 +258,17 @@ function isDiscordMessage(value: unknown): value is DiscordMessage {
     typeof value.channelId === "string" &&
     (value.channelName === undefined || typeof value.channelName === "string") &&
     (value.guildId === undefined || typeof value.guildId === "string") &&
+    (value.guildName === undefined || typeof value.guildName === "string") &&
     (value.parentChannelId === undefined || typeof value.parentChannelId === "string") &&
+    (value.parentChannelName === undefined || typeof value.parentChannelName === "string") &&
     (value.threadId === undefined || typeof value.threadId === "string") &&
     isDiscordUser(value.author) &&
     typeof value.content === "string" &&
     typeof value.id === "string" &&
     Array.isArray(value.images) &&
     value.images.every((image) => isDiscordImageAttachment(image)) &&
-    (value.replyTo === undefined || isDiscordReplyReference(value.replyTo))
+    (value.replyTo === undefined || isDiscordReplyReference(value.replyTo)) &&
+    (value.mentionsSelf === undefined || typeof value.mentionsSelf === "boolean")
   );
 }
 

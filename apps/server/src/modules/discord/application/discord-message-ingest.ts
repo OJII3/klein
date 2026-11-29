@@ -68,10 +68,16 @@ export class DiscordMessageIngest {
     if (!this.dependencies.canAccept()) return false;
     if (!content && images.length === 0) return false;
 
+    const selfUserId = this.dependencies.selfUserId();
+    const mentionsSelf = Boolean(
+      selfUserId && (message.mentions.users.has(selfUserId) || replyTo?.author?.id === selfUserId),
+    );
+
     await this.dependencies.onMessage({
       ...normalizedMessage,
       images,
       replyTo,
+      ...(mentionsSelf ? { mentionsSelf: true } : {}),
     });
     return true;
   }
