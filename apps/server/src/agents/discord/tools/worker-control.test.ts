@@ -230,6 +230,10 @@ test("describes worker capabilities that the conversation scope grants", () => {
   );
 
   assert.match(publicTools.workerStart.description, /Prefer worker_start/);
+  assert.equal(publicTools.workerStart.exposure, "direct");
+  assert.equal(publicTools.workerSend.exposure, "deferred");
+  assert.equal(publicTools.workerClose.exposure, "deferred");
+  assert.equal(publicTools.workerList.exposure, "deferred");
   assert.match(publicTools.workerStart.description, /rough, short handoff/);
   assert.match(publicTools.workerStart.description, /no limit on workers/i);
   assert.doesNotMatch(

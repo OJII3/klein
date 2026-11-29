@@ -47,7 +47,7 @@ export function createWorkerControlTools(
             "A brief, rough handoff for the worker (goal or next step). Do not repeat background, URLs, or message IDs that are already in this conversation.",
         }),
       }),
-      exposure: "deferred",
+      exposure: "direct",
       async execute(_toolCallId, params) {
         const contextSessionFile = sessionFilePath?.();
         const workerId = await target.start({
