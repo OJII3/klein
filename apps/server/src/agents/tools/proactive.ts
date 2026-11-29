@@ -243,6 +243,7 @@ export function createProactiveTools(
           details: {
             signals: signals.map((signal) => ({
               id: signal.id,
+              title: signal.title,
               topic: signal.topic,
               summary: signal.summary,
               urgency: signal.urgency,
@@ -279,6 +280,7 @@ export function createProactiveTools(
 function formatSignalLine(signal: ProactiveSignal): string {
   return [
     `ID: ${signal.id}`,
+    `タイトル: ${normalizeInlineText(signal.title)}`,
     `話題: ${normalizeInlineText(signal.topic)}`,
     `要約: ${normalizeInlineText(signal.summary)}`,
     `緊急度: ${signal.urgency}`,

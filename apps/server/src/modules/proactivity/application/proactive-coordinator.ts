@@ -44,6 +44,7 @@ import {
 import type { FollowUpStore } from "../ports/follow-up-store";
 import type { ProactivePreferenceStore } from "../ports/proactive-preference-store";
 import type { ProactiveSignalStore } from "../ports/proactive-signal-store";
+import type { SignalTitleGenerator } from "../ports/signal-title-generator";
 
 const MAX_WAITING_ON_LINES = 8;
 const MAX_PENDING_SIGNALS = 5;
@@ -61,6 +62,7 @@ export interface ProactiveCoordinatorOptions {
   readonly scheduledTaskStore: ScheduledTaskStore;
   readonly workers: Pick<WorkerControl, "list">;
   readonly defaults: ProactivePolicyDefaults;
+  readonly titleGenerator?: SignalTitleGenerator;
   readonly onSignalSurfaced?: (
     signal: ProactiveSignal,
     mode: ProactiveDeliveryMode,
@@ -161,6 +163,7 @@ export class ProactiveCoordinator {
       audience: watch.accessScope === "public" ? "public" : "owner",
       source: { kind: "watch", ref: watch.id },
       topic: watch.name,
+      title: normalizeInlineText(watch.name),
       summary: watch.message,
       ...(evidenceText.length > 0 ? { evidence: { text: evidenceText } } : {}),
       urgency: watch.priority === "urgent" ? "now" : "today",
@@ -198,6 +201,7 @@ export class ProactiveCoordinator {
       audience: input.accessScope === "public" ? "public" : "owner",
       source: { kind: "goal", ref: input.goalId },
       topic: input.topic,
+      title: normalizeInlineText(input.topic),
       summary,
       urgency,
       ...(input.delivery !== undefined ? { requestedMode: input.delivery } : {}),
@@ -241,16 +245,44 @@ export class ProactiveCoordinator {
       publicChannel: signal.accessScope === "public",
       deliveredToday,
     });
-    const queued: ProactiveSignal = { ...signal, delivery: { mode: decision.mode } };
 
     if (decision.mode === "silent") {
-      const surfaced = markSignalSurfaced(queued, "silent", now);
+      const surfaced = markSignalSurfaced(signal, "silent", now);
       await this.options.signalStore.create(surfaced);
       return { decision, signal: surfaced };
     }
 
+    const queued: ProactiveSignal = {
+      ...signal,
+      title: await this.resolveSignalTitle(signal),
+      delivery: { mode: decision.mode },
+    };
     await this.options.signalStore.create(queued);
     return { decision, signal: queued };
+  }
+
+  private async resolveSignalTitle(signal: ProactiveSignal): Promise<string> {
+    const generator = this.options.titleGenerator;
+    if (!generator) return normalizeInlineText(signal.topic);
+
+    try {
+      const title = normalizeInlineText(
+        await generator.generateTitle({
+          source: signal.source,
+          topic: signal.topic,
+          summary: signal.summary,
+          ...(signal.evidence !== undefined ? { evidence: signal.evidence } : {}),
+        }),
+      );
+      if (title.length > 0) return title;
+      throw new Error("The signal title generator returned an empty title.");
+    } catch (error) {
+      this.options.logger?.warn(
+        { err: error, event: "proactive_signal_title_failed", signalId: signal.id },
+        "Failed to generate a signal title",
+      );
+      return normalizeInlineText(signal.topic);
+    }
   }
 
   async collectDueDigests(now: number): Promise<readonly ProactiveDigestBatch[]> {
@@ -615,4 +647,8 @@ function isEmptyPreferences(preferences: ProactivePreferences): boolean {
 
 function japanDayStartIso(now: number): string {
   return new Date(`${japanDateKey(now)}T00:00:00+09:00`).toISOString();
+}
+
+function normalizeInlineText(value: string): string {
+  return value.replaceAll(/\s+/gu, " ").trim();
 }

@@ -37,6 +37,7 @@ const digestSignal: ProactiveSignal = {
   audience: "owner",
   source: { kind: "watch", ref: "watch-1" },
   topic: "在庫監視",
+  title: "在庫が3個に減少",
   summary: "在庫が3個になりました",
   urgency: "digest",
   dedupeKey: "dedupe-1",

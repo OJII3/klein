@@ -20,6 +20,7 @@ const signalBase: ProactiveSignal = {
   audience: "owner",
   source: { kind: "watch", ref: "watch-1" },
   topic: "weather",
+  title: "雨の予報",
   summary: "雨が降りそう",
   urgency: "today",
   dedupeKey: "dedupe-a",
@@ -74,6 +75,7 @@ test("maps stored proactivity records into a newest-first Web UI snapshot", asyn
       ...signalBase,
       id: "signal-b",
       dedupeKey: "dedupe-b",
+      title: "夕方の大雨",
       observedAt: "2026-11-20T02:00:00.000Z",
       status: "surfaced",
       evidence: { url: "https://example.com/weather" },
@@ -119,6 +121,7 @@ test("maps stored proactivity records into a newest-first Web UI snapshot", asyn
     ["signal-b", "signal-c"],
   );
   assert.equal(snapshot.signalsTruncated, true);
+  assert.equal(snapshot.signals[0]?.title, "夕方の大雨");
   assert.deepEqual(snapshot.signals[0]?.evidence, { url: "https://example.com/weather" });
   assert.equal(snapshot.signals[0]?.deliveryMode, "attach");
   assert.equal(snapshot.signals[0]?.surfacedAt, "2026-11-20T02:10:00.000Z");

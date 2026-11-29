@@ -62,6 +62,7 @@ import { resolveProactivityConfig } from "@modules/proactivity/application/proac
 import { FileFollowUpStore } from "@modules/proactivity/infrastructure/file-follow-up-store";
 import { FileProactivePreferenceStore } from "@modules/proactivity/infrastructure/file-proactive-preference-store";
 import { FileProactiveSignalStore } from "@modules/proactivity/infrastructure/file-proactive-signal-store";
+import { PiSignalTitleGenerator } from "@modules/proactivity/infrastructure/pi-signal-title-generator";
 import { InitiativeCoordinator } from "@modules/initiative/application/initiative-coordinator";
 import { resolveInitiativeConfig } from "@modules/initiative/application/initiative-config";
 import { FileInitiativeGoalStore } from "@modules/initiative/infrastructure/file-initiative-goal-store";
@@ -401,6 +402,7 @@ export async function bootstrapApplication(): Promise<void> {
   const proactiveFollowUpStore = new FileFollowUpStore(proactivityConfig.followUpDirectory);
   const proactiveSignalStore = new FileProactiveSignalStore(proactivityConfig.signalDirectory);
   let initiativeCoordinator: InitiativeCoordinator | undefined;
+  const signalTitleLlm = initiativeConfig.enabled ? initiativeConfig.llm : config.llm;
   const proactiveCoordinator = proactivityConfig.enabled
     ? new ProactiveCoordinator({
         preferenceStore: proactivePreferenceStore,
@@ -409,6 +411,10 @@ export async function bootstrapApplication(): Promise<void> {
         scheduledTaskStore,
         workers: workerAgentCoordinator,
         defaults: proactivityConfig.defaults,
+        titleGenerator: new PiSignalTitleGenerator(
+          modelRuntime,
+          resolveConfiguredModel(signalTitleLlm.provider, signalTitleLlm.model, modelRuntime),
+        ),
         onSignalSurfaced: async (signal, _mode, now) => {
           if (signal.source.kind !== "goal" || signal.source.ref === undefined) return;
           await initiativeCoordinator?.markResultDelivered(signal.source.ref, now);

@@ -36,6 +36,7 @@ const signal: ProactiveSignal = {
   audience: "owner",
   source: { kind: "watch", ref: "watch-1" },
   topic: "在庫監視",
+  title: "在庫減少",
   summary: "在庫が3個になりました",
   urgency: "today",
   dedupeKey: "dedupe-1",
@@ -322,8 +323,24 @@ test("lists queued signals and dismisses them by id", async () => {
 
   const list = await tools[4].execute("tool-call", {}, undefined, undefined, ctx);
   assert.deepEqual(textOf(list).split("\n"), [
-    "ID: signal-1 / 話題: 在庫監視 / 要約: 在庫が3個になりました / 緊急度: today",
-    "ID: signal-2 / 話題: 在庫監視 / 要約: 二つ目 / 緊急度: today",
+    "ID: signal-1 / タイトル: 在庫減少 / 話題: 在庫監視 / 要約: 在庫が3個になりました / 緊急度: today",
+    "ID: signal-2 / タイトル: 在庫減少 / 話題: 在庫監視 / 要約: 二つ目 / 緊急度: today",
+  ]);
+  assert.deepEqual(list.details.signals, [
+    {
+      id: "signal-1",
+      title: "在庫減少",
+      topic: "在庫監視",
+      summary: "在庫が3個になりました",
+      urgency: "today",
+    },
+    {
+      id: "signal-2",
+      title: "在庫減少",
+      topic: "在庫監視",
+      summary: "二つ目",
+      urgency: "today",
+    },
   ]);
 
   const empty = createProactiveTools(

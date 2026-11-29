@@ -532,6 +532,7 @@ function makeSignal(): ProactiveSignal {
     audience: "owner",
     source: { kind: "goal", ref: "goal-1" },
     topic: "店を調べる",
+    title: "候補店を3軒発見",
     summary: "店を3軒見つけた",
     urgency: "today",
     dedupeKey: "signal-dedupe",

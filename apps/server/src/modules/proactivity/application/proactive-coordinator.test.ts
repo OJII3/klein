@@ -18,6 +18,7 @@ import { markSignalSurfaced, type ProactiveSignal } from "../domain/proactive-si
 import { FileFollowUpStore } from "../infrastructure/file-follow-up-store";
 import { FileProactivePreferenceStore } from "../infrastructure/file-proactive-preference-store";
 import { FileProactiveSignalStore } from "../infrastructure/file-proactive-signal-store";
+import type { SignalTitleInput } from "../ports/signal-title-generator";
 import { ProactiveCoordinator, type ProactiveCoordinatorOptions } from "./proactive-coordinator";
 
 const NOW = Date.parse("2026-11-20T12:00:00.000Z");
@@ -90,6 +91,7 @@ function makeSignal(id: string, overrides: Partial<ProactiveSignal> = {}): Proac
     audience: "owner",
     source: { kind: "watch", ref: "watch-1" },
     topic: "在庫監視",
+    title: "在庫監視",
     summary: `候補 ${id}`,
     urgency: "today",
     dedupeKey: `dedupe-${id}`,
@@ -113,6 +115,7 @@ async function withCoordinator(
     readonly workerInfos?: readonly WorkerInfo[];
     readonly now?: number;
     readonly defaults?: ProactivePolicyDefaults;
+    readonly titleGenerator?: ProactiveCoordinatorOptions["titleGenerator"];
     readonly onSignalSurfaced?: ProactiveCoordinatorOptions["onSignalSurfaced"];
   } = {},
 ): Promise<void> {
@@ -131,6 +134,7 @@ async function withCoordinator(
     scheduledTaskStore,
     workers,
     defaults: options.defaults ?? DEFAULT_POLICY_DEFAULTS,
+    ...(options.titleGenerator ? { titleGenerator: options.titleGenerator } : {}),
     ...(options.onSignalSurfaced ? { onSignalSurfaced: options.onSignalSurfaced } : {}),
     now: () => options.now ?? NOW,
   });
@@ -440,6 +444,97 @@ test("turns a watch wake into a queued signal and ignores a duplicate", async ()
     assert.equal(duplicate.signal.id, first.signal.id);
     assert.deepEqual(await signalStore.listAllQueued(), [first.signal]);
   });
+});
+
+test("stores a title generated from the watch signal", async () => {
+  const inputs: SignalTitleInput[] = [];
+  await withCoordinator(
+    async ({ coordinator, signalStore }) => {
+      const result = await coordinator.ingestWatchSignal({
+        watch: watchTask,
+        output: "在庫が3個になりました",
+        now: NOW,
+      });
+
+      assert.equal(result.signal.title, "在庫が3個");
+      assert.equal((await signalStore.get(result.signal.id))?.title, "在庫が3個");
+      assert.deepEqual(inputs, [
+        {
+          source: { kind: "watch", ref: "watch-1" },
+          topic: "在庫監視",
+          summary: "在庫を確認してください。",
+          evidence: { text: "在庫が3個になりました" },
+        },
+      ]);
+    },
+    {
+      titleGenerator: {
+        async generateTitle(input) {
+          inputs.push(input);
+          return "在庫が3個";
+        },
+      },
+    },
+  );
+});
+
+test("falls back to the normalized topic when title generation fails or is absent", async () => {
+  const watch = { ...watchTask, name: "  在庫   監視 " };
+  await withCoordinator(
+    async ({ coordinator, signalStore }) => {
+      const result = await coordinator.ingestWatchSignal({
+        watch,
+        output: "在庫が3個になりました",
+        now: NOW,
+      });
+
+      assert.equal(result.signal.title, "在庫 監視");
+      assert.equal(result.signal.topic, "  在庫   監視 ");
+      assert.equal((await signalStore.get(result.signal.id))?.title, "在庫 監視");
+    },
+    {
+      titleGenerator: {
+        async generateTitle() {
+          throw new Error("title generation failed");
+        },
+      },
+    },
+  );
+
+  await withCoordinator(async ({ coordinator }) => {
+    const result = await coordinator.ingestWatchSignal({
+      watch,
+      output: "在庫が3個になりました",
+      now: NOW,
+    });
+    assert.equal(result.signal.title, "在庫 監視");
+  });
+});
+
+test("keeps the topic as the title without generating one for a silent signal", async () => {
+  let calls = 0;
+  await withCoordinator(
+    async ({ coordinator }) => {
+      const result = await coordinator.ingestWatchSignal({
+        watch: watchTask,
+        output: "在庫が3個になりました",
+        now: NOW,
+      });
+
+      assert.deepEqual(result.decision, { mode: "silent", reason: "default-mode" });
+      assert.equal(result.signal.title, "在庫監視");
+    },
+    {
+      defaults: { defaultMode: "silent", maxPerDay: 3, publicChannels: false },
+      titleGenerator: {
+        async generateTitle() {
+          calls += 1;
+          return "在庫が3個";
+        },
+      },
+    },
+  );
+  assert.equal(calls, 0);
 });
 
 test("keeps urgent wakes interruptible and holds normal wakes as attach", async () => {

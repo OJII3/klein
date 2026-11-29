@@ -15,6 +15,7 @@ export interface ProactiveSignal {
   readonly audience: "owner" | "public";
   readonly source: { kind: "watch" | "worker" | "memory" | "connector" | "goal"; ref?: string };
   readonly topic: string;
+  readonly title: string;
   readonly summary: string;
   readonly evidence?: { url?: string; text?: string };
   readonly urgency: ProactiveUrgency;
@@ -72,6 +73,7 @@ export function parseProactiveSignal(value: unknown): ProactiveSignal {
     audience,
     source,
     topic,
+    title,
     summary,
     urgency,
     dedupeKey,
@@ -123,6 +125,7 @@ export function parseProactiveSignal(value: unknown): ProactiveSignal {
       ...(sourceRef !== undefined ? { ref: sourceRef } : {}),
     },
     topic,
+    title: parseTitle(title, topic),
     summary,
     ...(parsedEvidence !== undefined ? { evidence: parsedEvidence } : {}),
     urgency,
@@ -184,7 +187,7 @@ export function isSignalExpired(signal: ProactiveSignal, now: number): boolean {
 
 export function formatSignal(signal: ProactiveSignal): string {
   const url = signal.evidence?.url !== undefined ? ` ${signal.evidence.url}` : "";
-  return `${normalizeInlineText(signal.summary)} (${normalizeInlineText(signal.topic)} / ${
+  return `[${normalizeInlineText(signal.title)}] ${normalizeInlineText(signal.summary)} (${normalizeInlineText(signal.topic)} / ${
     URGENCY_LABELS[signal.urgency]
   })${url}`;
 }
@@ -202,6 +205,18 @@ function parseEvidence(value: unknown): NonNullable<ProactiveSignal["evidence"]>
     ...(url !== undefined ? { url } : {}),
     ...(text !== undefined ? { text } : {}),
   };
+}
+
+function parseTitle(value: unknown, topic: string): string {
+  if (value === undefined) return normalizeInlineText(topic);
+  if (typeof value !== "string") {
+    throw new TypeError("候補の保存内容が不正です。");
+  }
+  const title = normalizeInlineText(value);
+  if (title.length === 0) {
+    throw new Error("候補の保存内容が不正です。");
+  }
+  return title;
 }
 
 function parseRequestedMode(value: unknown): ProactiveDeliveryMode {
