@@ -291,7 +291,8 @@ function SignalRow({
               {channelLabel(channelNames, signal.channelId)} · {scopeLabel(signal.accessScope)}
             </span>
           </div>
-          <p className="mt-1.5 text-sm leading-snug text-ink">{signal.summary}</p>
+          <p className="mt-1.5 text-sm font-medium leading-snug text-ink">{signal.title}</p>
+          <p className="mt-1 text-[0.78rem] leading-snug text-ink-soft">{signal.summary}</p>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.7rem] text-ink-soft">
             <span>{signal.topic}</span>
             <span className="text-ink-faint">

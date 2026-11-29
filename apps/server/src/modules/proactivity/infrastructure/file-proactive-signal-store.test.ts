@@ -29,6 +29,7 @@ const base: ProactiveSignal = {
   audience: "owner",
   source: { kind: "watch", ref: "watch-1" },
   topic: "weather",
+  title: "雨の予報",
   summary: "雨が降りそう",
   urgency: "today",
   dedupeKey: "dedupe-1",

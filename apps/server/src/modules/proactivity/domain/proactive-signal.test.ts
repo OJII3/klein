@@ -23,6 +23,7 @@ const signal: ProactiveSignal = {
   audience: "owner",
   source: { kind: "watch", ref: "watch-1" },
   topic: "weather",
+  title: "雨の予報",
   summary: "雨が降りそう",
   evidence: { url: "https://example.com/weather", text: "降水確率 80%" },
   urgency: "today",
@@ -53,6 +54,14 @@ test("accepts a linked user scope", () => {
   );
 });
 
+test("falls back to the normalized topic when a stored signal has no title", () => {
+  const { title: _title, ...legacy } = signal;
+
+  assert.equal(parseProactiveSignal(legacy).title, "weather");
+  assert.equal(parseProactiveSignal({ ...legacy, topic: "  weather  " }).title, "weather");
+  assert.equal(parseProactiveSignal({ ...signal, title: " 雨の\n予報 " }).title, "雨の 予報");
+});
+
 test("rejects malformed signal records", () => {
   assert.throws(() => parseProactiveSignal(null), /保存形式/u);
   assert.throws(() => parseProactiveSignal({ ...signal, version: 2 }), /保存形式/u);
@@ -65,6 +74,8 @@ test("rejects malformed signal records", () => {
     /保存内容/u,
   );
   assert.throws(() => parseProactiveSignal({ ...signal, topic: "" }), /保存内容/u);
+  assert.throws(() => parseProactiveSignal({ ...signal, title: "" }), /保存内容/u);
+  assert.throws(() => parseProactiveSignal({ ...signal, title: 1 }), /保存内容/u);
   assert.throws(() => parseProactiveSignal({ ...signal, urgency: "soon" }), /保存内容/u);
   assert.throws(() => parseProactiveSignal({ ...signal, dedupeKey: "" }), /保存内容/u);
   assert.throws(() => parseProactiveSignal({ ...signal, observedAt: "now" }), /保存内容/u);
@@ -168,21 +179,21 @@ test("expires a signal at or after its expiry", () => {
   assert.equal(isSignalExpired(expiring, Date.parse("2026-11-21T00:00:00.001Z")), true);
 });
 
-test("formats a signal as one line with topic, urgency, and evidence URL", () => {
+test("formats a signal as one line with title, topic, urgency, and evidence URL", () => {
   assert.equal(
     formatSignal({ ...signal, summary: "  雨が\n降りそう " }),
-    "雨が 降りそう (weather / today) https://example.com/weather",
+    "[雨の予報] 雨が 降りそう (weather / today) https://example.com/weather",
   );
   assert.equal(
-    formatSignal({ ...signal, urgency: "now", evidence: undefined }),
-    "雨が降りそう (weather / now)",
+    formatSignal({ ...signal, title: "  雨の\n予報 ", urgency: "now", evidence: undefined }),
+    "[雨の 予報] 雨が降りそう (weather / now)",
   );
   assert.equal(
     formatSignal({ ...signal, urgency: "digest" }),
-    "雨が降りそう (weather / digest) https://example.com/weather",
+    "[雨の予報] 雨が降りそう (weather / digest) https://example.com/weather",
   );
   assert.equal(
     formatSignal({ ...signal, urgency: "silent" }),
-    "雨が降りそう (weather / silent) https://example.com/weather",
+    "[雨の予報] 雨が降りそう (weather / silent) https://example.com/weather",
   );
 });

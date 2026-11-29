@@ -66,6 +66,7 @@ function makeSignal(): ProactiveSignal {
     audience: "public",
     source: { kind: "watch", ref: "watch-1" },
     topic: "在庫監視",
+    title: "在庫の変化",
     summary: "在庫の変化を確認してください。",
     evidence: { text: "changed" },
     urgency: "today",

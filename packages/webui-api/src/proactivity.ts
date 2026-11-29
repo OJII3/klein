@@ -20,6 +20,7 @@ export interface ProactiveSignalView {
     readonly ref?: string;
   };
   readonly topic: string;
+  readonly title: string;
   readonly summary: string;
   readonly evidence?: { readonly url?: string; readonly text?: string };
   readonly urgency: ProactiveUrgency;

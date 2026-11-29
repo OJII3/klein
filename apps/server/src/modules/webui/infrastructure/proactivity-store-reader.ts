@@ -69,6 +69,7 @@ function toSignalView(signal: ProactiveSignal): ProactiveSignalView {
     audience: signal.audience,
     source: signal.source,
     topic: signal.topic,
+    title: signal.title,
     summary: signal.summary,
     ...(signal.evidence !== undefined ? { evidence: signal.evidence } : {}),
     urgency: signal.urgency,
