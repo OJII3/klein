@@ -4,6 +4,7 @@ import type { AgentEvent } from "@agents/core/agent-event";
 import type { AgentTurnProgress } from "@agents/core/agent-runtime";
 import type { WorkerControl, WorkerResult } from "@agents/core/worker-agent";
 import type { DiscordConversationAgent } from "@agents/discord/discord-agent";
+import { formatDiscordLocationContext } from "@agents/discord/discord-message-agent-turn";
 import type { DiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import {
   isDiscordMessageAddressedToCharacter,
@@ -561,8 +562,24 @@ export class AgentCoordinator {
           const proactive = bystander
             ? undefined
             : await this.resolveProactiveContext(message.channelId, accessScope, logger);
+          const locationAccess =
+            message.guildId === undefined
+              ? ownerFeaturesAllowed
+                ? "owner direct message"
+                : linkedUser
+                  ? "linked user direct message"
+                  : "direct message"
+              : ownerFeaturesAllowed
+                ? "owner channel"
+                : bystander
+                  ? "owner channel (bystander speaker)"
+                  : linkedUser
+                    ? "linked user private channel"
+                    : "public channel";
+          const location = formatDiscordLocationContext(message, locationAccess);
           const sentBefore = agent.getSentMessageCount?.();
           await agent.promptMessage(message, {
+            location,
             userMemory,
             sharedMemory,
             channelRule,

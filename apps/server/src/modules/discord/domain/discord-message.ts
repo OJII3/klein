@@ -28,7 +28,9 @@ export interface DiscordMessage {
   readonly channelId: string;
   readonly channelName?: string;
   readonly guildId?: string;
+  readonly guildName?: string;
   readonly parentChannelId?: string;
+  readonly parentChannelName?: string;
   readonly threadId?: string;
   readonly author: DiscordUser;
   readonly content: string;

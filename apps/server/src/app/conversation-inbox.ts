@@ -258,7 +258,9 @@ function isDiscordMessage(value: unknown): value is DiscordMessage {
     typeof value.channelId === "string" &&
     (value.channelName === undefined || typeof value.channelName === "string") &&
     (value.guildId === undefined || typeof value.guildId === "string") &&
+    (value.guildName === undefined || typeof value.guildName === "string") &&
     (value.parentChannelId === undefined || typeof value.parentChannelId === "string") &&
+    (value.parentChannelName === undefined || typeof value.parentChannelName === "string") &&
     (value.threadId === undefined || typeof value.threadId === "string") &&
     isDiscordUser(value.author) &&
     typeof value.content === "string" &&
