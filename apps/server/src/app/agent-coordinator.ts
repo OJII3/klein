@@ -49,7 +49,7 @@ import type { ClosedWorker } from "./worker-agent-coordinator";
 import { SessionSpeakerTracker } from "./session-speaker-tracker";
 import {
   ConversationPacingTracker,
-  SPONTANEOUS_REPLY_PACING_GUIDANCE,
+  formatSpontaneousReplyPacingGuidance,
 } from "./conversation-pacing";
 
 const MAX_INBOX_ATTEMPTS = 3;
@@ -525,7 +525,10 @@ export class AgentCoordinator {
         message,
         this.dependencies.characterName,
       );
-      const pacing = this.conversationPacing.evaluateIncoming(message.channelId, addressedToSelf);
+      const pacing = this.conversationPacing.evaluateIncoming(message.channelId, {
+        addressedToSelf,
+        fromBot: message.author.bot,
+      });
       if (pacing.action === "suppress") {
         logger.debug(
           {
@@ -570,7 +573,9 @@ export class AgentCoordinator {
             ...(proactive?.waitingOn ? { waitingOn: proactive.waitingOn } : {}),
             ...(proactive?.pendingSignals ? { pendingSignals: proactive.pendingSignals } : {}),
             ...(pacing.action === "allow-with-caution"
-              ? { conversationPacing: SPONTANEOUS_REPLY_PACING_GUIDANCE }
+              ? {
+                  conversationPacing: formatSpontaneousReplyPacingGuidance(pacing.consecutiveCount),
+                }
               : {}),
           });
           const sentAfter = agent.getSentMessageCount?.();
@@ -578,6 +583,7 @@ export class AgentCoordinator {
             addressedToSelf,
             sentReply:
               sentBefore !== undefined && sentAfter !== undefined && sentAfter > sentBefore,
+            fromBot: message.author.bot,
           });
           await this.surfacePendingSignalsAfterReply(
             message.channelId,

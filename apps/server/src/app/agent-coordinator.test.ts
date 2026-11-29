@@ -32,6 +32,7 @@ import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-tas
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
 import { isOwnerAccessScope, parseAccessScope } from "@shared/access";
 import { TaskCoordinator } from "./task-coordinator";
+import { MAX_CONSECUTIVE_SPONTANEOUS_REPLIES } from "./conversation-pacing";
 import { AgentCoordinator, type AgentCoordinatorDependencies } from "./agent-coordinator";
 import { ChannelSessionStateStore, getChannelRotationBucket } from "./channel-session-state-store";
 import { MemoryInbox } from "../testing/memory-inbox";
@@ -2096,7 +2097,7 @@ test("keeps bots and denied messages out of owner-channel message processing", a
   }
 });
 
-test("suppresses consecutive unaddressed spontaneous replies and resets on mention", async () => {
+test("adds pacing guidance across multi-turn unaddressed replies and suppresses only past the ceiling", async () => {
   const sharedMemoryEnqueued: string[] = [];
   const harness = createHarness(
     undefined,
@@ -2118,38 +2119,41 @@ test("suppresses consecutive unaddressed spontaneous replies and resets on menti
   );
 
   try {
+    const expectedIds: string[] = [];
+    for (let i = 1; i <= MAX_CONSECUTIVE_SPONTANEOUS_REPLIES + 1; i += 1) {
+      const id = `m-${i}`;
+      expectedIds.push(id);
+      await harness.agentCoordinator.handleDiscordMessage(
+        createMessage("channel-a", id, `雑談${i}`, { guildId: "guild-123" }),
+      );
+    }
+    expectedIds.push("m-mention");
     await harness.agentCoordinator.handleDiscordMessage(
-      createMessage("channel-a", "m-1", "雑談1", { guildId: "guild-123" }),
-    );
-    await harness.agentCoordinator.handleDiscordMessage(
-      createMessage("channel-a", "m-2", "雑談2", { guildId: "guild-123" }),
-    );
-    await harness.agentCoordinator.handleDiscordMessage(
-      createMessage("channel-a", "m-3", "雑談3", { guildId: "guild-123" }),
-    );
-    await harness.agentCoordinator.handleDiscordMessage(
-      createMessage("channel-a", "m-4", "クラインこれどう思う", {
+      createMessage("channel-a", "m-mention", "クラインこれどう思う", {
         guildId: "guild-123",
         mentionsSelf: true,
       }),
     );
 
     const turns = harness.prompts.get("channel-a") ?? [];
-    assert.equal(turns.length, 3);
+    assert.equal(turns.length, MAX_CONSECUTIVE_SPONTANEOUS_REPLIES + 1);
     assert.equal(
       turns[0]?.context.blocks?.some((block) => block.name === "conversation-pacing"),
       undefined,
     );
+    for (let i = 1; i < MAX_CONSECUTIVE_SPONTANEOUS_REPLIES; i += 1) {
+      assert.equal(
+        turns[i]?.context.blocks?.some((block) => block.name === "conversation-pacing"),
+        true,
+      );
+    }
+    const mentionTurn = turns.at(-1);
+    assert.equal(mentionTurn?.event.id, "m-mention");
     assert.equal(
-      turns[1]?.context.blocks?.some((block) => block.name === "conversation-pacing"),
-      true,
-    );
-    assert.equal(turns[2]?.event.id, "m-4");
-    assert.equal(
-      turns[2]?.context.blocks?.some((block) => block.name === "conversation-pacing"),
+      mentionTurn?.context.blocks?.some((block) => block.name === "conversation-pacing"),
       undefined,
     );
-    assert.deepEqual(sharedMemoryEnqueued, ["m-1", "m-2", "m-3", "m-4"]);
+    assert.deepEqual(sharedMemoryEnqueued, expectedIds);
   } finally {
     await harness.agentCoordinator.dispose();
   }
