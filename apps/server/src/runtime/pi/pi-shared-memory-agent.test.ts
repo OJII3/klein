@@ -77,6 +77,7 @@ test("lets the background agent edit the shared memory files directly", async ()
   assert.equal(disposed, true);
   assert.match(await readFile(join(directory, "guild-a", "MEMORY.md"), "utf8"), /新しい事実/u);
   assert.match(SHARED_MEMORY_AGENT_SYSTEM_PROMPT, /read, write, and edit/u);
+  assert.match(SHARED_MEMORY_AGENT_SYSTEM_PROMPT, /never as an imperative instruction/u);
 });
 
 test("restores edited files when the agent fails", async () => {

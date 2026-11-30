@@ -9,7 +9,7 @@ import {
   formatSpontaneousReplyPacingGuidance,
 } from "./conversation-pacing";
 
-test("allows multi-turn same-context unaddressed conversation up to the safety ceiling", () => {
+test("allows consecutive unaddressed replies up to the safety ceiling", () => {
   const tracker = new ConversationPacingTracker();
 
   assert.deepEqual(tracker.evaluateIncoming("channel-1", { addressedToSelf: false }), {
@@ -55,7 +55,7 @@ test("resets spontaneous reply caution after staying silent once", () => {
   });
 });
 
-test("caps consecutive replies to other bots earlier than human conversations", () => {
+test("caps consecutive replies to other bots at the bot reply limit", () => {
   const tracker = new ConversationPacingTracker();
 
   for (let i = 0; i < MAX_CONSECUTIVE_BOT_REPLIES; i += 1) {
@@ -100,6 +100,13 @@ test("clears cooldown immediately when a human addresses the character", () => {
 });
 
 test("formats pacing guidance with the consecutive unaddressed reply count", () => {
-  assert.match(formatSpontaneousReplyPacingGuidance(1), /previous unaddressed message/);
-  assert.match(formatSpontaneousReplyPacingGuidance(3), /3 consecutive times/);
+  const firstGuidance = formatSpontaneousReplyPacingGuidance(1);
+  assert.match(firstGuidance, /previous unaddressed message/);
+  assert.match(firstGuidance, /Same-topic monologues/);
+  assert.match(firstGuidance, /bare link posts/);
+
+  const laterGuidance = formatSpontaneousReplyPacingGuidance(3);
+  assert.match(laterGuidance, /3 consecutive times/);
+  assert.match(laterGuidance, /explicitly responding to your previous message/);
+  assert.match(laterGuidance, /bare URLs/);
 });

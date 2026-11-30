@@ -109,7 +109,7 @@ export function renderWorkerDelegationSection(options: WorkerDelegationPromptOpt
         ]
       : []),
     "",
-    "Keep only trivial single-step checks (such as one quick `web_search`, `fetch_content`, or `discord_read`) inline.",
+    "Keep only trivial single-step checks (such as one quick `web_search`, `fetch_content`, or `discord_read`) inline by calling the tool directly instead of wrapping it in `codemode`.",
     "",
     ...(workerOnlyCapabilities.length > 0
       ? [
