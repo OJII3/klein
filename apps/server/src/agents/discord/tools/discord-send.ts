@@ -16,9 +16,7 @@ export function createDiscordSendTool(
       name: "discord_send",
       label: "Send Discord Message",
       exposure: "direct",
-      description:
-        "Send a user-visible message to the current Discord conversation. " +
-        "For structured data (schedules, comparisons, metrics, logs), load discord_send_card with tool_search and send it alongside the spoken line.",
+      description: "Send a user-visible message to the current Discord conversation.",
       parameters: Type.Object({
         content: Type.String({ minLength: 1 }),
       }),

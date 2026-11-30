@@ -6,15 +6,12 @@ import {
   AttachmentBuilder,
   type ApplicationCommandDataResolvable,
   type ClientOptions,
-  type ContainerBuilder,
-  type MessageFlags,
 } from "discord.js";
 import type { Logger } from "pino";
 
 import { DiscordMessageIngest } from "../application/discord-message-ingest";
 import { DiscordReactionIngest } from "../application/discord-reaction-ingest";
 import type { DiscordAccessPolicy } from "../domain/discord-access-policy";
-import type { DiscordCard } from "../domain/discord-card";
 import type { DiscordChoiceRequest } from "../domain/discord-choice";
 import { isValidDiscordUserId } from "../domain/discord-user";
 import type { DiscordUserProfile } from "../domain/discord-user-profile";
@@ -61,7 +58,6 @@ import {
   type DiscordChannelAccessButtonInteraction,
   type DiscordChannelAccessClient,
 } from "./discord-channel-access-request";
-import { renderDiscordCards } from "./discord-card-renderer";
 import { DiscordChannelLinkRequester } from "./discord-channel-link-requester";
 import type { DiscordContainerMessage } from "./discord-component-message";
 import {
@@ -88,14 +84,7 @@ import {
 const DISCORD_MESSAGE_LIMIT = 2_000;
 interface SendableChannel {
   send(
-    content:
-      | string
-      | {
-          readonly content?: string;
-          readonly files?: AttachmentBuilder[];
-          readonly components?: readonly ContainerBuilder[];
-          readonly flags?: MessageFlags;
-        },
+    content: string | { readonly content?: string; readonly files: AttachmentBuilder[] },
   ): Promise<unknown>;
   sendTyping?(): Promise<void>;
 }
@@ -606,15 +595,6 @@ export class DiscordJsService
       ...(caption ? { content: caption } : {}),
       files: [new AttachmentBuilder(Buffer.from(image), { name: filename })],
     });
-
-    const messageId = sentMessageId(sent);
-    return messageId === undefined ? [] : [messageId];
-  }
-
-  async sendCard(channelId: string, cards: readonly DiscordCard[]): Promise<readonly string[]> {
-    const channel = await this.getChannel(channelId);
-    const rendered = renderDiscordCards(cards);
-    const sent = await channel.send({ components: rendered.components, flags: rendered.flags });
 
     const messageId = sentMessageId(sent);
     return messageId === undefined ? [] : [messageId];
