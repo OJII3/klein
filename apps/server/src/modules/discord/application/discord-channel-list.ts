@@ -6,15 +6,14 @@ import type {
 import type { DiscordChannelLink } from "../domain/discord-channel-link";
 
 const ACCESS_LABELS: Readonly<Record<DiscordAccess, string>> = {
-  allow: "許可",
-  deny: "拒否",
-  owner: "オーナーのみ",
+  allow: "allowed",
+  deny: "denied",
+  owner: "owner only",
 };
 
 export interface DiscordAllowedChannelListDependencies {
   readonly getGuildRule: (guildId: string) => DiscordGuildAccessRule | undefined;
   readonly resolveAccess: (target: DiscordAccessTarget) => DiscordAccess;
-  readonly resolveChannelName: (channelId: string) => Promise<string | undefined>;
   readonly resolveChannelOwner?: (target: {
     readonly channelId: string;
     readonly threadId?: string;
@@ -24,7 +23,7 @@ export interface DiscordAllowedChannelListDependencies {
 
 function formatAccessLabel(access: DiscordAccess, ownerId: string | undefined): string {
   const label = ACCESS_LABELS[access];
-  return ownerId ? `${label}、<@${ownerId}> のチャンネル` : label;
+  return ownerId ? `${label}, <@${ownerId}>'s channel` : label;
 }
 
 function channelTargetKey(channelId: string, threadId?: string): string {
@@ -37,10 +36,10 @@ export interface DiscordAllowedChannelListInput {
   readonly userIsBot?: boolean;
 }
 
-export async function buildAllowedDiscordChannelLines(
+export function buildAllowedDiscordChannelLines(
   input: DiscordAllowedChannelListInput,
   dependencies: DiscordAllowedChannelListDependencies,
-): Promise<readonly string[]> {
+): readonly string[] {
   const guildRule = dependencies.getGuildRule(input.guildId);
   const resolve = (target: { channelId: string; threadId?: string }): DiscordAccess =>
     dependencies.resolveAccess({
@@ -61,11 +60,9 @@ export async function buildAllowedDiscordChannelLines(
   for (const [channelId, channelRule] of Object.entries(guildRule?.channels ?? {})) {
     const channelAccess = resolve({ channelId });
     const channelAllowed = channelAccess !== "deny";
-    const channelName = await dependencies.resolveChannelName(channelId);
-    const channelReference = channelName ? `#${channelName}` : channelId;
     if (channelAllowed) {
       const ownerId = dependencies.resolveChannelOwner?.({ channelId });
-      lines.push(`・${channelReference}（${formatAccessLabel(channelAccess, ownerId)}）`);
+      lines.push(`・<#${channelId}> (${formatAccessLabel(channelAccess, ownerId)})`);
       listedTargets.add(channelTargetKey(channelId));
       listed += 1;
     }
@@ -73,14 +70,12 @@ export async function buildAllowedDiscordChannelLines(
     for (const threadId of Object.keys(channelRule.threads ?? {})) {
       const threadAccess = resolve({ channelId, threadId });
       if (threadAccess === "deny") continue;
-      const threadName = await dependencies.resolveChannelName(threadId);
-      const threadReference = threadName ? `#${threadName}` : threadId;
       const ownerId = dependencies.resolveChannelOwner?.({ channelId, threadId });
       const threadLabel = formatAccessLabel(threadAccess, ownerId);
       lines.push(
         channelAllowed
-          ? `　└ ${threadReference}（${threadLabel}）`
-          : `・${channelReference} / ${threadReference}（${threadLabel}）`,
+          ? `　└ <#${threadId}> (${threadLabel})`
+          : `・<#${channelId}> / <#${threadId}> (${threadLabel})`,
       );
       listedTargets.add(channelTargetKey(channelId, threadId));
       listed += 1;
@@ -95,9 +90,8 @@ export async function buildAllowedDiscordChannelLines(
     if (listedTargets.has(channelTargetKey(link.channelId, link.threadId))) continue;
     const access = resolve(target);
     if (access === "deny") continue;
-    const name = await dependencies.resolveChannelName(link.threadId ?? link.channelId);
-    const reference = name ? `#${name}` : (link.threadId ?? link.channelId);
-    lines.push(`・${reference}（${formatAccessLabel(access, link.userId)}）`);
+    const reference = `<#${link.threadId ?? link.channelId}>`;
+    lines.push(`・${reference} (${formatAccessLabel(access, link.userId)})`);
     listed += 1;
   }
 

@@ -81,14 +81,12 @@ function createChannelRuleComponentIds(nonce: string): { modalId: string; inputI
 
 export interface DiscordInteractionChannel {
   readonly id: string;
-  readonly name?: string | null;
   readonly parentId?: string | null;
   isThread(): boolean;
 }
 
 export interface DiscordInteractionClient {
   readonly channels: {
-    readonly cache: { get(id: string): DiscordInteractionChannel | undefined };
     fetch(id: string): Promise<DiscordInteractionChannel | null>;
   };
 }
@@ -169,18 +167,6 @@ function isChatInputCommand(
   return (
     interaction.isChatInputCommand() && "commandName" in interaction && "options" in interaction
   );
-}
-
-async function fetchChannelName(
-  client: DiscordInteractionClient,
-  channelId: string,
-): Promise<string | undefined> {
-  const cached = client.channels.cache.get(channelId);
-  const channel = cached ?? (await client.channels.fetch(channelId).catch(() => null));
-  if (!channel) return undefined;
-  return "name" in channel && typeof channel.name === "string" && channel.name
-    ? channel.name
-    : undefined;
 }
 
 export class DiscordJsInteractionHandler {
@@ -399,7 +385,7 @@ export class DiscordJsInteractionHandler {
     interaction: DiscordChatInputInteraction,
     guildId: string,
   ): Promise<void> {
-    const lines = await buildAllowedDiscordChannelLines(
+    const lines = buildAllowedDiscordChannelLines(
       {
         guildId,
         userId: interaction.user.id,
@@ -408,7 +394,6 @@ export class DiscordJsInteractionHandler {
       {
         getGuildRule: (id) => this.accessRuleStore?.getGuildRule(id),
         resolveAccess: (target) => this.accessPolicy.resolveAccess(target),
-        resolveChannelName: (id) => fetchChannelName(interaction.client, id),
         resolveChannelOwner: (target) => this.channelLink?.getLink({ guildId, ...target })?.userId,
         listChannelLinks: (id) => this.channelLink?.listLinks(id) ?? [],
       },
