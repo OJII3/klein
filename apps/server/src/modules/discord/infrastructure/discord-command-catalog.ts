@@ -14,21 +14,48 @@ const CHANNEL_RULE_COMMAND = new SlashCommandBuilder()
   .setDescription("このチャンネルまたはスレッドのルールを編集します")
   .setDefaultMemberPermissions(PermissionFlagsBits.UseApplicationCommands)
   .setDMPermission(false);
-const ALLOWED_CHANNELS_COMMAND = new SlashCommandBuilder()
-  .setName("channels")
-  .setDescription("このサーバーで明示的に許可されたチャンネルとスレッドを表示します")
+const ACCESS_COMMAND = new SlashCommandBuilder()
+  .setName("access")
+  .setDescription("チャンネルへのアクセス権とリンクを管理します")
   .setDefaultMemberPermissions(PermissionFlagsBits.UseApplicationCommands)
-  .setDMPermission(false);
-const CHANNEL_LINK_COMMAND = new SlashCommandBuilder()
-  .setName("link")
-  .setDescription("この場所をあなたのチャンネルとして登録します")
-  .setDefaultMemberPermissions(PermissionFlagsBits.UseApplicationCommands)
-  .setDMPermission(false);
-const CHANNEL_UNLINK_COMMAND = new SlashCommandBuilder()
-  .setName("unlink")
-  .setDescription("この場所のユーザーリンクを解除します")
-  .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-  .setDMPermission(false);
+  .setDMPermission(false)
+  .addSubcommand((subcommand) =>
+    subcommand.setName("status").setDescription("この場所のアクセス状態を表示します"),
+  )
+  .addSubcommand((subcommand) =>
+    subcommand
+      .setName("list")
+      .setDescription("このサーバーで許可されたチャンネルとスレッドを表示します"),
+  )
+  .addSubcommand((subcommand) =>
+    subcommand
+      .setName("allow")
+      .setDescription("この場所へのアクセスを許可（またはリクエスト）します"),
+  )
+  .addSubcommand((subcommand) =>
+    subcommand.setName("deny").setDescription("この場所へのアクセスを拒否します"),
+  )
+  .addSubcommand((subcommand) =>
+    subcommand
+      .setName("reset")
+      .setDescription("この場所の個別アクセスルールを解除し、親の設定に戻します"),
+  )
+  .addSubcommand((subcommand) =>
+    subcommand
+      .setName("link")
+      .setDescription("この場所を専用チャンネルとして登録（またはリクエスト）します")
+      .addUserOption((option) =>
+        option
+          .setName("user")
+          .setDescription("登録するユーザー（他ユーザー指定はオーナーのみ）")
+          .setRequired(false),
+      ),
+  )
+  .addSubcommand((subcommand) =>
+    subcommand
+      .setName("unlink")
+      .setDescription("この場所のユーザーリンクを解除し、アクセスルールをリセットします"),
+  );
 
 export interface DiscordCommandCatalogOptions {
   readonly voiceChatEnabled: boolean;
@@ -40,9 +67,7 @@ export function createDiscordCommands(
   return [
     OPERATING_MODE_COMMAND,
     CHANNEL_RULE_COMMAND,
-    ALLOWED_CHANNELS_COMMAND,
-    CHANNEL_LINK_COMMAND,
-    CHANNEL_UNLINK_COMMAND,
+    ACCESS_COMMAND,
     ...(options.voiceChatEnabled ? [VOICE_COMMAND] : []),
   ];
 }

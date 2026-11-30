@@ -32,7 +32,13 @@ function renderCommand(command: SharedSlashCommand): string {
   if (subcommands.length > 0) {
     lines.push("");
     for (const subcommand of subcommands) {
-      lines.push(`- \`/${command.name} ${subcommand.name}\` — ${subcommand.description}`);
+      const params = (subcommand.options ?? [])
+        .map((option) => (option.required ? `<${option.name}>` : `[${option.name}]`))
+        .join(" ");
+      const invocation = params
+        ? `/${command.name} ${subcommand.name} ${params}`
+        : `/${command.name} ${subcommand.name}`;
+      lines.push(`- \`${invocation}\` — ${subcommand.description}`);
     }
   }
 

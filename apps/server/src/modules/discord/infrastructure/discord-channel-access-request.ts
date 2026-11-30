@@ -10,10 +10,14 @@ import {
   type PendingDiscordAccessRequest,
 } from "../domain/discord-access-request";
 import type { DiscordApprovalRequestStore } from "../ports/discord-approval-request-store";
-import type { DiscordAccessRuleStore } from "../ports/discord-access-rule-store";
+import type {
+  DiscordAccessRuleStore,
+  DiscordAccessRuleTarget,
+} from "../ports/discord-access-rule-store";
 import {
   DiscordChannelAccessService,
   type DiscordChannelAccessRequestOutcome,
+  type DiscordChannelAccessUpdateResult,
 } from "../application/discord-channel-access-service";
 import {
   DiscordApprovalRequester,
@@ -21,6 +25,16 @@ import {
   type DiscordApprovalClient,
   type DiscordApprovalMessages,
 } from "./discord-approval-requester";
+import {
+  createEphemeralTextContainerMessage,
+  createTextContainerMessage,
+  type DiscordContainerMessage,
+  type DiscordEphemeralContainerMessage,
+} from "./discord-component-message";
+import {
+  resolveCommandLocation,
+  type DiscordCommandLocationInteraction,
+} from "./discord-interaction-location";
 
 export type { DiscordChannelAccessRequest } from "../domain/discord-access-request";
 export type DiscordChannelAccessButtonInteraction = DiscordApprovalButtonInteraction;
@@ -29,6 +43,16 @@ export type {
   DiscordChannelAccessNoticeOutcome,
   DiscordChannelAccessRejection,
 } from "../domain/discord-access-request";
+
+export interface DiscordChannelAccessCommandInteraction extends DiscordCommandLocationInteraction {
+  readonly guildId: string | null;
+  readonly user: { readonly id: string; readonly bot: boolean };
+  inGuild(): boolean;
+  reply(options: DiscordEphemeralContainerMessage): Promise<unknown>;
+  deferReply(options: { ephemeral: boolean }): Promise<unknown>;
+  editReply(options: DiscordContainerMessage): Promise<unknown>;
+  deleteReply(): Promise<void>;
+}
 
 const REJECTION_MESSAGES: Readonly<Record<DiscordApprovalRejection, string>> = {
   "owner-only": "この操作を実行できるのはオーナーだけです。",
@@ -41,7 +65,7 @@ const ACCESS_MESSAGES: DiscordApprovalMessages<PendingDiscordAccessRequest> = {
   pendingNotice: (request) => ({
     text: [
       "### 承認待ち",
-      `<@${request.requesterUserId}> からのメンションを受け取りましたが、このチャンネルは許可されていません。`,
+      `<@${request.requesterUserId}> から、このチャンネルの許可リクエストがありました。`,
       "オーナーに確認しています。",
     ].join("\n"),
     tone: "warning",
@@ -74,7 +98,7 @@ function noticeFor(outcome: DiscordApprovalNoticeOutcome): {
 } {
   const notices = {
     allowed: {
-      text: "### 許可されました\nこのチャンネルが許可されました。もう一度メンションしてください。",
+      text: "### 許可されました\nこのチャンネルが許可されました。メンションまたは返信で話しかけられます。",
       tone: "success" as const,
     },
     denied: {
@@ -82,7 +106,7 @@ function noticeFor(outcome: DiscordApprovalNoticeOutcome): {
       tone: "danger" as const,
     },
     expired: {
-      text: "### 期限切れです\nこの承認リクエストは期限切れになりました。もう一度 Klein にメンションしてください。",
+      text: "### 期限切れです\nこの承認リクエストは期限切れになりました。もう一度メンションするか /access allow を実行してください。",
       tone: "warning" as const,
     },
     "owner-unreachable": {
@@ -94,11 +118,12 @@ function noticeFor(outcome: DiscordApprovalNoticeOutcome): {
 }
 
 export class DiscordChannelAccessRequester {
+  private readonly service: DiscordChannelAccessService;
   private readonly approval: DiscordApprovalRequester<PendingDiscordAccessRequest>;
 
   constructor(
     client: DiscordApprovalClient,
-    accessRuleStore: Pick<DiscordAccessRuleStore, "setAccess">,
+    accessRuleStore: Pick<DiscordAccessRuleStore, "setAccess" | "clearAccess">,
     accessRequestStore: Pick<
       DiscordApprovalRequestStore<PendingDiscordAccessRequest>,
       "list" | "save" | "remove"
@@ -106,7 +131,7 @@ export class DiscordChannelAccessRequester {
     ownerUserId: string | undefined,
     logger?: Logger,
   ) {
-    const service = new DiscordChannelAccessService({
+    this.service = new DiscordChannelAccessService({
       accessRuleStore,
       accessRequestStore,
       ownerUserId,
@@ -114,7 +139,7 @@ export class DiscordChannelAccessRequester {
     });
     this.approval = new DiscordApprovalRequester({
       client,
-      service,
+      service: this.service,
       messages: ACCESS_MESSAGES,
       buttonPrefix: DISCORD_CHANNEL_ACCESS_BUTTON_PREFIX,
       ownerUserId,
@@ -124,6 +149,64 @@ export class DiscordChannelAccessRequester {
 
   request(request: DiscordChannelAccessRequest): Promise<DiscordChannelAccessRequestOutcome> {
     return this.approval.request(request);
+  }
+
+  async requestFromInteraction(interaction: DiscordChannelAccessCommandInteraction): Promise<void> {
+    const guildId = interaction.guildId;
+    if (!interaction.inGuild() || !guildId) {
+      await interaction.reply(
+        createEphemeralTextContainerMessage(
+          "このコマンドはサーバー内でのみ使用できます。",
+          "danger",
+        ),
+      );
+      return;
+    }
+
+    await interaction.deferReply({ ephemeral: true });
+
+    const location = await resolveCommandLocation(interaction, guildId);
+    const outcome = await this.request({
+      ...location.target,
+      pendingChannelId: location.pendingChannelId,
+      ...(location.channelName ? { channelName: location.channelName } : {}),
+      requesterUserId: interaction.user.id,
+    });
+
+    switch (outcome) {
+      case "requested":
+        await interaction.deleteReply();
+        return;
+      case "pending":
+        await interaction.editReply(
+          createTextContainerMessage("この場所の承認は既にオーナーに確認しています。", "warning"),
+        );
+        return;
+      case "unavailable":
+        await interaction.editReply(
+          createTextContainerMessage("オーナーに確認できませんでした。", "danger"),
+        );
+        return;
+    }
+  }
+
+  grant(target: DiscordAccessRuleTarget): Promise<DiscordChannelAccessUpdateResult> {
+    return this.service.grant(target, this.approval);
+  }
+
+  deny(target: DiscordAccessRuleTarget): Promise<DiscordChannelAccessUpdateResult> {
+    return this.service.deny(target, this.approval);
+  }
+
+  reset(target: DiscordAccessRuleTarget): Promise<DiscordChannelAccessUpdateResult> {
+    return this.service.reset(target, this.approval);
+  }
+
+  cancelPending(
+    location: DiscordAccessRuleTarget,
+    outcome?: DiscordApprovalNoticeOutcome,
+  ): Promise<void> {
+    return this.approval.cancelPending(location, outcome);
   }
 
   handleButton(interaction: DiscordApprovalButtonInteraction): Promise<boolean> {

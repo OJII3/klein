@@ -118,6 +118,55 @@ export class FileDiscordAccessRuleStore implements DiscordAccessRuleStore {
       },
     };
 
+    await this.enqueuePersist();
+  }
+
+  async clearAccess(target: DiscordAccessRuleTarget): Promise<void> {
+    const guild = this.guilds[target.guildId];
+    const channel = guild?.channels?.[target.channelId];
+    if (!guild || !channel) return;
+
+    let nextChannel: DiscordChannelAccessRule | undefined;
+    if (target.threadId) {
+      if (!channel.threads || !(target.threadId in channel.threads)) return;
+      const { [target.threadId]: _removedThread, ...remainingThreads } = channel.threads;
+      const hasThreads = Object.keys(remainingThreads).length > 0;
+      if (channel.access !== undefined || hasThreads) {
+        nextChannel = {
+          ...(channel.access !== undefined ? { access: channel.access } : {}),
+          ...(hasThreads ? { threads: remainingThreads } : {}),
+        };
+      }
+    } else {
+      if (channel.access === undefined) return;
+      const hasThreads = channel.threads !== undefined && Object.keys(channel.threads).length > 0;
+      if (hasThreads) {
+        nextChannel = { threads: channel.threads };
+      }
+    }
+
+    const existingChannels = guild.channels ?? {};
+    const nextChannels = nextChannel
+      ? { ...existingChannels, [target.channelId]: nextChannel }
+      : omitRecordKey(existingChannels, target.channelId);
+    const hasChannels = Object.keys(nextChannels).length > 0;
+
+    if (guild.access !== undefined || hasChannels) {
+      this.guilds = {
+        ...this.guilds,
+        [target.guildId]: {
+          ...(guild.access !== undefined ? { access: guild.access } : {}),
+          ...(hasChannels ? { channels: nextChannels } : {}),
+        },
+      };
+    } else {
+      this.guilds = omitRecordKey(this.guilds, target.guildId);
+    }
+
+    await this.enqueuePersist();
+  }
+
+  private async enqueuePersist(): Promise<void> {
     this.writeQueue = this.writeQueue.catch(() => undefined).then(() => this.persist());
     await this.writeQueue;
   }
@@ -140,4 +189,12 @@ export class FileDiscordAccessRuleStore implements DiscordAccessRuleStore {
 
 function isFileNotFound(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+function omitRecordKey<T>(
+  record: Readonly<Record<string, T>>,
+  keyToRemove: string,
+): Readonly<Record<string, T>> {
+  const { [keyToRemove]: _removed, ...rest } = record;
+  return rest;
 }

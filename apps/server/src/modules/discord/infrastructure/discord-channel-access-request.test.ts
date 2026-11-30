@@ -86,6 +86,7 @@ function createHarness() {
     async setAccess(target: DiscordAccessRuleTarget, access: DiscordAccess) {
       updates.push({ target, access });
     },
+    async clearAccess() {},
   };
   const persistedRequests = new Map<string, PendingDiscordAccessRequest>();
   const requestStore = {

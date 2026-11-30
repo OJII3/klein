@@ -19,23 +19,19 @@ Server only. Requires Manage Server.
 
 Server only. Requires Use Application Commands.
 
-## /channels
+## /access
 
-このサーバーで明示的に許可されたチャンネルとスレッドを表示します
-
-Server only. Requires Use Application Commands.
-
-## /link
-
-この場所をあなたのチャンネルとして登録します
+チャンネルへのアクセス権とリンクを管理します
 
 Server only. Requires Use Application Commands.
 
-## /unlink
-
-この場所のユーザーリンクを解除します
-
-Server only. Requires Manage Server.
+- `/access status` — この場所のアクセス状態を表示します
+- `/access list` — このサーバーで許可されたチャンネルとスレッドを表示します
+- `/access allow` — この場所へのアクセスを許可（またはリクエスト）します
+- `/access deny` — この場所へのアクセスを拒否します
+- `/access reset` — この場所の個別アクセスルールを解除し、親の設定に戻します
+- `/access link [user]` — この場所を専用チャンネルとして登録（またはリクエスト）します
+- `/access unlink` — この場所のユーザーリンクを解除し、アクセスルールをリセットします
 
 ## /voice
 

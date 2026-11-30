@@ -5,6 +5,7 @@ import {
   type DiscordApprovalPresentation,
   type DiscordApprovalRequestOutcome,
 } from "./discord-approval-service";
+import type { DiscordApprovalNoticeOutcome } from "../domain/discord-approval-request";
 import type { DiscordChannelLink, DiscordChannelLinkTarget } from "../domain/discord-channel-link";
 import {
   DISCORD_CHANNEL_LINK_BUTTON_PREFIX,
@@ -15,13 +16,19 @@ import type { DiscordApprovalRequestStore } from "../ports/discord-approval-requ
 import type { DiscordAccessRuleStore } from "../ports/discord-access-rule-store";
 import type { DiscordChannelLinkStore } from "../ports/discord-channel-link-store";
 
+export type DiscordChannelLinkResult =
+  | { readonly kind: "linked"; readonly link: DiscordChannelLink }
+  | { readonly kind: "already-linked"; readonly link: DiscordChannelLink }
+  | { readonly kind: "conflict"; readonly link: DiscordChannelLink }
+  | { readonly kind: "failed" };
+
 export type DiscordChannelUnlinkResult =
   | { readonly kind: "unlinked"; readonly link: DiscordChannelLink }
   | { readonly kind: "not-linked" }
   | { readonly kind: "failed" };
 
 export interface DiscordChannelLinkServiceDependencies {
-  readonly accessRuleStore: Pick<DiscordAccessRuleStore, "setAccess">;
+  readonly accessRuleStore: Pick<DiscordAccessRuleStore, "setAccess" | "clearAccess">;
   readonly linkStore: Pick<DiscordChannelLinkStore, "getLink" | "saveLink" | "removeLink">;
   readonly requestStore: Pick<
     DiscordApprovalRequestStore<PendingDiscordChannelLinkRequest>,
@@ -98,8 +105,65 @@ export class DiscordChannelLinkService {
       DiscordApprovalPresentation<PendingDiscordChannelLinkRequest>,
       "updatePendingNotice"
     >,
+    outcome?: DiscordApprovalNoticeOutcome,
   ): Promise<void> {
-    return this.approval.cancelPending(location, presentation);
+    return this.approval.cancelPending(location, presentation, outcome);
+  }
+
+  async link(
+    target: DiscordChannelLinkTarget,
+    userId: string,
+    presentation: Pick<
+      DiscordApprovalPresentation<PendingDiscordChannelLinkRequest>,
+      "updatePendingNotice"
+    >,
+  ): Promise<DiscordChannelLinkResult> {
+    const current = this.dependencies.linkStore.getLink(target);
+    if (current) {
+      return current.userId === userId
+        ? { kind: "already-linked", link: current }
+        : { kind: "conflict", link: current };
+    }
+
+    try {
+      await this.dependencies.accessRuleStore.setAccess(target, "allow");
+    } catch (error) {
+      this.dependencies.logger?.error(
+        {
+          err: error,
+          event: "discord_channel_link_access_update_failed",
+          guildId: target.guildId,
+          channelId: target.channelId,
+          threadId: target.threadId,
+        },
+        "Failed to allow access while linking a Discord channel",
+      );
+      return { kind: "failed" };
+    }
+
+    const link: DiscordChannelLink = {
+      ...target,
+      userId,
+      linkedAt: new Date(this.dependencies.now?.() ?? Date.now()).toISOString(),
+    };
+    try {
+      await this.dependencies.linkStore.saveLink(link);
+    } catch (error) {
+      this.dependencies.logger?.error(
+        {
+          err: error,
+          event: "discord_channel_link_save_failed",
+          guildId: target.guildId,
+          channelId: target.channelId,
+          threadId: target.threadId,
+        },
+        "Failed to save a Discord channel link",
+      );
+      return { kind: "failed" };
+    }
+
+    await this.approval.cancelPending(target, presentation, "allowed");
+    return { kind: "linked", link };
   }
 
   async unlink(
@@ -116,17 +180,17 @@ export class DiscordChannelLinkService {
     }
 
     try {
-      await this.dependencies.accessRuleStore.setAccess(target, "deny");
+      await this.dependencies.accessRuleStore.clearAccess(target);
     } catch (error) {
       this.dependencies.logger?.error(
         {
           err: error,
-          event: "discord_channel_unlink_access_update_failed",
+          event: "discord_channel_unlink_access_reset_failed",
           guildId: target.guildId,
           channelId: target.channelId,
           threadId: target.threadId,
         },
-        "Failed to deny access while unlinking a Discord channel",
+        "Failed to reset access while unlinking a Discord channel",
       );
       return { kind: "failed" };
     }

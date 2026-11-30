@@ -35,7 +35,7 @@ function createHarness(
     request: PendingDiscordAccessRequest;
     outcome: DiscordChannelAccessNoticeOutcome;
   }> = [];
-  const updates: Array<{ target: DiscordAccessRuleTarget; access: DiscordAccess }> = [];
+  const updates: Array<{ target: DiscordAccessRuleTarget; access: DiscordAccess | "clear" }> = [];
   const controls = { failSave: options.failSave ?? false };
   let now = options.now ?? NOW;
   const clock = {
@@ -67,6 +67,10 @@ function createHarness(
       setAccess: async (target, access) => {
         if (options.failRuleUpdate) throw new Error("store unavailable");
         updates.push({ target, access });
+      },
+      clearAccess: async (target) => {
+        if (options.failRuleUpdate) throw new Error("store unavailable");
+        updates.push({ target, access: "clear" });
       },
     },
     accessRequestStore: {
@@ -337,4 +341,61 @@ test("removes the request at startup when the owner cannot be reached again", as
   assert.equal(harness.persisted.size, 0);
   assert.equal(harness.notices.length, 1);
   assert.equal(harness.notices[0]?.outcome, "owner-unreachable");
+});
+
+test("applies grant, deny, and reset while resolving pending requests", async () => {
+  const harness = createHarness();
+  await harness.service.request(request, harness.presentation);
+  assert.equal(harness.persisted.size, 1);
+
+  assert.equal(
+    await harness.service.grant(
+      { guildId: request.guildId, channelId: request.channelId, threadId: request.threadId },
+      harness.presentation,
+    ),
+    "updated",
+  );
+  assert.equal(harness.persisted.size, 0);
+  assert.equal(harness.notices[0]?.outcome, "allowed");
+
+  assert.equal(
+    await harness.service.deny(
+      { guildId: request.guildId, channelId: request.channelId, threadId: request.threadId },
+      harness.presentation,
+    ),
+    "updated",
+  );
+  assert.equal(
+    await harness.service.reset(
+      { guildId: request.guildId, channelId: request.channelId, threadId: request.threadId },
+      harness.presentation,
+    ),
+    "updated",
+  );
+  assert.deepEqual(harness.updates, [
+    {
+      target: {
+        guildId: request.guildId,
+        channelId: request.channelId,
+        threadId: request.threadId,
+      },
+      access: "allow",
+    },
+    {
+      target: {
+        guildId: request.guildId,
+        channelId: request.channelId,
+        threadId: request.threadId,
+      },
+      access: "deny",
+    },
+    {
+      target: {
+        guildId: request.guildId,
+        channelId: request.channelId,
+        threadId: request.threadId,
+      },
+      access: "clear",
+    },
+  ]);
 });

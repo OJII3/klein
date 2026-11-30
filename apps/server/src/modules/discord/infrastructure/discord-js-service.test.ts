@@ -281,7 +281,9 @@ function createChatInputInteraction(overrides: {
   commandName: string;
   guildId?: string | null;
   channelId?: string;
+  userId?: string;
   getSubcommand?: () => string;
+  getUser?: (name: string) => { readonly id: string; readonly bot: boolean } | null;
   fetchChannel?: (
     id: string,
   ) => Promise<{ id: string; name?: string | null; isThread(): boolean } | null>;
@@ -304,10 +306,13 @@ function createChatInputInteraction(overrides: {
       },
     },
     guild: null,
-    user: { id: "user-123", bot: false },
+    user: { id: overrides.userId ?? "user-123", bot: false },
     isChatInputCommand: () => true,
     isModalSubmit: () => false,
-    options: { getSubcommand: overrides.getSubcommand ?? (() => "") },
+    options: {
+      getSubcommand: overrides.getSubcommand ?? (() => ""),
+      ...(overrides.getUser ? { getUser: overrides.getUser } : {}),
+    },
     memberPermissions: { has: () => true },
     reply: overrides.reply ?? (async () => undefined),
     deferReply: overrides.deferReply ?? (async () => undefined),
@@ -634,11 +639,12 @@ test("handles status slash subcommands for members with Manage Server", async ()
   }
 });
 
-test("lists explicitly allowed channels and threads with their access levels", async () => {
+test("lists explicitly allowed channels and threads via /access list even in a denied channel", async () => {
   const fakeClient = new FakeDiscordClient();
   const accessRuleStore = {
     async load() {},
     async setAccess() {},
+    async clearAccess() {},
     getGuildRule(guildId: string) {
       return guildId === "guild-123"
         ? {
@@ -686,8 +692,9 @@ test("lists explicitly allowed channels and threads with their access levels", a
   let content: string | undefined;
   let flags: number | undefined;
   const interaction = createChatInputInteraction({
-    commandName: "channels",
-    channelId: "channel-allow",
+    commandName: "access",
+    getSubcommand: () => "list",
+    channelId: "channel-deny",
     fetchChannel: async (id) => ({ id, name: names[id], isThread: () => false }),
     reply: async (response) => {
       content = extractFirstTextContent(response);
@@ -716,7 +723,7 @@ test("lists explicitly allowed channels and threads with their access levels", a
   }
 });
 
-test("registers a channel through /link even when the channel is denied", async () => {
+test("registers a channel through /access link even when the channel is denied", async () => {
   const fakeClient = new FakeDiscordClient();
   const ownerMessages: InteractionReplyOptions[] = [];
   fakeClient.users.fetch = async () => ({
@@ -744,6 +751,7 @@ test("registers a channel through /link even when the channel is denied", async 
     async setAccess(target: unknown, access: string) {
       accessUpdates.push({ target, access });
     },
+    async clearAccess() {},
     getGuildRule: () => undefined,
   };
   const requests = new Map<string, PendingDiscordAccessRequest>();
@@ -817,7 +825,8 @@ test("registers a channel through /link even when the channel is denied", async 
   let deferred: { ephemeral: boolean } | undefined;
   let deleted = false;
   const interaction = createChatInputInteraction({
-    commandName: "link",
+    commandName: "access",
+    getSubcommand: () => "link",
     channelId: "channel-denied",
     deferReply: async (options) => {
       deferred = options;
@@ -844,13 +853,16 @@ test("registers a channel through /link even when the channel is denied", async 
   }
 });
 
-test("removes a channel link through /unlink for the bot owner", async () => {
+test("removes a channel link and resets access through /access unlink for the bot owner", async () => {
   const fakeClient = new FakeDiscordClient();
   const accessUpdates: Array<{ target: unknown; access: string }> = [];
   const accessRuleStore = {
     async load() {},
     async setAccess(target: unknown, access: string) {
       accessUpdates.push({ target, access });
+    },
+    async clearAccess(target: unknown) {
+      accessUpdates.push({ target, access: "clear" });
     },
     getGuildRule: () => undefined,
   };
@@ -915,7 +927,8 @@ test("removes a channel link through /unlink for the bot owner", async () => {
 
   let replyContent: string | undefined;
   const interaction = createChatInputInteraction({
-    commandName: "unlink",
+    commandName: "access",
+    getSubcommand: () => "unlink",
     channelId: "channel-denied",
     reply: async (response) => {
       replyContent = extractFirstTextContent(response);
@@ -927,11 +940,217 @@ test("removes a channel link through /unlink for the bot owner", async () => {
     fakeClient.emit(Events.InteractionCreate, interaction);
     await service.flush();
 
-    assert.match(replyContent ?? "", /リンクを解除しました/u);
+    assert.match(replyContent ?? "", /リンクを解除し、アクセスルールをリセットしました/u);
     assert.equal(link, undefined);
     assert.deepEqual(accessUpdates, [
-      { target: { guildId: "guild-123", channelId: "channel-denied" }, access: "deny" },
+      { target: { guildId: "guild-123", channelId: "channel-denied" }, access: "clear" },
     ]);
+  } finally {
+    await service.stop();
+  }
+});
+
+test("handles /access status, allow, deny, and reset for owner and non-owner", async () => {
+  const fakeClient = new FakeDiscordClient();
+  const ownerMessages: InteractionReplyOptions[] = [];
+  fakeClient.users.fetch = async () => ({
+    ...createProfileUser(),
+    send: async (payload) => {
+      ownerMessages.push(payload);
+      return { id: "owner-message-1" };
+    },
+  });
+  const channelMessages: unknown[] = [];
+  fakeClient.channels.fetch = async (id) => ({
+    id,
+    isTextBased: () => true,
+    isThread: () => false,
+    send: async (payload: unknown) => {
+      channelMessages.push(payload);
+      return { id: "pending-message-1" };
+    },
+  });
+
+  const accessUpdates: Array<{ target: unknown; access: string }> = [];
+  let channelRule: { access?: "allow" | "deny" } | undefined;
+  const accessRuleStore = {
+    async load() {},
+    async setAccess(target: unknown, access: "allow" | "deny") {
+      accessUpdates.push({ target, access });
+      channelRule = { access };
+    },
+    async clearAccess(target: unknown) {
+      accessUpdates.push({ target, access: "clear" });
+      channelRule = undefined;
+    },
+    getGuildRule: (guildId: string) =>
+      guildId === "guild-123" && channelRule
+        ? { channels: { "channel-target": channelRule } }
+        : undefined,
+  };
+  const requests = new Map<string, PendingDiscordAccessRequest>();
+  const accessRequestStore = {
+    async load() {},
+    list: () => [...requests.values()],
+    async save(request: PendingDiscordAccessRequest) {
+      requests.set(request.requestId, request);
+    },
+    async remove(requestId: string) {
+      requests.delete(requestId);
+    },
+  };
+  let link: { userId: string; linkedAt: string } | undefined = {
+    userId: "member-123",
+    linkedAt: "2026-01-01T00:00:00.000Z",
+  };
+  const channelLinkStore = {
+    async load() {},
+    getLink: (target: { channelId: string; threadId?: string }) =>
+      link
+        ? {
+            guildId: "guild-123",
+            channelId: target.channelId,
+            ...(target.threadId ? { threadId: target.threadId } : {}),
+            ...link,
+          }
+        : undefined,
+    async saveLink() {},
+    async removeLink() {
+      link = undefined;
+    },
+    listLinks: () => [],
+  };
+
+  const service = new DiscordJsService(
+    "token",
+    createDiscordAccessPolicy(
+      { default: "deny", directMessages: "allow" },
+      "owner-123",
+      accessRuleStore,
+      (target) => channelLinkStore.getLink(target)?.userId,
+    ),
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    accessRuleStore,
+    "owner-123",
+    accessRequestStore,
+    {
+      createClient: () => fakeClient,
+      channelLinkStore,
+      channelLinkRequestStore: createLinkRequestStore(),
+    },
+  );
+
+  const replies: Array<{ content?: string; flags?: number }> = [];
+  const reply = async (response: InteractionReplyOptions) => {
+    replies.push({
+      content: extractFirstTextContent(response),
+      flags: readReplyFlags(response),
+    });
+  };
+
+  try {
+    await service.start(async () => undefined);
+
+    fakeClient.emit(
+      Events.InteractionCreate,
+      createChatInputInteraction({
+        commandName: "access",
+        getSubcommand: () => "deny",
+        channelId: "channel-target",
+        userId: "member-123",
+        reply,
+      }),
+    );
+    await service.flush();
+    assert.match(replies.at(-1)?.content ?? "", /オーナーだけ/u);
+    assert.equal(replies.at(-1)?.flags, MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral);
+
+    fakeClient.emit(
+      Events.InteractionCreate,
+      createChatInputInteraction({
+        commandName: "access",
+        getSubcommand: () => "deny",
+        channelId: "channel-target",
+        userId: "owner-123",
+        reply,
+      }),
+    );
+    await service.flush();
+    assert.equal(link, undefined);
+    assert.match(replies.at(-1)?.content ?? "", /拒否し、<@member-123> のリンクを解除しました/u);
+
+    let deferred = false;
+    let deleted = false;
+    fakeClient.emit(
+      Events.InteractionCreate,
+      createChatInputInteraction({
+        commandName: "access",
+        getSubcommand: () => "allow",
+        channelId: "channel-target",
+        userId: "member-123",
+        deferReply: async () => {
+          deferred = true;
+        },
+        deleteReply: async () => {
+          deleted = true;
+        },
+        reply,
+      }),
+    );
+    await service.flush();
+    assert.equal(deferred, true);
+    assert.equal(deleted, true);
+    assert.equal(ownerMessages.length, 1);
+    assert.equal(channelMessages.length, 1);
+    assert.equal(requests.size, 1);
+
+    fakeClient.emit(
+      Events.InteractionCreate,
+      createChatInputInteraction({
+        commandName: "access",
+        getSubcommand: () => "allow",
+        channelId: "channel-target",
+        userId: "owner-123",
+        reply,
+      }),
+    );
+    await service.flush();
+    assert.equal(requests.size, 0);
+    assert.match(replies.at(-1)?.content ?? "", /アクセスを許可しました/u);
+
+    fakeClient.emit(
+      Events.InteractionCreate,
+      createChatInputInteraction({
+        commandName: "access",
+        getSubcommand: () => "status",
+        channelId: "channel-target",
+        userId: "member-123",
+        reply,
+      }),
+    );
+    await service.flush();
+    assert.match(replies.at(-1)?.content ?? "", /実効アクセス: 許可/u);
+    assert.match(replies.at(-1)?.content ?? "", /設定元: このチャンネルの個別ルール/u);
+
+    fakeClient.emit(
+      Events.InteractionCreate,
+      createChatInputInteraction({
+        commandName: "access",
+        getSubcommand: () => "reset",
+        channelId: "channel-target",
+        userId: "owner-123",
+        reply,
+      }),
+    );
+    await service.flush();
+    assert.match(replies.at(-1)?.content ?? "", /個別アクセスルールをリセットしました/u);
+    assert.deepEqual(
+      accessUpdates.map((u) => u.access),
+      ["clear", "deny", "allow", "clear"],
+    );
   } finally {
     await service.stop();
   }
@@ -1375,6 +1594,7 @@ test("asks the owner when mentioned in a channel that is not allowed and shows a
   const accessRuleStore = {
     async load() {},
     async setAccess() {},
+    async clearAccess() {},
     getGuildRule: () => undefined,
   };
   const accessRequestStore = {
@@ -1439,6 +1659,7 @@ test("reconciles stored approval requests at startup", async () => {
   const accessRuleStore = {
     async load() {},
     async setAccess() {},
+    async clearAccess() {},
     getGuildRule: () => undefined,
   };
   const accessRequest: PendingDiscordAccessRequest = {
@@ -1523,6 +1744,7 @@ test("does not ask the owner when a denied channel message does not mention the 
   const accessRuleStore = {
     async load() {},
     async setAccess() {},
+    async clearAccess() {},
     getGuildRule: () => undefined,
   };
   const accessRequestStore = {

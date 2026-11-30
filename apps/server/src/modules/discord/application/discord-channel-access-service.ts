@@ -6,21 +6,27 @@ import {
   type DiscordApprovalPresentation,
   type DiscordApprovalRequestOutcome,
 } from "./discord-approval-service";
+import type { DiscordApprovalNoticeOutcome } from "../domain/discord-approval-request";
 import {
   DISCORD_CHANNEL_ACCESS_BUTTON_PREFIX,
   type DiscordChannelAccessRequest,
   type PendingDiscordAccessRequest,
 } from "../domain/discord-access-request";
 import type { DiscordApprovalRequestStore } from "../ports/discord-approval-request-store";
-import type { DiscordAccessRuleStore } from "../ports/discord-access-rule-store";
+import type {
+  DiscordAccessRuleStore,
+  DiscordAccessRuleTarget,
+} from "../ports/discord-access-rule-store";
 
 export type DiscordChannelAccessButtonResult =
   DiscordApprovalButtonResult<PendingDiscordAccessRequest>;
 
 export type DiscordChannelAccessRequestOutcome = DiscordApprovalRequestOutcome;
 
+export type DiscordChannelAccessUpdateResult = "updated" | "failed";
+
 export interface DiscordChannelAccessServiceDependencies {
-  readonly accessRuleStore: Pick<DiscordAccessRuleStore, "setAccess">;
+  readonly accessRuleStore: Pick<DiscordAccessRuleStore, "setAccess" | "clearAccess">;
   readonly accessRequestStore: Pick<
     DiscordApprovalRequestStore<PendingDiscordAccessRequest>,
     "list" | "save" | "remove"
@@ -33,7 +39,7 @@ export interface DiscordChannelAccessServiceDependencies {
 export class DiscordChannelAccessService {
   private readonly approval: DiscordApprovalService<PendingDiscordAccessRequest>;
 
-  constructor(dependencies: DiscordChannelAccessServiceDependencies) {
+  constructor(private readonly dependencies: DiscordChannelAccessServiceDependencies) {
     this.approval = new DiscordApprovalService({
       store: dependencies.accessRequestStore,
       buttonPrefix: DISCORD_CHANNEL_ACCESS_BUTTON_PREFIX,
@@ -92,7 +98,72 @@ export class DiscordChannelAccessService {
       DiscordApprovalPresentation<PendingDiscordAccessRequest>,
       "updatePendingNotice"
     >,
+    outcome?: DiscordApprovalNoticeOutcome,
   ): Promise<void> {
-    return this.approval.cancelPending(location, presentation);
+    return this.approval.cancelPending(location, presentation, outcome);
+  }
+
+  grant(
+    target: DiscordAccessRuleTarget,
+    presentation: Pick<
+      DiscordApprovalPresentation<PendingDiscordAccessRequest>,
+      "updatePendingNotice"
+    >,
+  ): Promise<DiscordChannelAccessUpdateResult> {
+    return this.applyRuleChange(target, presentation, "allowed", () =>
+      this.dependencies.accessRuleStore.setAccess(target, "allow"),
+    );
+  }
+
+  deny(
+    target: DiscordAccessRuleTarget,
+    presentation: Pick<
+      DiscordApprovalPresentation<PendingDiscordAccessRequest>,
+      "updatePendingNotice"
+    >,
+  ): Promise<DiscordChannelAccessUpdateResult> {
+    return this.applyRuleChange(target, presentation, "denied", () =>
+      this.dependencies.accessRuleStore.setAccess(target, "deny"),
+    );
+  }
+
+  reset(
+    target: DiscordAccessRuleTarget,
+    presentation: Pick<
+      DiscordApprovalPresentation<PendingDiscordAccessRequest>,
+      "updatePendingNotice"
+    >,
+  ): Promise<DiscordChannelAccessUpdateResult> {
+    return this.applyRuleChange(target, presentation, "denied", () =>
+      this.dependencies.accessRuleStore.clearAccess(target),
+    );
+  }
+
+  private async applyRuleChange(
+    target: DiscordAccessRuleTarget,
+    presentation: Pick<
+      DiscordApprovalPresentation<PendingDiscordAccessRequest>,
+      "updatePendingNotice"
+    >,
+    pendingOutcome: DiscordApprovalNoticeOutcome,
+    mutate: () => Promise<void>,
+  ): Promise<DiscordChannelAccessUpdateResult> {
+    try {
+      await mutate();
+    } catch (error) {
+      this.dependencies.logger?.error(
+        {
+          err: error,
+          event: "discord_channel_access_update_failed",
+          guildId: target.guildId,
+          channelId: target.channelId,
+          threadId: target.threadId,
+        },
+        "Failed to update Discord channel access rule",
+      );
+      return "failed";
+    }
+    await this.approval.cancelPending(target, presentation, pendingOutcome);
+    return "updated";
   }
 }

@@ -8,6 +8,7 @@ import {
 import type { DiscordChannelLink } from "../domain/discord-channel-link";
 import {
   buildAllowedDiscordChannelLines,
+  buildDiscordChannelAccessStatusLines,
   type DiscordAllowedChannelListDependencies,
 } from "./discord-channel-list";
 
@@ -170,4 +171,38 @@ test("reports when no channel or thread is explicitly allowed", async () => {
     createDependencies({ access: "allow" }),
   );
   assert.match(allowGuild.join("\n"), /個別に許可されたチャンネルやスレッドはありません/u);
+});
+
+test("builds access status lines showing effective access, source, and link", () => {
+  const inheritedFromParent = buildDiscordChannelAccessStatusLines(
+    {
+      guildId: "guild-123",
+      channelId: "channel-1",
+      threadId: "thread-unlisted",
+      userId: "user-123",
+    },
+    createDependencies({ access: "deny", channels: { "channel-1": { access: "allow" } } }),
+  );
+  assert.deepEqual(inheritedFromParent, [
+    "### この場所のアクセス状態",
+    "実効アクセス: 許可",
+    "設定元: 親チャンネルのルール",
+    "ユーザーリンク: なし",
+  ]);
+
+  const linkedOwner = buildDiscordChannelAccessStatusLines(
+    {
+      guildId: "guild-123",
+      channelId: "channel-1",
+      threadId: "thread-1",
+      userId: "owner-123",
+    },
+    createDependencies(rules, { "thread-1": "owner-123" }),
+  );
+  assert.deepEqual(linkedOwner, [
+    "### この場所のアクセス状態",
+    "実効アクセス: オーナーのみ",
+    "設定元: ユーザーリンク（<@owner-123>）",
+    "ユーザーリンク: <@owner-123>",
+  ]);
 });

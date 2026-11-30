@@ -54,6 +54,7 @@ export interface DiscordApprovalController<R extends DiscordApprovalRequest> {
   cancelPending(
     location: { readonly guildId: string; readonly channelId: string; readonly threadId?: string },
     presentation: Pick<DiscordApprovalPresentation<R>, "updatePendingNotice">,
+    outcome?: DiscordApprovalNoticeOutcome,
   ): Promise<void>;
   reconcile(presentation: DiscordApprovalPresentation<R>): Promise<void>;
 }
@@ -136,12 +137,15 @@ export class DiscordApprovalRequester<
     return this.dependencies.service.request(draft, this);
   }
 
-  cancelPending(location: {
-    readonly guildId: string;
-    readonly channelId: string;
-    readonly threadId?: string;
-  }): Promise<void> {
-    return this.dependencies.service.cancelPending(location, this);
+  cancelPending(
+    location: {
+      readonly guildId: string;
+      readonly channelId: string;
+      readonly threadId?: string;
+    },
+    outcome?: DiscordApprovalNoticeOutcome,
+  ): Promise<void> {
+    return this.dependencies.service.cancelPending(location, this, outcome);
   }
 
   reconcile(): Promise<void> {
