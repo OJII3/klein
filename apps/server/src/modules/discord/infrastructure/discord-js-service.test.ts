@@ -700,10 +700,10 @@ test("lists explicitly allowed channels and threads via /access list even in a d
       content,
       [
         "### 許可されたチャンネルとスレッド",
-        "ギルド全体: 拒否",
-        "・<#channel-allow>（許可）",
-        "　└ <#thread-allow>（許可）",
-        "・<#channel-owner>（オーナーのみ）",
+        "ギルド全体: denied",
+        "・<#channel-allow> (allowed)",
+        "　└ <#thread-allow> (allowed)",
+        "・<#channel-owner> (owner only)",
       ].join("\n"),
     );
     assert.equal(flags, MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral);
@@ -1121,7 +1121,7 @@ test("handles /access status, allow, deny, and reset for owner and non-owner", a
       }),
     );
     await service.flush();
-    assert.match(replies.at(-1)?.content ?? "", /実効アクセス: 許可/u);
+    assert.match(replies.at(-1)?.content ?? "", /実効アクセス: allowed/u);
     assert.match(replies.at(-1)?.content ?? "", /設定元: このチャンネルの個別ルール/u);
 
     fakeClient.emit(

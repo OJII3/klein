@@ -57,10 +57,10 @@ test("lists channels and threads with their resolved access", () => {
 
   assert.deepEqual(lines, [
     "### 許可されたチャンネルとスレッド",
-    "ギルド全体: 許可",
-    "・<#channel-1>（許可）",
-    "　└ <#thread-1>（オーナーのみ、<@owner-123> のチャンネル）",
-    "・<#channel-2> / <#thread-3>（許可）",
+    "ギルド全体: allowed",
+    "・<#channel-1> (allowed)",
+    "　└ <#thread-1> (owner only, <@owner-123>'s channel)",
+    "・<#channel-2> / <#thread-3> (allowed)",
   ]);
 });
 
@@ -91,10 +91,10 @@ test("shows the registered user next to a linked channel", () => {
 
   assert.deepEqual(lines, [
     "### 許可されたチャンネルとスレッド",
-    "ギルド全体: 許可",
-    "・<#channel-1>（許可、<@user-1> のチャンネル）",
-    "　└ <#thread-1>（オーナーのみ、<@owner-123> のチャンネル）",
-    "・<#channel-2> / <#thread-3>（許可、<@user-3> のチャンネル）",
+    "ギルド全体: allowed",
+    "・<#channel-1> (allowed, <@user-1>'s channel)",
+    "　└ <#thread-1> (owner only, <@owner-123>'s channel)",
+    "・<#channel-2> / <#thread-3> (allowed, <@user-3>'s channel)",
   ]);
 });
 
@@ -135,9 +135,9 @@ test("lists linked channels and threads without an explicit access rule", () => 
 
   assert.deepEqual(lines, [
     "### 許可されたチャンネルとスレッド",
-    "・<#linked-channel>（許可、<@user-1> のチャンネル）",
-    "・<#linked-thread>（許可、<@user-2> のチャンネル）",
-    "・<#owner-channel>（オーナーのみ、<@owner-123> のチャンネル）",
+    "・<#linked-channel> (allowed, <@user-1>'s channel)",
+    "・<#linked-thread> (allowed, <@user-2>'s channel)",
+    "・<#owner-channel> (owner only, <@owner-123>'s channel)",
   ]);
 });
 
@@ -173,7 +173,7 @@ test("builds access status lines showing effective access, source, and link", ()
   );
   assert.deepEqual(inheritedFromParent, [
     "### この場所のアクセス状態",
-    "実効アクセス: 許可",
+    "実効アクセス: allowed",
     "設定元: 親チャンネルのルール",
     "ユーザーリンク: なし",
   ]);
@@ -189,7 +189,7 @@ test("builds access status lines showing effective access, source, and link", ()
   );
   assert.deepEqual(linkedOwner, [
     "### この場所のアクセス状態",
-    "実効アクセス: オーナーのみ",
+    "実効アクセス: owner only",
     "設定元: ユーザーリンク（<@owner-123>）",
     "ユーザーリンク: <@owner-123>",
   ]);

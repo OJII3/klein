@@ -6,9 +6,9 @@ import type {
 import type { DiscordChannelLink } from "../domain/discord-channel-link";
 
 const ACCESS_LABELS: Readonly<Record<DiscordAccess, string>> = {
-  allow: "許可",
-  deny: "拒否",
-  owner: "オーナーのみ",
+  allow: "allowed",
+  deny: "denied",
+  owner: "owner only",
 };
 
 export interface DiscordAllowedChannelListDependencies {
@@ -23,7 +23,7 @@ export interface DiscordAllowedChannelListDependencies {
 
 function formatAccessLabel(access: DiscordAccess, ownerId: string | undefined): string {
   const label = ACCESS_LABELS[access];
-  return ownerId ? `${label}、<@${ownerId}> のチャンネル` : label;
+  return ownerId ? `${label}, <@${ownerId}>'s channel` : label;
 }
 
 function channelTargetKey(channelId: string, threadId?: string): string {
@@ -62,7 +62,7 @@ export function buildAllowedDiscordChannelLines(
     const channelAllowed = channelAccess !== "deny";
     if (channelAllowed) {
       const ownerId = dependencies.resolveChannelOwner?.({ channelId });
-      lines.push(`・<#${channelId}>（${formatAccessLabel(channelAccess, ownerId)}）`);
+      lines.push(`・<#${channelId}> (${formatAccessLabel(channelAccess, ownerId)})`);
       listedTargets.add(channelTargetKey(channelId));
       listed += 1;
     }
@@ -74,8 +74,8 @@ export function buildAllowedDiscordChannelLines(
       const threadLabel = formatAccessLabel(threadAccess, ownerId);
       lines.push(
         channelAllowed
-          ? `　└ <#${threadId}>（${threadLabel}）`
-          : `・<#${channelId}> / <#${threadId}>（${threadLabel}）`,
+          ? `　└ <#${threadId}> (${threadLabel})`
+          : `・<#${channelId}> / <#${threadId}> (${threadLabel})`,
       );
       listedTargets.add(channelTargetKey(channelId, threadId));
       listed += 1;
@@ -91,7 +91,7 @@ export function buildAllowedDiscordChannelLines(
     const access = resolve(target);
     if (access === "deny") continue;
     const reference = `<#${link.threadId ?? link.channelId}>`;
-    lines.push(`・${reference}（${formatAccessLabel(access, link.userId)}）`);
+    lines.push(`・${reference} (${formatAccessLabel(access, link.userId)})`);
     listed += 1;
   }
 
