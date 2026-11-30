@@ -284,9 +284,6 @@ function createChatInputInteraction(overrides: {
   userId?: string;
   getSubcommand?: () => string;
   getUser?: (name: string) => { readonly id: string; readonly bot: boolean } | null;
-  fetchChannel?: (
-    id: string,
-  ) => Promise<{ id: string; name?: string | null; isThread(): boolean } | null>;
   reply?: (response: InteractionReplyOptions) => Promise<unknown>;
   showModal?: (modal: ModalBuilder) => Promise<unknown>;
   deferReply?: (options: { ephemeral: boolean }) => Promise<unknown>;
@@ -301,8 +298,7 @@ function createChatInputInteraction(overrides: {
     channel: { id: overrides.channelId ?? "channel-123", isThread: () => false },
     client: {
       channels: {
-        cache: new Map(),
-        fetch: overrides.fetchChannel ?? (async () => null),
+        fetch: async () => null,
       },
     },
     guild: null,
@@ -339,7 +335,6 @@ function createModalSubmitInteraction(overrides: {
     channel: { id: overrides.channelId, isThread: () => false },
     client: {
       channels: {
-        cache: new Map(),
         fetch: async () => null,
       },
     },
@@ -684,18 +679,12 @@ test("lists explicitly allowed channels and threads via /access list even in a d
     undefined,
     { createClient: () => fakeClient },
   );
-  const names: Record<string, string> = {
-    "channel-allow": "allow-name",
-    "thread-allow": "thread-name",
-    "channel-owner": "owner-name",
-  };
   let content: string | undefined;
   let flags: number | undefined;
   const interaction = createChatInputInteraction({
     commandName: "access",
     getSubcommand: () => "list",
     channelId: "channel-deny",
-    fetchChannel: async (id) => ({ id, name: names[id], isThread: () => false }),
     reply: async (response) => {
       content = extractFirstTextContent(response);
       flags = readReplyFlags(response);
@@ -712,9 +701,9 @@ test("lists explicitly allowed channels and threads via /access list even in a d
       [
         "### 許可されたチャンネルとスレッド",
         "ギルド全体: 拒否",
-        "・#allow-name（許可）",
-        "　└ #thread-name（許可）",
-        "・#owner-name（オーナーのみ）",
+        "・<#channel-allow>（許可）",
+        "　└ <#thread-allow>（許可）",
+        "・<#channel-owner>（オーナーのみ）",
       ].join("\n"),
     );
     assert.equal(flags, MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral);

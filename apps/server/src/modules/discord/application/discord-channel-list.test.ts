@@ -29,17 +29,6 @@ const rules: DiscordGuildAccessRule = {
     },
   },
 };
-const names: Readonly<Record<string, string>> = {
-  "channel-1": "general",
-  "channel-2": "private",
-  "thread-1": "owners",
-  "thread-2": "hidden",
-  "thread-3": "visible",
-  "linked-channel": "linked",
-  "linked-thread": "linked-thread",
-  "owner-channel": "owner-only",
-};
-
 function createDependencies(
   guildRule: DiscordGuildAccessRule | undefined,
   owners: Readonly<Record<string, string>> = {},
@@ -55,14 +44,13 @@ function createDependencies(
   return {
     getGuildRule: (guildId: string) => (guildId === "guild-123" ? guildRule : undefined),
     resolveAccess: (target) => accessPolicy.resolveAccess(target),
-    resolveChannelName: async (channelId: string) => names[channelId],
     resolveChannelOwner: (target) => owners[target.threadId ?? target.channelId],
     listChannelLinks: () => links,
   };
 }
 
-test("lists channels and threads with their resolved access", async () => {
-  const lines = await buildAllowedDiscordChannelLines(
+test("lists channels and threads with their resolved access", () => {
+  const lines = buildAllowedDiscordChannelLines(
     { guildId: "guild-123", userId: "user-123" },
     createDependencies(rules, { "thread-1": "owner-123" }),
   );
@@ -70,13 +58,13 @@ test("lists channels and threads with their resolved access", async () => {
   assert.deepEqual(lines, [
     "### 許可されたチャンネルとスレッド",
     "ギルド全体: 許可",
-    "・#general（許可）",
-    "　└ #owners（オーナーのみ、<@owner-123> のチャンネル）",
-    "・#private / #visible（許可）",
+    "・<#channel-1>（許可）",
+    "　└ <#thread-1>（オーナーのみ、<@owner-123> のチャンネル）",
+    "・<#channel-2> / <#thread-3>（許可）",
   ]);
 });
 
-test("shows the registered user next to a linked channel", async () => {
+test("shows the registered user next to a linked channel", () => {
   const links: DiscordChannelLink[] = [
     {
       guildId: "guild-123",
@@ -92,7 +80,7 @@ test("shows the registered user next to a linked channel", async () => {
       linkedAt: "2026-01-01T00:00:00.000Z",
     },
   ];
-  const lines = await buildAllowedDiscordChannelLines(
+  const lines = buildAllowedDiscordChannelLines(
     { guildId: "guild-123", userId: "user-123" },
     createDependencies(
       rules,
@@ -104,13 +92,13 @@ test("shows the registered user next to a linked channel", async () => {
   assert.deepEqual(lines, [
     "### 許可されたチャンネルとスレッド",
     "ギルド全体: 許可",
-    "・#general（許可、<@user-1> のチャンネル）",
-    "　└ #owners（オーナーのみ、<@owner-123> のチャンネル）",
-    "・#private / #visible（許可、<@user-3> のチャンネル）",
+    "・<#channel-1>（許可、<@user-1> のチャンネル）",
+    "　└ <#thread-1>（オーナーのみ、<@owner-123> のチャンネル）",
+    "・<#channel-2> / <#thread-3>（許可、<@user-3> のチャンネル）",
   ]);
 });
 
-test("lists linked channels and threads without an explicit access rule", async () => {
+test("lists linked channels and threads without an explicit access rule", () => {
   const links: DiscordChannelLink[] = [
     {
       guildId: "guild-123",
@@ -132,7 +120,7 @@ test("lists linked channels and threads without an explicit access rule", async 
       linkedAt: "2026-01-01T00:00:00.000Z",
     },
   ];
-  const lines = await buildAllowedDiscordChannelLines(
+  const lines = buildAllowedDiscordChannelLines(
     { guildId: "guild-123", userId: "user-123" },
     createDependencies(
       undefined,
@@ -147,26 +135,26 @@ test("lists linked channels and threads without an explicit access rule", async 
 
   assert.deepEqual(lines, [
     "### 許可されたチャンネルとスレッド",
-    "・#linked（許可、<@user-1> のチャンネル）",
-    "・#linked-thread（許可、<@user-2> のチャンネル）",
-    "・#owner-only（オーナーのみ、<@owner-123> のチャンネル）",
+    "・<#linked-channel>（許可、<@user-1> のチャンネル）",
+    "・<#linked-thread>（許可、<@user-2> のチャンネル）",
+    "・<#owner-channel>（オーナーのみ、<@owner-123> のチャンネル）",
   ]);
 });
 
-test("reports when no channel or thread is explicitly allowed", async () => {
-  const noRules = await buildAllowedDiscordChannelLines(
+test("reports when no channel or thread is explicitly allowed", () => {
+  const noRules = buildAllowedDiscordChannelLines(
     { guildId: "guild-123", userId: "user-123" },
     createDependencies(undefined),
   );
   assert.match(noRules.join("\n"), /明示的に許可されたチャンネルやスレッドはありません/u);
 
-  const denyGuild = await buildAllowedDiscordChannelLines(
+  const denyGuild = buildAllowedDiscordChannelLines(
     { guildId: "guild-123", userId: "user-123" },
     createDependencies({ access: "deny" }),
   );
   assert.match(denyGuild.join("\n"), /明示的に許可されたチャンネルやスレッドはありません/u);
 
-  const allowGuild = await buildAllowedDiscordChannelLines(
+  const allowGuild = buildAllowedDiscordChannelLines(
     { guildId: "guild-123", userId: "user-123" },
     createDependencies({ access: "allow" }),
   );
