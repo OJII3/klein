@@ -703,7 +703,7 @@ test("lists explicitly allowed channels and threads via /access list even in a d
         "ギルド全体: denied",
         "・<#channel-allow> (allowed)",
         "　└ <#thread-allow> (allowed)",
-        "・<#channel-owner> (owner only)",
+        "・<#channel-owner> (owner)",
       ].join("\n"),
     );
     assert.equal(flags, MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral);
