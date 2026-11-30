@@ -114,3 +114,46 @@ test("writes channel and thread access without dropping other rules", async () =
   await reloaded.load();
   assert.deepEqual(reloaded.getGuildRule("100"), store.getGuildRule("100"));
 });
+
+test("clears channel and thread access rules and prunes empty containers", async () => {
+  await using temp = await createTempDir("klein-discord-access-");
+  const filePath = join(temp.path, "discord-access.json");
+  await writeFile(
+    filePath,
+    JSON.stringify({
+      guilds: {
+        "100": {
+          channels: {
+            "200": {
+              access: "allow",
+              threads: {
+                "300": { access: "deny" },
+              },
+            },
+          },
+        },
+      },
+    }),
+  );
+
+  const store = new FileDiscordAccessRuleStore(filePath);
+  await store.load();
+
+  await store.clearAccess({ guildId: "100", channelId: "200" });
+  assert.deepEqual(store.getGuildRule("100"), {
+    channels: {
+      "200": {
+        threads: {
+          "300": { access: "deny" },
+        },
+      },
+    },
+  });
+
+  await store.clearAccess({ guildId: "100", channelId: "200", threadId: "300" });
+  assert.equal(store.getGuildRule("100"), undefined);
+
+  const reloaded = new FileDiscordAccessRuleStore(filePath);
+  await reloaded.load();
+  assert.equal(reloaded.getGuildRule("100"), undefined);
+});

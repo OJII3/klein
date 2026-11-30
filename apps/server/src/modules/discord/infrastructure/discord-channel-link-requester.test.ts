@@ -14,7 +14,7 @@ import {
 } from "./discord-channel-link-requester";
 import type {
   DiscordContainerMessage,
-  DiscordEphemeralContainerMessage,
+  DiscordInteractionMessage,
 } from "./discord-component-message";
 
 interface ContainerJson {
@@ -107,10 +107,14 @@ function createHarness(options: { existingLink?: DiscordChannelLink } = {}) {
     users: { fetch: async () => owner },
     guilds: { cache: new Map([["guild-123", { name: "テストサーバー" }]]) },
   };
-  const accessUpdates: Array<{ target: DiscordAccessRuleTarget; access: DiscordAccess }> = [];
+  const accessUpdates: Array<{ target: DiscordAccessRuleTarget; access: DiscordAccess | "clear" }> =
+    [];
   const accessRuleStore = {
     setAccess: async (target: DiscordAccessRuleTarget, access: DiscordAccess) => {
       accessUpdates.push({ target, access });
+    },
+    clearAccess: async (target: DiscordAccessRuleTarget) => {
+      accessUpdates.push({ target, access: "clear" });
     },
   };
   const link = createLinkStore(options.existingLink ? [options.existingLink] : []);
@@ -147,14 +151,18 @@ function createHarness(options: { existingLink?: DiscordChannelLink } = {}) {
 }
 
 function createLinkInteraction(
-  options: { readonly userId?: string; readonly channelId?: string } = {},
+  options: {
+    readonly userId?: string;
+    readonly channelId?: string;
+    readonly targetUser?: { readonly id: string; readonly bot: boolean };
+  } = {},
 ): {
   interaction: DiscordChannelLinkCommandInteraction;
-  replies: DiscordEphemeralContainerMessage[];
+  replies: DiscordInteractionMessage[];
   editedReplies: DiscordContainerMessage[];
   state: { deferred?: { ephemeral: boolean }; deleted: boolean };
 } {
-  const replies: DiscordEphemeralContainerMessage[] = [];
+  const replies: DiscordInteractionMessage[] = [];
   const editedReplies: DiscordContainerMessage[] = [];
   const state: { deferred?: { ephemeral: boolean }; deleted: boolean } = { deleted: false };
   return {
@@ -165,6 +173,9 @@ function createLinkInteraction(
       guildId: "guild-123",
       channelId: options.channelId ?? "thread-123",
       user: { id: options.userId ?? "user-123", bot: false },
+      options: {
+        getUser: (name: string) => (name === "user" ? (options.targetUser ?? null) : null),
+      },
       channel: {
         id: options.channelId ?? "thread-123",
         name: "thread-name",
@@ -236,7 +247,7 @@ test("does not ask the owner when another user already owns the channel", async 
     toJson(reply)[0]?.components[0]?.content ?? "",
     /既に <@other-user> のチャンネルとして登録されています/u,
   );
-  assert.match(toJson(reply)[0]?.components[0]?.content ?? "", /\/unlink/u);
+  assert.match(toJson(reply)[0]?.components[0]?.content ?? "", /\/access unlink/u);
   assert.equal(harness.ownerMessages.length, 0);
 });
 
@@ -365,14 +376,46 @@ test("unlinks a location only for the bot owner", async () => {
   await harness.requester.unlinkFromInteraction(owner.interaction);
   const [ownerReply] = owner.replies;
   assert.ok(ownerReply);
-  assert.match(toJson(ownerReply)[0]?.components[0]?.content ?? "", /リンクを解除しました/u);
+  assert.match(
+    toJson(ownerReply)[0]?.components[0]?.content ?? "",
+    /リンクを解除し、アクセスルールをリセットしました/u,
+  );
   assert.equal(harness.link.links.size, 0);
   assert.deepEqual(harness.accessUpdates, [
     {
       target: { guildId: "guild-123", channelId: "parent-channel", threadId: "thread-123" },
-      access: "deny",
+      access: "clear",
     },
   ]);
+});
+
+test("links immediately when run by the bot owner and rejects non-owner target user option", async () => {
+  const harness = createHarness();
+  const nonOwnerWithUser = createLinkInteraction({
+    userId: "user-123",
+    targetUser: { id: "other-user", bot: false },
+  });
+  await harness.requester.requestFromInteraction(nonOwnerWithUser.interaction);
+  assert.match(
+    toJson(nonOwnerWithUser.replies[0] ?? { components: [] })[0]?.components[0]?.content ?? "",
+    /オーナーだけ/u,
+  );
+  assert.equal(harness.link.links.size, 0);
+
+  const ownerForOther = createLinkInteraction({
+    userId: "owner-123",
+    targetUser: { id: "target-user", bot: false },
+  });
+  await harness.requester.requestFromInteraction(ownerForOther.interaction);
+  assert.equal(harness.ownerMessages.length, 0);
+  assert.equal(
+    harness.link.links.get("guild-123:parent-channel:thread-123")?.userId,
+    "target-user",
+  );
+  assert.match(
+    toJson(ownerForOther.replies[0] ?? { components: [] })[0]?.components[0]?.content ?? "",
+    /<@target-user> のチャンネルとして登録しました/u,
+  );
 });
 
 test("reports when the location is not linked", async () => {

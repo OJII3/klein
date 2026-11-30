@@ -1,6 +1,9 @@
 import type { Logger } from "pino";
 
-import { DiscordChannelLinkService } from "../application/discord-channel-link-service";
+import {
+  DiscordChannelLinkService,
+  type DiscordChannelUnlinkResult,
+} from "../application/discord-channel-link-service";
 import type { DiscordApprovalNoticeOutcome } from "../domain/discord-approval-request";
 import type { DiscordChannelLink, DiscordChannelLinkTarget } from "../domain/discord-channel-link";
 import {
@@ -22,38 +25,27 @@ import {
   createEphemeralTextContainerMessage,
   createTextContainerMessage,
   type DiscordContainerMessage,
-  type DiscordEphemeralContainerMessage,
+  type DiscordInteractionMessage,
 } from "./discord-component-message";
+import {
+  resolveCommandLocation,
+  type DiscordCommandChannel,
+  type DiscordCommandLocationInteraction,
+} from "./discord-interaction-location";
 
-export interface DiscordChannelLinkChannel {
-  readonly id: string;
-  readonly name?: string | null;
-  readonly parentId?: string | null;
-  isThread(): boolean;
-}
+export type DiscordChannelLinkChannel = DiscordCommandChannel;
 
-export interface DiscordChannelLinkCommandInteraction {
+export interface DiscordChannelLinkCommandInteraction extends DiscordCommandLocationInteraction {
   readonly guildId: string | null;
-  readonly channelId: string;
   readonly user: { readonly id: string; readonly bot: boolean };
-  readonly channel: DiscordChannelLinkChannel | null;
-  readonly client: { readonly channels: { fetch(id: string): Promise<unknown> } };
+  readonly options?: {
+    getUser?(name: string): { readonly id: string; readonly bot: boolean } | null;
+  };
   inGuild(): boolean;
-  reply(options: DiscordEphemeralContainerMessage): Promise<unknown>;
+  reply(options: DiscordInteractionMessage): Promise<unknown>;
   deferReply(options: { ephemeral: boolean }): Promise<unknown>;
   editReply(options: DiscordContainerMessage): Promise<unknown>;
   deleteReply(): Promise<void>;
-}
-
-function isLinkChannel(value: unknown): value is DiscordChannelLinkChannel {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "id" in value &&
-    typeof value.id === "string" &&
-    "isThread" in value &&
-    typeof value.isThread === "function"
-  );
 }
 
 const LINK_MESSAGES: DiscordApprovalMessages<PendingDiscordChannelLinkRequest> = {
@@ -109,7 +101,7 @@ function linkNotice(
   }
   if (outcome === "expired") {
     return {
-      text: "### 期限切れです\nこの承認リクエストは期限切れになりました。もう一度 /link を実行してください。",
+      text: "### 期限切れです\nこの承認リクエストは期限切れになりました。もう一度 /access link を実行してください。",
       tone: "warning",
     };
   }
@@ -127,7 +119,7 @@ function linkNotice(
 
 export interface DiscordChannelLinkRequesterDependencies {
   readonly client: DiscordApprovalClient;
-  readonly accessRuleStore: Pick<DiscordAccessRuleStore, "setAccess">;
+  readonly accessRuleStore: Pick<DiscordAccessRuleStore, "setAccess" | "clearAccess">;
   readonly linkStore: DiscordChannelLinkStore;
   readonly requestStore: Pick<
     DiscordApprovalRequestStore<PendingDiscordChannelLinkRequest>,
@@ -175,7 +167,13 @@ export class DiscordChannelLinkRequester {
     return this.approval.reconcile();
   }
 
-  async requestFromInteraction(interaction: DiscordChannelLinkCommandInteraction): Promise<void> {
+  unlinkTarget(target: DiscordChannelLinkTarget): Promise<DiscordChannelUnlinkResult> {
+    return this.service.unlink(target, this.approval);
+  }
+
+  async requestFromInteraction(
+    interaction: DiscordChannelLinkCommandInteraction,
+  ): Promise<DiscordChannelLinkTarget | undefined> {
     const guildId = interaction.guildId;
     if (!interaction.inGuild() || !guildId) {
       await interaction.reply(
@@ -184,7 +182,69 @@ export class DiscordChannelLinkRequester {
           "danger",
         ),
       );
-      return;
+      return undefined;
+    }
+
+    const targetUser = interaction.options?.getUser?.("user") ?? interaction.user;
+    const isOwner = Boolean(
+      this.dependencies.ownerUserId &&
+      interaction.user.id === this.dependencies.ownerUserId &&
+      !interaction.user.bot,
+    );
+
+    if (targetUser.id !== interaction.user.id && !isOwner) {
+      await interaction.reply(
+        createEphemeralTextContainerMessage(
+          "他のユーザーのチャンネルを登録できるのはオーナーだけです。",
+          "danger",
+        ),
+      );
+      return undefined;
+    }
+
+    if (targetUser.bot) {
+      await interaction.reply(
+        createEphemeralTextContainerMessage("Bot はチャンネルにリンクできません。", "danger"),
+      );
+      return undefined;
+    }
+
+    if (isOwner) {
+      const location = await resolveCommandLocation(interaction, guildId);
+      const result = await this.service.link(location.target, targetUser.id, this.approval);
+      switch (result.kind) {
+        case "linked":
+          await interaction.reply(
+            createTextContainerMessage(
+              `この場所を <@${targetUser.id}> のチャンネルとして登録しました。`,
+              "success",
+            ),
+          );
+          return location.target;
+        case "already-linked":
+          await interaction.reply(
+            createEphemeralTextContainerMessage(
+              targetUser.id === interaction.user.id
+                ? "この場所は既にあなたのチャンネルとして登録されています。"
+                : `この場所は既に <@${targetUser.id}> のチャンネルとして登録されています。`,
+              "warning",
+            ),
+          );
+          return undefined;
+        case "conflict":
+          await interaction.reply(
+            createEphemeralTextContainerMessage(
+              `この場所は既に <@${result.link.userId}> のチャンネルとして登録されています。解除はオーナーが /access unlink で行えます。`,
+              "warning",
+            ),
+          );
+          return undefined;
+        case "failed":
+          await interaction.reply(
+            createEphemeralTextContainerMessage("チャンネルを登録できませんでした。", "danger"),
+          );
+          return undefined;
+      }
     }
 
     await interaction.deferReply({ ephemeral: true });
@@ -195,9 +255,9 @@ export class DiscordChannelLinkRequester {
       const text =
         existing.userId === interaction.user.id
           ? "この場所は既にあなたのチャンネルとして登録されています。"
-          : `この場所は既に <@${existing.userId}> のチャンネルとして登録されています。解除はオーナーが /unlink で行えます。`;
+          : `この場所は既に <@${existing.userId}> のチャンネルとして登録されています。解除はオーナーが /access unlink で行えます。`;
       await interaction.editReply(createTextContainerMessage(text, "warning"));
-      return;
+      return undefined;
     }
 
     const outcome = await this.service.request(
@@ -214,34 +274,40 @@ export class DiscordChannelLinkRequester {
       case "requested":
         // The pending notice in the channel already tells the requester what happens next.
         await interaction.deleteReply();
-        return;
+        return undefined;
       case "pending":
         await interaction.editReply(
           createTextContainerMessage("この場所の承認は既にオーナーに確認しています。", "warning"),
         );
-        return;
+        return undefined;
       case "unavailable":
         await interaction.editReply(
           createTextContainerMessage("オーナーに確認できませんでした。", "danger"),
         );
-        return;
+        return undefined;
     }
+    return undefined;
   }
 
-  async unlinkFromInteraction(interaction: DiscordChannelLinkCommandInteraction): Promise<void> {
+  async unlinkFromInteraction(
+    interaction: DiscordChannelLinkCommandInteraction,
+  ): Promise<DiscordChannelLinkTarget | undefined> {
     const guildId = interaction.guildId;
     if (!interaction.inGuild() || !guildId) {
       await interaction.reply(
-        createTextContainerMessage("このコマンドはサーバー内でのみ使用できます。", "danger"),
+        createEphemeralTextContainerMessage(
+          "このコマンドはサーバー内でのみ使用できます。",
+          "danger",
+        ),
       );
-      return;
+      return undefined;
     }
 
     if (!this.dependencies.ownerUserId || interaction.user.id !== this.dependencies.ownerUserId) {
       await interaction.reply(
-        createTextContainerMessage("この操作を実行できるのはオーナーだけです。", "danger"),
+        createEphemeralTextContainerMessage("この操作を実行できるのはオーナーだけです。", "danger"),
       );
-      return;
+      return undefined;
     }
 
     const location = await resolveCommandLocation(interaction, guildId);
@@ -249,48 +315,23 @@ export class DiscordChannelLinkRequester {
     switch (result.kind) {
       case "unlinked":
         await interaction.reply(
-          createTextContainerMessage("この場所のリンクを解除しました。", "success"),
+          createTextContainerMessage(
+            "この場所のリンクを解除し、アクセスルールをリセットしました。",
+            "success",
+          ),
         );
-        return;
+        return location.target;
       case "not-linked":
         await interaction.reply(
-          createTextContainerMessage("この場所はリンクされていません。", "warning"),
+          createEphemeralTextContainerMessage("この場所はリンクされていません。", "warning"),
         );
-        return;
+        return undefined;
       case "failed":
         await interaction.reply(
-          createTextContainerMessage("リンクを解除できませんでした。", "danger"),
+          createEphemeralTextContainerMessage("リンクを解除できませんでした。", "danger"),
         );
-        return;
+        return undefined;
     }
+    return undefined;
   }
-}
-
-async function resolveCommandChannel(
-  interaction: DiscordChannelLinkCommandInteraction,
-): Promise<DiscordChannelLinkChannel | undefined> {
-  if (interaction.channel) return interaction.channel;
-  const fetched = await interaction.client.channels.fetch(interaction.channelId).catch(() => null);
-  return isLinkChannel(fetched) ? fetched : undefined;
-}
-
-async function resolveCommandLocation(
-  interaction: DiscordChannelLinkCommandInteraction,
-  guildId: string,
-): Promise<{
-  target: DiscordChannelLinkTarget;
-  pendingChannelId: string;
-  channelName?: string;
-}> {
-  const channel = await resolveCommandChannel(interaction);
-  const thread = channel?.isThread() && channel.parentId ? channel : undefined;
-  return {
-    target: {
-      guildId,
-      channelId: thread?.parentId ?? channel?.id ?? interaction.channelId,
-      ...(thread ? { threadId: thread.id } : {}),
-    },
-    pendingChannelId: channel?.id ?? interaction.channelId,
-    ...(channel?.name ? { channelName: channel.name } : {}),
-  };
 }

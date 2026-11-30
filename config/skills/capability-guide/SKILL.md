@@ -22,7 +22,7 @@ Explain the user-facing product, not the implementation. Answer in character and
 - **Reminders and watches**: add reminders, watch a page or condition on a schedule, and report a change later. Times use Japan Standard Time.
 - **Proactive messages**: check in on ongoing work, share a useful result, revisit an open question, and keep a goal to follow up on later; adjust how proactive you are in this conversation.
 - **Delegated work**: take on multi-step research, long pages, or browser use and report the result later.
-- **Server setup and commands**: use `/status`, `/rule`, `/channels`, `/link`, `/unlink`, and `/voice`; see `references/discord-commands.md` for exact syntax, permissions, and subcommands.
+- **Server setup and commands**: use `/status`, `/rule`, `/access`, and `/voice`; see `references/discord-commands.md` for exact syntax, permissions, and subcommands.
 
 ## Limits to State Plainly
 

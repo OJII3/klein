@@ -111,3 +111,60 @@ export async function buildAllowedDiscordChannelLines(
 
   return lines;
 }
+
+export interface DiscordChannelAccessStatusInput {
+  readonly guildId: string;
+  readonly channelId: string;
+  readonly threadId?: string;
+  readonly userId: string;
+  readonly userIsBot?: boolean;
+}
+
+export interface DiscordChannelAccessStatusDependencies {
+  readonly getGuildRule: (guildId: string) => DiscordGuildAccessRule | undefined;
+  readonly resolveAccess: (target: DiscordAccessTarget) => DiscordAccess;
+  readonly resolveChannelOwner?: (target: {
+    readonly channelId: string;
+    readonly threadId?: string;
+  }) => string | undefined;
+}
+
+export function buildDiscordChannelAccessStatusLines(
+  input: DiscordChannelAccessStatusInput,
+  dependencies: DiscordChannelAccessStatusDependencies,
+): readonly string[] {
+  const access = dependencies.resolveAccess({
+    guildId: input.guildId,
+    channelId: input.channelId,
+    ...(input.threadId ? { threadId: input.threadId } : {}),
+    userId: input.userId,
+    ...(input.userIsBot === undefined ? {} : { userIsBot: input.userIsBot }),
+  });
+  const ownerId = dependencies.resolveChannelOwner?.({
+    channelId: input.channelId,
+    ...(input.threadId ? { threadId: input.threadId } : {}),
+  });
+  const guildRule = dependencies.getGuildRule(input.guildId);
+  const channelRule = guildRule?.channels?.[input.channelId];
+  const threadRule = input.threadId ? channelRule?.threads?.[input.threadId] : undefined;
+
+  let source: string;
+  if (ownerId) {
+    source = `ユーザーリンク（<@${ownerId}>）`;
+  } else if (threadRule?.access) {
+    source = "このスレッドの個別ルール";
+  } else if (channelRule?.access) {
+    source = input.threadId ? "親チャンネルのルール" : "このチャンネルの個別ルール";
+  } else if (guildRule?.access) {
+    source = "サーバー全体のルール";
+  } else {
+    source = "既定設定";
+  }
+
+  return [
+    "### この場所のアクセス状態",
+    `実効アクセス: ${ACCESS_LABELS[access]}`,
+    `設定元: ${source}`,
+    `ユーザーリンク: ${ownerId ? `<@${ownerId}>` : "なし"}`,
+  ];
+}

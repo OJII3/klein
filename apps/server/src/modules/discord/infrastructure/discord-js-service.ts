@@ -414,6 +414,8 @@ export class DiscordJsService
       accessRuleStore,
       this.channelLinkRequester,
       this.secretRequester,
+      this.channelAccessRequester,
+      ownerUserId,
     );
     this.messageIngest = new DiscordMessageIngest({
       accessPolicy,

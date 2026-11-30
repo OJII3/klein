@@ -9,4 +9,5 @@ export interface DiscordAccessRuleTarget {
 export interface DiscordAccessRuleStore extends DiscordAccessRules {
   load(): Promise<void>;
   setAccess(target: DiscordAccessRuleTarget, access: DiscordAccessRuleLevel): Promise<void>;
+  clearAccess(target: DiscordAccessRuleTarget): Promise<void>;
 }
