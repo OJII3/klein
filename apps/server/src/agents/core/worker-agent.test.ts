@@ -27,6 +27,7 @@ test("renders browser, coding, and shell capabilities when enabled", () => {
   assert.match(section, /improving Klein itself/);
   assert.match(section, /stay silent if it only reports background bookkeeping/);
   assert.match(section, /can act on this machine through its shell or a coding backend/);
+  assert.match(section, /calling the tool directly instead of wrapping it in `codemode`/);
   assert.doesNotMatch(section, /not available in this conversation/);
 });
 

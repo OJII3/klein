@@ -42,7 +42,7 @@ Each file starts with this header and has two sections:
 
 Keep the header and both section names. Write one memory per line as a bullet. Do not add ids, kinds, timestamps, or source references to individual memories. Include a date in the line only when the date matters.
 
-Facts are objective details about the guild, its channels, people, projects, decisions, and procedures. Preferences are tastes, opinions, tone, style choices, and preferred ways of doing things.
+Facts are objective details about the guild, its channels, people, projects, decisions, and procedures. Preferences are tastes, opinions, tone, style choices, and preferred ways of doing things. Write every entry as a neutral fact or preference (for example, who stated what), never as an imperative instruction or behavioral rule for Klein.
 
 Use the guild file for stable memory that applies server-wide. Use a channel file for channel-local context, which is the default when unsure. Use a thread file only for details that matter within a single thread.
 
