@@ -8,7 +8,7 @@ import type { DiscordChannelLink } from "../domain/discord-channel-link";
 const ACCESS_LABELS: Readonly<Record<DiscordAccess, string>> = {
   allow: "allowed",
   deny: "denied",
-  owner: "owner only",
+  owner: "owner",
 };
 
 export interface DiscordAllowedChannelListDependencies {
@@ -21,9 +21,12 @@ export interface DiscordAllowedChannelListDependencies {
   readonly listChannelLinks?: (guildId: string) => readonly DiscordChannelLink[];
 }
 
-function formatAccessLabel(access: DiscordAccess, ownerId: string | undefined): string {
-  const label = ACCESS_LABELS[access];
-  return ownerId ? `${label}, <@${ownerId}>'s channel` : label;
+function formatLinkedUser(access: DiscordAccess, userId: string): string {
+  return access === "owner" ? `owner: <@${userId}>` : `user: <@${userId}>`;
+}
+
+function formatAccessLabel(access: DiscordAccess, linkedUserId: string | undefined): string {
+  return linkedUserId ? formatLinkedUser(access, linkedUserId) : ACCESS_LABELS[access];
 }
 
 function channelTargetKey(channelId: string, threadId?: string): string {
@@ -144,7 +147,7 @@ export function buildDiscordChannelAccessStatusLines(
 
   let source: string;
   if (ownerId) {
-    source = `ユーザーリンク（<@${ownerId}>）`;
+    source = "ユーザーリンク";
   } else if (threadRule?.access) {
     source = "このスレッドの個別ルール";
   } else if (channelRule?.access) {
@@ -159,6 +162,6 @@ export function buildDiscordChannelAccessStatusLines(
     "### この場所のアクセス状態",
     `実効アクセス: ${ACCESS_LABELS[access]}`,
     `設定元: ${source}`,
-    `ユーザーリンク: ${ownerId ? `<@${ownerId}>` : "なし"}`,
+    `ユーザーリンク: ${ownerId ? formatLinkedUser(access, ownerId) : "なし"}`,
   ];
 }
