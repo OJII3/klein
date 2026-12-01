@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { UserMemory } from "./user-memory";
-import { renderFirstSpeakerUserMemory } from "./user-memory-context-renderer";
+import {
+  renderFirstSpeakerUserMemory,
+  renderUserMemoryForContext,
+} from "./user-memory-context-renderer";
 
 const identity = { username: "alice", displayName: "Alice" } as const;
 
@@ -51,4 +54,83 @@ test("counts a known profile name as stored memory", () => {
 
   assert.doesNotMatch(context, /first meeting/u);
   assert.match(context, /nickname: "A"/u);
+});
+
+test("keeps the first speaker block within 2,000 characters for a very large memory", () => {
+  const history = Array.from(
+    { length: 1_000 },
+    (_, index) => `- 2026-01-01: history entry ${String(index + 1).padStart(4, "0")}`,
+  ).join("\n");
+  const facts = Array.from(
+    { length: 100 },
+    (_, index) => `- fact-${String(index + 1).padStart(3, "0")}: ${"x".repeat(30)}`,
+  ).join("\n");
+  const memory = createMemory({
+    summary: "s".repeat(1_000),
+    facts,
+    history,
+    inCommon: Array.from({ length: 50 }, (_, index) => `- common ${index}`).join("\n"),
+    strengthening: Array.from({ length: 50 }, (_, index) => `- strengthen ${index}`).join("\n"),
+  });
+
+  const context = renderFirstSpeakerUserMemory(identity, memory);
+  const block = `<user-memory>\n${context}\n</user-memory>`;
+
+  assert.ok(block.length <= 2_000, `block was ${block.length} characters`);
+});
+
+test("keeps the newest history entries and reports how many were omitted", () => {
+  const history = Array.from(
+    { length: 50 },
+    (_, index) => `- 2026-01-01: unique-history-${String(index + 1).padStart(3, "0")}`,
+  ).join("\n");
+
+  const context = renderUserMemoryForContext(createMemory({ history }), { fullReadHint: true });
+
+  assert.match(context, /unique-history-050/u);
+  assert.doesNotMatch(context, /unique-history-001/u);
+  assert.match(context, /- \(\d+ earlier entries omitted\)/u);
+});
+
+test("keeps facts from the start and reports how many were omitted", () => {
+  const facts = Array.from(
+    { length: 100 },
+    (_, index) => `- unique-fact-${String(index + 1).padStart(3, "0")}: ${"x".repeat(20)}`,
+  ).join("\n");
+
+  const context = renderUserMemoryForContext(createMemory({ facts }), { fullReadHint: true });
+
+  assert.match(context, /unique-fact-001/u);
+  assert.doesNotMatch(context, /unique-fact-100/u);
+  assert.match(context, /- \(\d+ more facts omitted\)/u);
+});
+
+test("omits the full-read hint when nothing was trimmed", () => {
+  const context = renderUserMemoryForContext(
+    createMemory({
+      summary: "短い要約",
+      facts: "- favorite: Bun",
+      history: "- 2026-01-01: 初めて話した",
+    }),
+    { fullReadHint: true },
+  );
+
+  assert.doesNotMatch(context, /user_memory_get/u);
+  assert.match(context, /## Facts\n\n- favorite: Bun/u);
+});
+
+test("shows the full-read hint only when trimming and the hint is enabled", () => {
+  const history = Array.from(
+    { length: 100 },
+    (_, index) => `- 2026-01-01: history entry ${String(index + 1).padStart(3, "0")}`,
+  ).join("\n");
+  const memory = createMemory({ history });
+
+  const withHint = renderUserMemoryForContext(memory, { fullReadHint: true });
+  const withoutHint = renderUserMemoryForContext(memory, { fullReadHint: false });
+
+  assert.match(withHint, /user_memory_get/u);
+  assert.match(withHint, /tool_search/u);
+  assert.match(withHint, /"alice"/u);
+  assert.doesNotMatch(withoutHint, /user_memory_get/u);
 });

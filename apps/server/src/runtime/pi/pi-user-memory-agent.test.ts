@@ -146,3 +146,10 @@ test("prompts StandaloneAgentFactory directly with text and sandboxed tools", as
   assert.equal(result?.summary, "Bunが好きなユーザー");
   assert.equal(disposed, true);
 });
+
+test("curator prompt contains the memory compaction rules", () => {
+  assert.match(USER_MEMORY_AGENT_SYSTEM_PROMPT, /at most the 15 most recent entries/u);
+  assert.match(USER_MEMORY_AGENT_SYSTEM_PROMPT, /at most 5 dated digest lines/u);
+  assert.match(USER_MEMORY_AGENT_SYSTEM_PROMPT, /deduplicated by key/u);
+  assert.match(USER_MEMORY_AGENT_SYSTEM_PROMPT, /at most 30 lines/u);
+});

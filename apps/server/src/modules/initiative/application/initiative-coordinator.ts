@@ -15,7 +15,7 @@ import { japanDateKey } from "@modules/proactivity/domain/japan-time";
 import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
 import type { ProactivePreferenceStore } from "@modules/proactivity/ports/proactive-preference-store";
 import type { SharedMemoryLocation } from "@modules/shared-memory/domain/shared-memory";
-import { renderUserMemory } from "@modules/user-memory/domain/user-memory-format";
+import { renderUserMemoryForContext } from "@modules/user-memory/domain/user-memory-context-renderer";
 import type { UserMemoryStore } from "@modules/user-memory/ports/user-memory-store";
 import {
   accessScopeUserId,
@@ -515,7 +515,9 @@ export class InitiativeCoordinator {
 
     try {
       const memory = await store.read(userId);
-      return memory === undefined ? undefined : renderUserMemory(memory);
+      return memory === undefined
+        ? undefined
+        : renderUserMemoryForContext(memory, { fullReadHint: false });
     } catch (error) {
       this.options.logger?.warn(
         { err: error, event: "initiative_user_memory_read_failed", userId },
