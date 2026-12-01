@@ -24,7 +24,7 @@ import { withOpenCodeSessionHeader } from "./pi-model-runtime";
 import type { PiTool } from "./pi-tool";
 import { readLastAssistantText } from "./pi-assistant-text";
 import { PiRuntimeTrace } from "./pi-runtime-trace";
-import type { PiUsageReporter } from "./pi-usage-reporter";
+import { withPiTelemetry, type PiTelemetry } from "./pi-telemetry";
 
 type ThinkingLevel = NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
 
@@ -38,7 +38,7 @@ export interface PiStandaloneSessionRunnerOptions {
   readonly agentDir: string;
   readonly logger: Logger;
   readonly modelRuntime: ModelRuntime;
-  readonly usageReporter?: Pick<PiUsageReporter, "recordAssistantMessage">;
+  readonly telemetry?: PiTelemetry;
 }
 
 export interface PiSessionOptions {
@@ -115,12 +115,15 @@ export class PiStandaloneSessionRunner {
         );
     if (options.sessionName) sessionManager.appendSessionInfo(options.sessionName);
     const model = withOpenCodeSessionHeader(options.model, options.sessionId);
+    const telemetryModelRuntime = this.options.telemetry
+      ? withPiTelemetry(this.options.modelRuntime, this.options.telemetry, options.sessionId)
+      : this.options.modelRuntime;
     const { session } = await createAgentSession({
       cwd: options.cwd,
       agentDir: this.options.agentDir,
       customTools: [...options.tools],
       model,
-      modelRuntime: this.options.modelRuntime,
+      modelRuntime: telemetryModelRuntime,
       resourceLoader,
       sessionManager,
       settingsManager,
@@ -134,7 +137,10 @@ export class PiStandaloneSessionRunner {
         role: "standalone",
         sessionId: options.sessionId,
       }),
-      { usageReporter: this.options.usageReporter },
+      {
+        telemetry: this.options.telemetry,
+        sessionKey: options.sessionId,
+      },
     );
     trace.attach(session);
 
@@ -154,13 +160,24 @@ export class PiStandaloneSessionRunner {
     options: SimpleStreamOptions | undefined,
     sessionId: string,
   ): Promise<AssistantMessage> {
-    const response = await this.options.modelRuntime.completeSimple(
-      withOpenCodeSessionHeader(model, sessionId),
-      context,
-      { ...options, sessionId },
+    const tracedModel = withOpenCodeSessionHeader(model, sessionId);
+    if (!this.options.telemetry) {
+      return this.options.modelRuntime.completeSimple(tracedModel, context, {
+        ...options,
+        sessionId,
+      });
+    }
+    return this.options.telemetry.runBackgroundGeneration(
+      sessionId,
+      { provider: model.provider, id: model.id },
+      (span) =>
+        this.options.modelRuntime.completeSimple(tracedModel, context, {
+          ...options,
+          sessionId,
+          telemetry: span,
+        }),
+      (result) => result,
     );
-    this.options.usageReporter?.recordAssistantMessage(sessionId, response);
-    return response;
   }
 }
 

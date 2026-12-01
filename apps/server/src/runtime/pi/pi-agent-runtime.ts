@@ -95,7 +95,7 @@ import {
 } from "./pi-model-runtime";
 import type { PiTool } from "./pi-tool";
 import { PiRuntimeTrace } from "./pi-runtime-trace";
-import type { PiUsageReporter } from "./pi-usage-reporter";
+import { withPiTelemetry, type PiTelemetry } from "./pi-telemetry";
 import { excludedSkillNamesFor } from "./skill-availability";
 import { createSkillReadTool } from "./skill-read-tool";
 import { ToolAuthorization, type ToolPermissions } from "./tool-permissions";
@@ -137,7 +137,8 @@ export interface PiAgentFactoryOptions {
   };
   readonly logger: Logger;
   readonly watchToolCatalog?: WatchToolCatalog;
-  readonly usageReporter?: PiUsageReporter;
+  readonly telemetry?: PiTelemetry;
+  readonly ownerUserId?: string;
   readonly extraExtensions?: readonly ExtensionFactory[];
   readonly onSessionCreated?: (
     session: AgentSession,
@@ -822,7 +823,8 @@ export function createPiAgentFactory({
   skillsDirectories = DEFAULT_SKILLS_DIRECTORIES,
   permissions,
   watchToolCatalog,
-  usageReporter,
+  telemetry,
+  ownerUserId,
   extraExtensions,
   onSessionCreated,
 }: PiAgentFactoryOptions): AgentFactory<PiTool> {
@@ -852,7 +854,7 @@ export function createPiAgentFactory({
           role: options.role.kind,
           sessionKey: options.sessionKey,
         }),
-        { usageReporter },
+        { telemetry, sessionKey: options.sessionKey, userId: ownerUserId },
       );
       const linkedUserId = accessScopeUserId(parseAccessScope(options.accessScope));
       const userEnvironment = linkedUserId
@@ -903,6 +905,9 @@ export function createPiAgentFactory({
         );
       }
       const sessionId = sessionManager.getSessionId();
+      const telemetryModelRuntime = telemetry
+        ? withPiTelemetry(modelRuntime, telemetry, sessionId)
+        : modelRuntime;
       const model = withOpenCodeSessionHeader(
         withContextWindowRatio(
           resolveConfiguredModel(llm.provider, llm.model, modelRuntime),
@@ -914,7 +919,7 @@ export function createPiAgentFactory({
         ? withOpenCodeSessionHeader(imageModel, sessionId)
         : undefined;
       const imageAnalyzer = sessionImageModel
-        ? new PiImageAnalyzer(modelRuntime, sessionImageModel, llm.image?.thinkingLevel)
+        ? new PiImageAnalyzer(telemetryModelRuntime, sessionImageModel, llm.image?.thinkingLevel)
         : undefined;
       const turnState: PiTurnState = {};
       let agentSession: AgentSession | undefined;
@@ -1043,7 +1048,7 @@ export function createPiAgentFactory({
         agentDir,
         customTools,
         model,
-        modelRuntime,
+        modelRuntime: telemetryModelRuntime,
         resourceLoader,
         sessionManager,
         settingsManager,
@@ -1084,7 +1089,7 @@ export function createPiAgentFactory({
         session,
         imageAnalyzer,
         trace,
-        modelRuntime,
+        telemetryModelRuntime,
         typeof onSessionDispose === "function" ? onSessionDispose : undefined,
         policy.assistantText,
         turnState,

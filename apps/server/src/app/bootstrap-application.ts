@@ -10,7 +10,7 @@ import { loadConfig } from "./config";
 import { ConversationInbox } from "./conversation-inbox";
 import { resolveCredentials } from "./credentials";
 import { createLogFilePath, createLogger, flushLogger } from "./logger";
-import { collectModelsInUse } from "./model-configuration";
+import { collectModelNamesOfProvider, collectModelsInUse } from "./model-configuration";
 import { loadConversationSystemPrompt, loadPromptFile, PROACTIVITY_PROMPT_PATH } from "./prompt";
 import { DEFAULT_PROFILE, loadProfile } from "./profile";
 import { resolveStateDir } from "./runtime-paths";
@@ -31,7 +31,7 @@ import {
 import { PiStandaloneSessionRunner } from "@runtime/pi/pi-standalone-session-runner";
 import { createPiMinimalAgentFactory } from "@runtime/pi/pi-minimal-agent-factory";
 import { resolveSkillAudienceCapabilities } from "@runtime/pi/skill-availability";
-import { createPiUsageReporterFromEnv } from "@runtime/pi/pi-usage-reporter";
+import { createPiTelemetryFromEnv, withPiTelemetry } from "@runtime/pi/pi-telemetry";
 import { createPiCodingBackend } from "@modules/coding/infrastructure/pi/pi-coding-backend";
 import { CodingBackendRegistry } from "@modules/coding/application/coding-backend-registry";
 import { createWatchFetchTool } from "@runtime/pi/watch-fetch-tool";
@@ -110,7 +110,7 @@ export async function bootstrapApplication(): Promise<void> {
   const profile = await loadProfile(config.profile);
   const logDirectory = resolveLogDirectory(config);
   const logger = createLogger({ filePath: createLogFilePath(logDirectory) });
-  const piUsageReporter = createPiUsageReporterFromEnv({ logger });
+  const piTelemetry = createPiTelemetryFromEnv({ logger });
   logger.info({ event: "application_starting" }, "Starting Klein");
 
   const agentDir = resolve(config.runtime.agentDir);
@@ -196,6 +196,9 @@ export async function bootstrapApplication(): Promise<void> {
     ? new MarkdownUserMemoryStore(userMemoryDirectory)
     : undefined;
   const modelRuntime = await createPiModelRuntime(agentDir);
+  const tracedModelRuntime = piTelemetry
+    ? withPiTelemetry(modelRuntime, piTelemetry)
+    : modelRuntime;
   const providersInUse = new Set(modelsInUse.map((model) => model.provider));
   if (providersInUse.has("mistral") && !(await modelRuntime.checkAuth("mistral"))) {
     throw new Error("MISTRAL_API_KEY is required");
@@ -212,13 +215,17 @@ export async function bootstrapApplication(): Promise<void> {
       )
     : undefined;
   const initiativePlanner = initiativeModel
-    ? new PiInitiativePlanner(modelRuntime, initiativeModel, initiativeConfig.llm.thinkingLevel)
+    ? new PiInitiativePlanner(
+        tracedModelRuntime,
+        initiativeModel,
+        initiativeConfig.llm.thinkingLevel,
+      )
     : undefined;
   const sessionRunner = new PiStandaloneSessionRunner({
     agentDir,
     logger,
     modelRuntime,
-    usageReporter: piUsageReporter,
+    telemetry: piTelemetry,
   });
   const classifierConfiguration = voiceChatConfig?.classifier;
   const classifierModel = classifierConfiguration
@@ -252,7 +259,8 @@ export async function bootstrapApplication(): Promise<void> {
     modelRuntime,
     sessionMode,
     permissions: config.permissions,
-    usageReporter: piUsageReporter,
+    telemetry: piTelemetry,
+    ownerUserId,
     watchToolCatalog,
     onSessionCreated: (session, context) =>
       context.role.kind === "conversation"
@@ -269,7 +277,8 @@ export async function bootstrapApplication(): Promise<void> {
         modelRuntime,
         sessionMode,
         permissions: config.permissions,
-        usageReporter: piUsageReporter,
+        telemetry: piTelemetry,
+        ownerUserId,
       })
     : piAgentFactory;
   let discordService!: DiscordJsService;
@@ -413,7 +422,7 @@ export async function bootstrapApplication(): Promise<void> {
         workers: workerAgentCoordinator,
         defaults: proactivityConfig.defaults,
         titleGenerator: new PiSignalTitleGenerator(
-          modelRuntime,
+          tracedModelRuntime,
           resolveConfiguredModel(signalTitleLlm.provider, signalTitleLlm.model, modelRuntime),
         ),
         onSignalSurfaced: async (signal, _mode, now) => {
@@ -625,8 +634,10 @@ export async function bootstrapApplication(): Promise<void> {
   const usageProvider = resolveUsageProvider({
     agentDirectory: agentDir,
     provider: config.llm.provider,
-    usage: credentials.usage,
-    openCodeGoApiKey: credentials.openCodeGoApiKey,
+    googleModels: collectModelNamesOfProvider(modelsInUse, "google"),
+    mistralModels: collectModelNamesOfProvider(modelsInUse, "mistral"),
+    ...(credentials.langfuse ? { langfuse: credentials.langfuse } : {}),
+    ...(credentials.openCodeGoApiKey ? { openCodeGoApiKey: credentials.openCodeGoApiKey } : {}),
   });
   const getMonthlyUsageLimit = usageProvider
     ? createGetMonthlyUsageLimit(usageProvider)
@@ -730,7 +741,7 @@ export async function bootstrapApplication(): Promise<void> {
     await agentCoordinator.dispose();
     await evalFeedbackObserver.flush();
     await discordUserDirectory.flush();
-    await piUsageReporter?.shutdown();
+    await piTelemetry?.shutdown();
     logger.info({ event: "shutdown_completed" }, "Shutdown complete");
     flushLogger(logger);
   };

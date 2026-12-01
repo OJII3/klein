@@ -11,8 +11,10 @@ import type {
 } from "@earendil-works/pi-ai";
 
 import { createLogger } from "@app/logger";
+import { isRecord } from "@shared/type-guards";
 import { PiStandaloneSessionRunner, standaloneSessionDir } from "./pi-standalone-session-runner";
 import { resolveConfiguredModel } from "./pi-model-runtime";
+import { PiTelemetry } from "./pi-telemetry";
 import { createStubToolDefinition, createTestModelRuntime } from "./pi-test-helpers";
 
 const logger = createLogger({ level: "silent" });
@@ -66,11 +68,22 @@ test("standalone sessions reject surface tools", async () => {
   );
 });
 
-test("records a one-shot completion's usage and session header", async () => {
+test("traces a one-shot completion and keeps the session header", async () => {
   const message = assistantMessage();
   let receivedModel: Model<Api> | undefined;
-  const receivedOptions: { maxTokens?: number; sessionId?: string }[] = [];
-  const recorded: { message: AssistantMessage; sessionId: string }[] = [];
+  const receivedOptions: { maxTokens?: number; sessionId?: string; telemetry?: unknown }[] = [];
+  const requests: unknown[] = [];
+  const telemetry = new PiTelemetry({
+    baseUrl: "https://cloud.langfuse.com",
+    flushIntervalMs: 0,
+    logger,
+    publicKey: "pk-lf-test",
+    secretKey: "sk-lf-test",
+    fetch: async (_input, init) => {
+      requests.push(typeof init?.body === "string" ? JSON.parse(init.body) : undefined);
+      return new Response(null, { status: 204 });
+    },
+  });
   const modelRuntime = await createTestModelRuntime();
   modelRuntime.completeSimple = async (
     model: Model<Api>,
@@ -85,11 +98,7 @@ test("records a one-shot completion's usage and session header", async () => {
     agentDir: "/tmp/klein-agent",
     logger,
     modelRuntime,
-    usageReporter: {
-      recordAssistantMessage(sessionId: string, recordedMessage: AssistantMessage) {
-        recorded.push({ message: recordedMessage, sessionId });
-      },
-    },
+    telemetry,
   });
 
   const response = await runner.createCompleter("memory-session")(
@@ -97,10 +106,32 @@ test("records a one-shot completion's usage and session header", async () => {
     { messages: [], systemPrompt: "system" },
     { maxTokens: 100 },
   );
+  await telemetry.flush();
 
   assert.equal(response, message);
   assert.equal(receivedModel?.headers?.["x-opencode-session"], "memory-session");
   assert.equal(receivedOptions[0]?.maxTokens, 100);
   assert.equal(receivedOptions[0]?.sessionId, "memory-session");
-  assert.deepEqual(recorded, [{ message, sessionId: "memory-session" }]);
+  assert.ok(receivedOptions[0]?.telemetry);
+
+  const body = requests[0];
+  assert.deepEqual(spanNames(body).toSorted(), ["klein.background", "pi.ai.request"]);
+  await telemetry.shutdown();
 });
+
+function spanNames(body: unknown): string[] {
+  if (!isRecord(body)) return [];
+  const resourceSpans: unknown = body.resourceSpans;
+  if (!Array.isArray(resourceSpans)) return [];
+  const resource: unknown = resourceSpans[0];
+  if (!isRecord(resource)) return [];
+  const scopeSpans: unknown = resource.scopeSpans;
+  if (!Array.isArray(scopeSpans)) return [];
+  const scope: unknown = scopeSpans[0];
+  if (!isRecord(scope)) return [];
+  const spans: unknown = scope.spans;
+  if (!Array.isArray(spans)) return [];
+  return spans.flatMap((span) =>
+    isRecord(span) && typeof span.name === "string" ? [span.name] : [],
+  );
+}
