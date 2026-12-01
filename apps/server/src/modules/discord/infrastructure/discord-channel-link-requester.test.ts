@@ -134,6 +134,7 @@ function createHarness(options: { existingLink?: DiscordChannelLink } = {}) {
     linkStore: link.store,
     requestStore,
     ownerUserId: "owner-123",
+    selfUserId: () => "bot-123",
   });
 
   return {
@@ -322,6 +323,7 @@ test("keeps a pending link request usable after a restart", async () => {
     linkStore: harness.link.store,
     requestStore: harness.requestStore,
     ownerUserId: "owner-123",
+    selfUserId: () => "bot-123",
   });
   await beforeRestart.requestFromInteraction(createLinkInteraction().interaction);
 
@@ -331,6 +333,7 @@ test("keeps a pending link request usable after a restart", async () => {
     linkStore: harness.link.store,
     requestStore: harness.requestStore,
     ownerUserId: "owner-123",
+    selfUserId: () => "bot-123",
   });
   assert.equal(harness.requests.size, 1);
   assert.equal(harness.sent.length, 1);
@@ -416,6 +419,44 @@ test("links immediately when run by the bot owner and rejects non-owner target u
     toJson(ownerForOther.replies[0] ?? { components: [] })[0]?.components[0]?.content ?? "",
     /<@target-user> のチャンネルとして登録しました/u,
   );
+});
+
+test("links the bot itself when the owner targets it", async () => {
+  const harness = createHarness();
+  const { interaction, replies } = createLinkInteraction({
+    userId: "owner-123",
+    targetUser: { id: "bot-123", bot: true },
+  });
+
+  await harness.requester.requestFromInteraction(interaction);
+
+  assert.deepEqual(harness.accessUpdates, [
+    {
+      target: { guildId: "guild-123", channelId: "parent-channel", threadId: "thread-123" },
+      access: "allow",
+    },
+  ]);
+  assert.equal(harness.link.links.get("guild-123:parent-channel:thread-123")?.userId, "bot-123");
+  assert.match(
+    toJson(replies[0] ?? { components: [] })[0]?.components[0]?.content ?? "",
+    /<@bot-123> のチャンネルとして登録しました/u,
+  );
+});
+
+test("rejects linking a bot other than itself", async () => {
+  const harness = createHarness();
+  const { interaction, replies } = createLinkInteraction({
+    userId: "owner-123",
+    targetUser: { id: "other-bot", bot: true },
+  });
+
+  await harness.requester.requestFromInteraction(interaction);
+
+  assert.match(
+    toJson(replies[0] ?? { components: [] })[0]?.components[0]?.content ?? "",
+    /Bot はチャンネルにリンクできません/u,
+  );
+  assert.equal(harness.link.links.size, 0);
 });
 
 test("reports when the location is not linked", async () => {

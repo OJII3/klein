@@ -328,6 +328,10 @@ export class DiscordJsService
   private acceptingMessages = false;
   private readonly logger?: Logger;
 
+  get selfUserId(): string | undefined {
+    return this.client.user?.id;
+  }
+
   constructor(
     private readonly token: string,
     private readonly accessPolicy: DiscordAccessPolicy,
@@ -396,6 +400,7 @@ export class DiscordJsService
             linkStore: options.channelLinkStore,
             requestStore: options.channelLinkRequestStore,
             ownerUserId,
+            selfUserId: () => this.client.user?.id,
             logger: this.logger,
           })
         : undefined;
