@@ -129,8 +129,42 @@ test("shows the full-read hint only when trimming and the hint is enabled", () =
   const withHint = renderUserMemoryForContext(memory, { fullReadHint: true });
   const withoutHint = renderUserMemoryForContext(memory, { fullReadHint: false });
 
-  assert.match(withHint, /user_memory_get/u);
-  assert.match(withHint, /tool_search/u);
-  assert.match(withHint, /"alice"/u);
+  assert.equal(
+    withHint.split("\n").at(-1),
+    'Older entries are omitted. Use user_memory_get (via tool_search, discord_id "alice") to read the full memory when you need more detail.',
+  );
   assert.doesNotMatch(withoutHint, /user_memory_get/u);
+});
+
+test("omits an empty summary and a zero impression", () => {
+  const context = renderUserMemoryForContext(
+    createMemory({ facts: "- favorite: Bun", summary: "", impression: 0 }),
+    { fullReadHint: false },
+  );
+
+  assert.doesNotMatch(context, /^summary:/mu);
+  assert.doesNotMatch(context, /^impression:/mu);
+  assert.match(context, /## Facts\n\n- favorite: Bun/u);
+});
+
+test("keeps a non-empty summary and a non-zero impression", () => {
+  const context = renderUserMemoryForContext(
+    createMemory({ summary: "TypeScriptが好き", impression: 7 }),
+    { fullReadHint: false },
+  );
+
+  assert.match(context, /summary: "TypeScriptが好き"/u);
+  assert.match(context, /impression: 7/u);
+});
+
+test("renders a valid block for default-only sections without empty headings", () => {
+  const context = renderUserMemoryForContext(createMemory(), { fullReadHint: false });
+  const block = `<user-memory>\n${context}\n</user-memory>`;
+
+  assert.match(block, /## Facts\n\n不明/u);
+  assert.match(block, /## History\n\nなし/u);
+  assert.match(block, /## In common\n\nなし/u);
+  assert.match(block, /## Strengthening\n\nなし/u);
+  assert.doesNotMatch(block, /^##\s*$/mu);
+  assert.doesNotMatch(block, /##\s+\n\n##/u);
 });

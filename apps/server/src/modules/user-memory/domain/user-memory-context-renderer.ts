@@ -27,8 +27,8 @@ export function renderUserMemoryForContext(
 
   const body = [
     renderNameHeader(memory),
-    summary.text,
-    `impression: ${memory.impression}`,
+    ...(memory.summary.trim() ? [summary.text] : []),
+    ...(memory.impression !== 0 ? [`impression: ${memory.impression}`] : []),
     `## Facts\n\n${facts.text}`,
     `## History\n\n${history.text}`,
     `## In common\n\n${inCommon.text}`,
@@ -174,7 +174,7 @@ function splitLines(content: string): string[] {
 }
 
 function renderFullReadHint(discordId: string): string {
-  return `Full memory is available via user_memory_get (available through tool_search) with discord username "${discordId}".`;
+  return `Older entries are omitted. Use user_memory_get (via tool_search, discord_id "${discordId}") to read the full memory when you need more detail.`;
 }
 
 function truncateAtLineBoundary(text: string, maxChars: number): string {
