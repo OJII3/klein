@@ -939,6 +939,87 @@ test("removes a channel link and resets access through /access unlink for the bo
   }
 });
 
+test("links the bot itself through /access link for the bot owner", async () => {
+  const fakeClient = new FakeDiscordClient();
+  fakeClient.user = createBotUser();
+  const accessUpdates: Array<{ target: unknown; access: string }> = [];
+  const accessRuleStore = {
+    async load() {},
+    async setAccess(target: unknown, access: string) {
+      accessUpdates.push({ target, access });
+    },
+    async clearAccess() {},
+    getGuildRule: () => undefined,
+  };
+  let link: { userId: string; linkedAt: string } | undefined;
+  const channelLinkStore = {
+    async load() {},
+    getLink: (target: { channelId: string; threadId?: string }) =>
+      link
+        ? {
+            guildId: "guild-123",
+            channelId: target.channelId,
+            ...(target.threadId ? { threadId: target.threadId } : {}),
+            ...link,
+          }
+        : undefined,
+    async saveLink(saved: { userId: string; linkedAt: string }) {
+      link = { userId: saved.userId, linkedAt: saved.linkedAt };
+    },
+    async removeLink() {
+      link = undefined;
+    },
+    listLinks: () => [],
+  };
+  const service = new DiscordJsService(
+    "token",
+    createDiscordAccessPolicy(
+      { default: "deny", directMessages: "allow" },
+      "user-123",
+      undefined,
+      undefined,
+      () => "bot-123",
+    ),
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    accessRuleStore,
+    "user-123",
+    undefined,
+    {
+      createClient: () => fakeClient,
+      channelLinkStore,
+      channelLinkRequestStore: createLinkRequestStore(),
+    },
+  );
+
+  let replyContent: string | undefined;
+  const interaction = createChatInputInteraction({
+    commandName: "access",
+    getSubcommand: () => "link",
+    channelId: "channel-denied",
+    getUser: (name) => (name === "user" ? { id: "bot-123", bot: true } : null),
+    reply: async (response) => {
+      replyContent = extractFirstTextContent(response);
+    },
+  });
+
+  try {
+    await service.start(async () => undefined);
+    fakeClient.emit(Events.InteractionCreate, interaction);
+    await service.flush();
+
+    assert.equal(link?.userId, "bot-123");
+    assert.deepEqual(accessUpdates, [
+      { target: { guildId: "guild-123", channelId: "channel-denied" }, access: "allow" },
+    ]);
+    assert.match(replyContent ?? "", /<@bot-123> のチャンネルとして登録しました/u);
+  } finally {
+    await service.stop();
+  }
+});
+
 test("handles /access status, allow, deny, and reset for owner and non-owner", async () => {
   const fakeClient = new FakeDiscordClient();
   const ownerMessages: InteractionReplyOptions[] = [];

@@ -1083,6 +1083,38 @@ test("isolates Pi sessions between Discord channels", async () => {
   }
 });
 
+test("runs messages in a channel linked to the bot in the bot's private session", async () => {
+  const harness = createHarness(undefined, undefined, {
+    ownerUserId: "123",
+    accessPolicy: createDiscordAccessPolicy(
+      { default: "deny", directMessages: "deny" },
+      "123",
+      undefined,
+      (target) => (target.channelId === "test-channel" ? "bot-123" : undefined),
+      () => "bot-123",
+    ),
+  });
+
+  try {
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("test-channel", "message-a", "オーナーの発言", {
+        guildId: "guild-123",
+        author: {
+          bot: false,
+          id: "123",
+          username: "owner",
+          displayName: "オーナー",
+        },
+      }),
+    );
+
+    assert.deepEqual(harness.createdSessionKeys, ["discord-channel:test-channel:user:bot-123"]);
+    assert.deepEqual(harness.ownerFeaturesAllowed, [false]);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
 test("uses a separate Pi session for each Discord thread", async () => {
   const harness = createHarness();
 

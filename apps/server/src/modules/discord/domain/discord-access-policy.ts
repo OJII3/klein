@@ -92,6 +92,7 @@ export function createDiscordAccessPolicy(
   ownerUserId?: string,
   rules?: DiscordAccessRules,
   resolveChannelOwner?: DiscordChannelOwnerResolver,
+  selfUserId?: () => string | undefined,
 ): DiscordAccessPolicy {
   const canUseOwnerFeatures = (target: DiscordAccessTarget): boolean =>
     resolveAccess(configuration, rules, ownerUserId, resolveChannelOwner, target) === "owner" &&
@@ -104,6 +105,9 @@ export function createDiscordAccessPolicy(
       channelId: target.channelId,
       ...(target.threadId ? { threadId: target.threadId } : {}),
     });
+    // Why: the bot never authors an inbound message, so a location linked to the bot
+    // runs every human speaker in the bot's private session.
+    if (linkedUser && linkedUser === selfUserId?.()) return linkedUser;
     return linkedUser === target.userId ? linkedUser : undefined;
   };
 

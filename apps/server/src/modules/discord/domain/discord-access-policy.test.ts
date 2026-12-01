@@ -191,6 +191,39 @@ test("a linked user owns the private session for their own channel", () => {
   );
 });
 
+test("a link to the bot runs every human speaker in the bot's private session", () => {
+  const selfLinks: Readonly<Record<string, string>> = {
+    "bot-channel": "bot-123",
+    "member-channel": "member-user",
+  };
+  const selfLinkedPolicy = createDiscordAccessPolicy(
+    { default: "deny", directMessages: "deny" },
+    "owner-user",
+    createRules({ guild: { access: "deny" } }),
+    (target) => selfLinks[target.channelId],
+    () => "bot-123",
+  );
+  const target = { guildId: "guild", channelId: "bot-channel" };
+
+  assert.equal(selfLinkedPolicy.resolveAccess(target), "allow");
+  assert.equal(selfLinkedPolicy.resolveLinkedUser({ ...target, userId: "owner-user" }), "bot-123");
+  assert.equal(selfLinkedPolicy.resolveLinkedUser({ ...target, userId: "member-user" }), "bot-123");
+  assert.equal(
+    selfLinkedPolicy.resolveLinkedUser({ ...target, userId: "member-user", userIsBot: true }),
+    undefined,
+  );
+  assert.equal(selfLinkedPolicy.resolveAdmission({ ...target, userId: "owner-user" }), "linked");
+  assert.equal(selfLinkedPolicy.canUseOwnerFeatures({ ...target, userId: "owner-user" }), false);
+  assert.equal(
+    selfLinkedPolicy.resolveLinkedUser({
+      guildId: "guild",
+      channelId: "member-channel",
+      userId: "stranger",
+    }),
+    undefined,
+  );
+});
+
 test("a thread link resolves its linked user", () => {
   const target = { guildId: "guild", channelId: "parent", threadId: "owner-thread" };
   assert.equal(linkedPolicy.resolveLinkedUser({ ...target, userId: "owner-user" }), "owner-user");

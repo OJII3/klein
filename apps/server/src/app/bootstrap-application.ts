@@ -184,6 +184,7 @@ export async function bootstrapApplication(): Promise<void> {
     ownerUserId,
     discordAccessRuleStore,
     (target) => discordChannelLinkStore.getLink(target)?.userId,
+    () => discordService?.selfUserId,
   );
   const userMemoryDirectory =
     userMemoryConfig?.enabled === true

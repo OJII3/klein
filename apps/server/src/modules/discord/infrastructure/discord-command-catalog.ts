@@ -47,7 +47,7 @@ const ACCESS_COMMAND = new SlashCommandBuilder()
       .addUserOption((option) =>
         option
           .setName("user")
-          .setDescription("登録するユーザー（他ユーザー指定はオーナーのみ）")
+          .setDescription("登録するユーザー（他ユーザーとこの Bot の指定はオーナーのみ）")
           .setRequired(false),
       ),
   )
