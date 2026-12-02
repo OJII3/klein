@@ -24,6 +24,7 @@ const dependencies = {
       sessionCount: 0,
       tools: [],
       mcpServers: [],
+      daily: [],
     }),
   },
 } satisfies WebUiDependencies;

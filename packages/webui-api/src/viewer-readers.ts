@@ -4,7 +4,7 @@ import type {
   ViewerSessionDetail,
   ViewerSessionSummary,
 } from "./viewer-event";
-import type { ToolUsageReport } from "./tool-usage";
+import type { ToolUsageQuery, ToolUsageReport } from "./tool-usage";
 
 export interface ViewerLogQuery {
   readonly limit?: number;
@@ -34,5 +34,5 @@ export interface DiscordNameReader {
 }
 
 export interface ToolUsageReader {
-  read(): Promise<ToolUsageReport>;
+  read(query?: ToolUsageQuery): Promise<ToolUsageReport>;
 }

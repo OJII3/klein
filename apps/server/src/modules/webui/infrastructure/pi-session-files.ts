@@ -1,7 +1,7 @@
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import type { ViewerSessionAgentRole } from "@klein/webui-api";
+import type { ToolUsageScope, ViewerSessionAgentRole } from "@klein/webui-api";
 import { isFileNotFound } from "@shared/type-guards";
 
 export interface PiSessionDirectory {
@@ -20,9 +20,18 @@ export async function listViewableSessionDirectories(
   return [...conversationDirectories, ...workerDirectories];
 }
 
-export async function listPiSessionFiles(agentDirectory: string): Promise<string[]> {
+export async function listPiSessionFiles(
+  agentDirectory: string,
+  scope: ToolUsageScope = "conversation",
+): Promise<string[]> {
+  const roles: readonly ViewerSessionAgentRole[] =
+    scope === "all" ? ["conversation", "worker"] : [scope];
+  const directories = (
+    await Promise.all(roles.map((role) => listSessionDirectories(agentDirectory, role)))
+  ).flat();
+
   const files: string[] = [];
-  for (const { directory } of await listSessionDirectories(agentDirectory, "conversation")) {
+  for (const { directory } of directories) {
     let entries;
     try {
       entries = await readdir(directory, { withFileTypes: true });

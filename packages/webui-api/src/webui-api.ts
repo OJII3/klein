@@ -10,6 +10,7 @@ import {
   SessionQuerySchema,
   SkillFileQuerySchema,
   SkillParamsSchema,
+  ToolUsageQuerySchema,
 } from "./api-schema";
 import type { SkillsReport } from "./skills";
 import type { ViewerLogQuery } from "./viewer-readers";
@@ -45,13 +46,31 @@ export function createWebUiApp(dependencies: WebUiDependencies) {
         return handleRouteError(set, dependencies.logger, error, "Failed to list Discord guilds");
       }
     })
-    .get("/api/tools", async ({ set }) => {
-      try {
-        return await dependencies.toolUsage.read();
-      } catch (error) {
-        return handleRouteError(set, dependencies.logger, error, "Failed to aggregate tool usage");
-      }
-    })
+    .get(
+      "/api/tools",
+      async ({ query, set }) => {
+        try {
+          return await dependencies.toolUsage.read({
+            days: parseOptionalInteger(query.days, "days", 1, 365),
+            scope: query.scope,
+            tzOffsetMinutes: parseOptionalInteger(
+              query.tzOffsetMinutes,
+              "tzOffsetMinutes",
+              -720,
+              840,
+            ),
+          });
+        } catch (error) {
+          return handleRouteError(
+            set,
+            dependencies.logger,
+            error,
+            "Failed to aggregate tool usage",
+          );
+        }
+      },
+      { query: ToolUsageQuerySchema },
+    )
     .get("/api/skills", async ({ set }) => {
       try {
         return await (dependencies.skills?.list() ?? emptySkillsReport());
@@ -289,6 +308,20 @@ function parseLimit(value: number | string | undefined): number | undefined {
     throw new WebUiRequestError("Log limit must be an integer between 1 and 200");
   }
   return limit;
+}
+
+function parseOptionalInteger(
+  value: number | string | undefined,
+  name: string,
+  min: number,
+  max: number,
+): number | undefined {
+  if (value === undefined) return undefined;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
+    throw new WebUiRequestError(`${name} must be an integer between ${min} and ${max}`);
+  }
+  return parsed;
 }
 
 function handleRouteError(
