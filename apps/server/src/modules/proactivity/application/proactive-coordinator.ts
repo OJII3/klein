@@ -27,7 +27,6 @@ import {
 import {
   renderProactivePreferences,
   type ProactiveDeliveryMode,
-  type ProactivePreferenceChange,
   type ProactivePreferences,
 } from "../domain/proactive-preference";
 import type { ProactivePreferenceTarget } from "../domain/proactive-preference-scope";
@@ -381,13 +380,6 @@ export class ProactiveCoordinator {
       if (followUp.status !== "active" && followUp.status !== "notified") continue;
       await this.options.followUpStore.update(markFollowUpDone(followUp, now));
     }
-  }
-
-  updatePreference(
-    target: ProactivePreferenceTarget,
-    change: ProactivePreferenceChange,
-  ): Promise<ProactivePreferences> {
-    return this.options.preferenceStore.update(target, change);
   }
 
   async createFollowUp(input: {

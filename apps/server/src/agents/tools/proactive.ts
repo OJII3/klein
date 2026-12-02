@@ -3,122 +3,20 @@ import { Type } from "typebox";
 
 import type { ProactiveCoordinator } from "@modules/proactivity/application/proactive-coordinator";
 import { formatFollowUp } from "@modules/proactivity/domain/follow-up";
-import type {
-  ProactivePreferenceChange,
-  ProactivePreferences,
-  ProactiveTopicMode,
-} from "@modules/proactivity/domain/proactive-preference";
-import {
-  canUpdateProactivePreferences,
-  type ProactivePreferenceTarget,
-} from "@modules/proactivity/domain/proactive-preference-scope";
 import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
 import type { AccessScope } from "@shared/access";
 
 export type ProactiveToolCoordinator = Pick<
   ProactiveCoordinator,
-  | "updatePreference"
-  | "createFollowUp"
-  | "listFollowUps"
-  | "closeFollowUp"
-  | "listQueuedSignals"
-  | "dismissSignal"
+  "createFollowUp" | "listFollowUps" | "closeFollowUp" | "listQueuedSignals" | "dismissSignal"
 >;
-
-const preferenceChangeSchema = Type.Union([
-  Type.Object({
-    kind: Type.Literal("set_delivery"),
-    key: Type.Union([
-      Type.Literal("default"),
-      Type.Literal("quiet_hours"),
-      Type.Literal("digest_at"),
-      Type.Literal("max_per_day"),
-    ]),
-    value: Type.String({ minLength: 1 }),
-  }),
-  Type.Object({
-    kind: Type.Literal("set_topic"),
-    topic: Type.String({ minLength: 1 }),
-    mode: Type.Union([Type.Literal("allow"), Type.Literal("mute"), Type.Literal("urgent-only")]),
-    until: Type.Optional(Type.String({ minLength: 1 })),
-    permanent: Type.Optional(Type.Boolean()),
-  }),
-  Type.Object({
-    kind: Type.Literal("remove_topic"),
-    topic: Type.String({ minLength: 1 }),
-  }),
-  Type.Object({
-    kind: Type.Literal("add_note"),
-    text: Type.String({ minLength: 1 }),
-  }),
-  Type.Object({
-    kind: Type.Literal("remove_note"),
-    text: Type.String({ minLength: 1 }),
-  }),
-]);
-
-const TOPIC_MODE_LABELS: Readonly<Record<ProactiveTopicMode, string>> = {
-  allow: "許可",
-  mute: "禁止",
-  "urgent-only": "緊急時のみ",
-};
 
 export function createProactiveTools(
   coordinator: ProactiveToolCoordinator,
   channelId: string,
   accessScope: AccessScope,
-  requesterUserId: () => string | undefined,
-  ownerUserId?: string,
 ) {
-  const target: ProactivePreferenceTarget = { channelId, accessScope };
   return [
-    defineTool({
-      name: "proactive_preference_update",
-      label: "Update Proactive Preferences",
-      description:
-        "Update how proactively Klein speaks in this conversation. Linked users can change their own preferences; in public channels only the owner can change them.",
-      parameters: Type.Object({ change: preferenceChangeSchema }),
-      exposure: "deferred",
-      async execute(_toolCallId, params) {
-        if (!canUpdateProactivePreferences(target, requesterUserId(), ownerUserId)) {
-          throw new Error(
-            accessScope === "public"
-              ? "公開チャンネルの好みの変更は所有者だけができます。"
-              : "好みの変更はこの会話のユーザーだけができます。",
-          );
-        }
-
-        const request = params.change;
-        if (
-          request.kind === "set_topic" &&
-          request.mode === "mute" &&
-          request.until === undefined &&
-          request.permanent !== true
-        ) {
-          throw new Error(
-            "一度の拒否を恒久化しないため、mute には until を指定するか、恒久を意図するなら permanent: true を指定してください。",
-          );
-        }
-
-        const change: ProactivePreferenceChange =
-          request.kind === "set_topic"
-            ? {
-                kind: "set_topic",
-                topic: request.topic,
-                mode: request.mode,
-                ...(request.until !== undefined ? { until: request.until } : {}),
-              }
-            : request;
-        const preferences = await coordinator.updatePreference(target, change);
-        return {
-          content: [{ type: "text", text: formatPreferencesSummary(preferences) }],
-          details: {
-            delivery: preferences.delivery,
-            topics: preferences.topics,
-          },
-        };
-      },
-    }),
     defineTool({
       name: "follow_up_create",
       label: "Create Follow-up",
@@ -289,33 +187,4 @@ function formatSignalLine(signal: ProactiveSignal): string {
 
 function normalizeInlineText(value: string): string {
   return value.replaceAll(/\s+/gu, " ").trim();
-}
-
-function formatPreferencesSummary(preferences: ProactivePreferences): string {
-  const { delivery } = preferences;
-  const deliveryParts = [
-    ...(delivery.defaultMode !== undefined ? [`既定=${delivery.defaultMode}`] : []),
-    ...(delivery.quietHours !== undefined
-      ? [`静かな時間=${delivery.quietHours.start}-${delivery.quietHours.end}`]
-      : []),
-    ...(delivery.digestAt !== undefined ? [`まとめ=${delivery.digestAt}`] : []),
-    ...(delivery.maxPerDay !== undefined ? [`1日の上限=${delivery.maxPerDay}`] : []),
-  ];
-  const topics =
-    preferences.topics.length === 0
-      ? "なし"
-      : preferences.topics
-          .map(
-            (topic) =>
-              `${topic.topic}: ${TOPIC_MODE_LABELS[topic.mode]}${
-                topic.until !== undefined ? ` until ${topic.until}` : ""
-              }`,
-          )
-          .join(", ");
-
-  return [
-    "好みを更新しました。",
-    `配信: ${deliveryParts.length > 0 ? deliveryParts.join(", ") : "未設定"}`,
-    `話題: ${topics}`,
-  ].join("\n");
 }

@@ -15,13 +15,3 @@ export function proactivePreferenceKey(target: ProactivePreferenceTarget): strin
   }
   return `user-${encodeURIComponent(userId)}`;
 }
-
-export function canUpdateProactivePreferences(
-  target: ProactivePreferenceTarget,
-  requesterUserId: string | undefined,
-  ownerUserId: string | undefined,
-): boolean {
-  if (requesterUserId === undefined) return false;
-  if (target.accessScope === "public") return requesterUserId === ownerUserId;
-  return accessScopeUserId(target.accessScope) === requesterUserId;
-}
