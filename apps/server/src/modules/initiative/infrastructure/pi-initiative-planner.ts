@@ -24,6 +24,7 @@ Review a Discord conversation and propose goals Klein could pursue later without
 A goal is a concrete future action that produces something the user can see: research, a small prototype, a recommendation, or a watch.
 
 Only propose a goal when the user showed clear positive interest. Do not propose goals from small talk, negated topics, or instructions to ignore.
+Do not propose an investigation-only goal for a bug, regression, or frustration the user already reported. The conversation agent owns that fix; propose only unprompted research or prototypes.
 Prefer zero goals over low-value goals.
 
 Rules:
