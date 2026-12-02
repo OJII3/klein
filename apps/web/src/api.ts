@@ -1,6 +1,8 @@
 import { treaty } from "@elysia/eden";
 
 import type {
+  DailyToolCount,
+  DailyToolUsagePoint,
   FollowUpStatus,
   FollowUpView,
   FollowUpWatcherKind,
@@ -30,7 +32,9 @@ import type {
   SkillRequirement,
   SkillSummary,
   SkillsReport,
+  ToolUsageQuery,
   ToolUsageReport,
+  ToolUsageScope,
   ToolUsageStat,
   UserMemory,
   UserMemorySectionKey,
@@ -45,6 +49,8 @@ import type {
 } from "@klein/webui-api";
 
 export type {
+  DailyToolCount,
+  DailyToolUsagePoint,
   FollowUpStatus,
   FollowUpView,
   FollowUpWatcherKind,
@@ -72,7 +78,9 @@ export type {
   SkillRequirement,
   SkillSummary,
   SkillsReport,
+  ToolUsageQuery,
   ToolUsageReport,
+  ToolUsageScope,
   ToolUsageStat,
   UserMemory,
   UserMemorySectionKey,
@@ -229,8 +237,16 @@ export function listMemoryScopes(): Promise<MemoryScopesResponse> {
   return unwrap<MemoryScopesResponse>(client.api.memory.get());
 }
 
-export function getToolUsage(): Promise<ToolUsageReport> {
-  return unwrap<ToolUsageReport>(client.api.tools.get());
+function cleanToolUsageQuery(query: ToolUsageQuery): ToolUsageQuery {
+  return {
+    ...(query.days !== undefined ? { days: query.days } : {}),
+    ...(query.scope !== undefined ? { scope: query.scope } : {}),
+    tzOffsetMinutes: query.tzOffsetMinutes ?? -new Date().getTimezoneOffset(),
+  };
+}
+
+export function getToolUsage(query: ToolUsageQuery = {}): Promise<ToolUsageReport> {
+  return unwrap<ToolUsageReport>(client.api.tools.get({ query: cleanToolUsageQuery(query) }));
 }
 
 export function getSkills(): Promise<SkillsReport> {

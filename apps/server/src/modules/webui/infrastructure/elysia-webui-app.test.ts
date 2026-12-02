@@ -197,12 +197,23 @@ test("serves health, logs, Pi sessions, and scoped memory through Elysia", async
   const tools = await app.handle(new Request("http://localhost/api/tools"));
   assert.equal(tools.status, 200);
   assert.deepEqual(await readJson(tools), {
+    daily: [],
     mcpServers: [],
     sessionCount: 1,
     tools: [],
     totalCalls: 0,
     totalErrors: 0,
   });
+
+  const scopedTools = await app.handle(
+    new Request("http://localhost/api/tools?days=7&tzOffsetMinutes=540&scope=all"),
+  );
+  assert.equal(scopedTools.status, 200);
+  const scopedToolsBody = assertRecord(await readJson(scopedTools));
+  assert.equal(assertArray(scopedToolsBody.daily).length, 7);
+
+  const invalidTools = await app.handle(new Request("http://localhost/api/tools?days=0"));
+  assert.equal(invalidTools.status, 422);
 
   const proactivity = await app.handle(new Request("http://localhost/api/proactivity"));
   assert.equal(proactivity.status, 200);

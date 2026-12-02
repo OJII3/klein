@@ -142,10 +142,14 @@ export default function App() {
         />
       ) : route.view === "tools" ? (
         <ToolsView
+          days={toolUsage.days}
           error={toolUsage.error}
           loading={toolUsage.loading}
+          onChangeDays={toolUsage.setDays}
+          onChangeScope={toolUsage.setScope}
           onRetry={() => void toolUsage.reload()}
           report={toolUsage.report}
+          scope={toolUsage.scope}
         />
       ) : route.view === "proactivity" ? (
         <ProactivityView
