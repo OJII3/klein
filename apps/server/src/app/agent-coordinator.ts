@@ -60,6 +60,12 @@ import {
 const MAX_INBOX_ATTEMPTS = 3;
 const HOUR_MS = 60 * 60 * 1_000;
 
+export interface PromptAgentEventInput {
+  readonly conversationKey: ConversationKey;
+  readonly accessScope: AccessScope;
+  readonly event: AgentEvent;
+}
+
 export interface AgentCoordinatorDependencies {
   readonly channelApi: DiscordChannelApi;
   readonly accessPolicy?: DiscordAccessPolicy;
@@ -170,6 +176,26 @@ export class AgentCoordinator {
 
   async deliverDueTasks(now = Date.now()): Promise<void> {
     await this.scheduledTaskDeliveryCoordinator.deliverDueTasks(now);
+  }
+
+  async promptEvent(input: PromptAgentEventInput): Promise<boolean>;
+  async promptEvent(
+    conversationKey: ConversationKey,
+    accessScope: AccessScope,
+    event: AgentEvent,
+  ): Promise<boolean>;
+  async promptEvent(
+    inputOrKey: PromptAgentEventInput | ConversationKey,
+    accessScope?: AccessScope,
+    event?: AgentEvent,
+  ): Promise<boolean> {
+    if (isPromptAgentEventInput(inputOrKey)) {
+      return this.enqueueConversationEvent(inputOrKey);
+    }
+    if (accessScope === undefined || event === undefined) {
+      throw new TypeError("promptEvent requires a conversation key, access scope, and event");
+    }
+    return this.enqueueConversationEvent({ conversationKey: inputOrKey, accessScope, event });
   }
 
   /** Leaves reminders that pointed at a closed worker due for another attempt. */
@@ -813,6 +839,12 @@ export class AgentCoordinator {
       return undefined;
     }
   }
+}
+
+function isPromptAgentEventInput(
+  value: PromptAgentEventInput | ConversationKey,
+): value is PromptAgentEventInput {
+  return "event" in value;
 }
 
 function discordConversationKey(message: DiscordMessage): ConversationKey {

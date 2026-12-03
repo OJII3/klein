@@ -65,6 +65,9 @@ export function createStubDiscordChannelApi(
     async getChannelLocation(channelId) {
       return { channelId };
     },
+    async getOrCreateDirectMessageChannel() {
+      return undefined;
+    },
     async sendTyping() {},
     async sendMessage() {},
     async sendChoices() {

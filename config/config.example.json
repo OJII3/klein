@@ -86,6 +86,15 @@
         "startLeadMinutes": 2,
         "approval": "auto"
       },
+      "checkIns": {
+        "enabled": false,
+        "times": ["08:30", "21:30"],
+        "quietHours": {
+          "start": "23:00",
+          "end": "07:00"
+        },
+        "maxPerDay": 2
+      },
       "defaultMode": "interrupt",
       "quietHours": {
         "start": "23:00",

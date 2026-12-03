@@ -59,6 +59,9 @@ function createHarness(
     async getChannelLocation(channelId) {
       return { guildId: "guild", channelId };
     },
+    async getOrCreateDirectMessageChannel() {
+      return undefined;
+    },
     async sendTyping() {},
     async sendMessage() {},
     async sendChoices() {

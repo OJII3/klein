@@ -666,6 +666,43 @@
               },
               "additionalProperties": false
             },
+            "checkIns": {
+              "type": "object",
+              "required": ["enabled"],
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "times": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+                  }
+                },
+                "quietHours": {
+                  "type": "object",
+                  "required": ["start", "end"],
+                  "properties": {
+                    "start": {
+                      "type": "string",
+                      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+                    },
+                    "end": {
+                      "type": "string",
+                      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "maxPerDay": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                }
+              },
+              "additionalProperties": false
+            },
             "defaultMode": {
               "anyOf": [
                 {
@@ -692,18 +729,18 @@
               "properties": {
                 "start": {
                   "type": "string",
-                  "pattern": "^\\d{2}:\\d{2}$"
+                  "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
                 },
                 "end": {
                   "type": "string",
-                  "pattern": "^\\d{2}:\\d{2}$"
+                  "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
                 }
               },
               "additionalProperties": false
             },
             "digestAt": {
               "type": "string",
-              "pattern": "^\\d{2}:\\d{2}$"
+              "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
             },
             "maxPerDay": {
               "type": "integer",

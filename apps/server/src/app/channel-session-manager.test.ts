@@ -65,6 +65,9 @@ function createHarness(
     async getChannelLocation(channelId) {
       return { guildId: "guild", channelId };
     },
+    async getOrCreateDirectMessageChannel() {
+      return undefined;
+    },
   };
   const manager = new ChannelSessionManager({
     ...(options.withAccessPolicy

@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import type { AppConfig } from "@app/config-schema";
 
 import type { ProactivePolicyDefaults } from "../domain/proactive-delivery-policy";
+import { resolveCheckInConfig, type ResolvedCheckInConfig } from "./proactive-check-in-config";
 
 const DEFAULT_PROACTIVE_DELIVERY_MODE = "interrupt";
 const DEFAULT_PROACTIVE_MAX_PER_DAY = 8;
@@ -16,6 +17,7 @@ export interface ResolvedProactivityConfig {
   readonly signalDirectory: string;
   readonly defaults: ProactivePolicyDefaults;
   readonly promiseGuard: "off" | "log" | "block";
+  readonly checkIns: ResolvedCheckInConfig;
 }
 
 export function resolveProactivityConfig(
@@ -23,9 +25,10 @@ export function resolveProactivityConfig(
   stateDir: string,
 ): ResolvedProactivityConfig {
   const proactivity = config.features.proactivity;
+  const enabled = proactivity?.enabled ?? false;
 
   return {
-    enabled: proactivity?.enabled ?? false,
+    enabled,
     preferencesDirectory: resolve(
       proactivity?.preferencesDirectory ?? resolve(stateDir, "proactive/preferences"),
     ),
@@ -43,5 +46,6 @@ export function resolveProactivityConfig(
       publicChannels: proactivity?.publicChannels ?? DEFAULT_PROACTIVE_PUBLIC_CHANNELS,
     },
     promiseGuard: proactivity?.promiseGuard ?? DEFAULT_PROMISE_GUARD,
+    checkIns: resolveCheckInConfig(config, enabled),
   };
 }

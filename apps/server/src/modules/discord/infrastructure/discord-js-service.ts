@@ -198,6 +198,11 @@ export type DiscordServiceSendableUser = DiscordServiceProfileUser & {
   send(payload: DiscordContainerMessage): Promise<{ readonly id: string }>;
 };
 
+export interface DiscordServiceDirectMessageChannel {
+  readonly id: string;
+  send(payload: unknown): Promise<unknown>;
+}
+
 export interface DiscordServiceClient
   extends DiscordChoiceClient, DiscordChannelAccessClient, DiscordDmAccessClient {
   readonly user: {
@@ -214,6 +219,7 @@ export interface DiscordServiceClient
   };
   readonly users: {
     fetch(id: string, options?: { readonly force?: boolean }): Promise<DiscordServiceSendableUser>;
+    createDM(id: string): Promise<DiscordServiceDirectMessageChannel>;
   };
   once(
     event: Events.ClientReady,
@@ -318,6 +324,7 @@ export class DiscordJsService
 {
   private readonly client: DiscordServiceClient;
   private readonly channels = new Map<string, SendableChannel>();
+  private readonly directMessageChannels = new Map<string, string>();
   private readonly voiceChatController?: DiscordVoiceChatController;
   private readonly interactionHandler: DiscordJsInteractionHandler;
   private readonly messageAdapter: DiscordJsMessageAdapter;
@@ -571,6 +578,24 @@ export class DiscordJsService
       if (guild.name) names.set(guildId, guild.name);
     }
     return names;
+  }
+
+  async getOrCreateDirectMessageChannel(userId: string): Promise<string | undefined> {
+    const cached = this.directMessageChannels.get(userId);
+    if (cached) return cached;
+
+    try {
+      const channel = await this.client.users.createDM(userId);
+      this.directMessageChannels.set(userId, channel.id);
+      this.channels.set(channel.id, channel);
+      return channel.id;
+    } catch (error) {
+      this.logger?.warn(
+        { err: error, event: "discord_direct_message_channel_open_failed", userId },
+        "Failed to open a Discord direct message channel",
+      );
+      return undefined;
+    }
   }
 
   async getChannelLocation(channelId: string): Promise<DiscordChannelLocation> {

@@ -59,12 +59,15 @@ import { SharedMemoryCoordinator } from "@modules/shared-memory/application/shar
 import { resolveSharedMemoryConfig } from "@modules/shared-memory/application/shared-memory-config";
 import { MarkdownSharedMemoryStore } from "@modules/shared-memory/infrastructure/markdown-shared-memory-store";
 import { createWebUiSharedMemoryAccessor } from "@modules/shared-memory/application/shared-memory-web-accessor";
+import { ProactiveCheckInCoordinator } from "@modules/proactivity/application/proactive-check-in-coordinator";
 import { ProactiveCoordinator } from "@modules/proactivity/application/proactive-coordinator";
 import { resolveProactivityConfig } from "@modules/proactivity/application/proactive-config";
 import { FileFollowUpStore } from "@modules/proactivity/infrastructure/file-follow-up-store";
+import { FileProactiveCheckInStateStore } from "@modules/proactivity/infrastructure/file-proactive-check-in-state-store";
 import { FileProactivePreferenceStore } from "@modules/proactivity/infrastructure/file-proactive-preference-store";
 import { FileProactiveSignalStore } from "@modules/proactivity/infrastructure/file-proactive-signal-store";
 import { PiSignalTitleGenerator } from "@modules/proactivity/infrastructure/pi-signal-title-generator";
+import { SystemCheckInClock } from "@modules/proactivity/infrastructure/system-check-in-clock";
 import { InitiativeCoordinator } from "@modules/initiative/application/initiative-coordinator";
 import { resolveInitiativeConfig } from "@modules/initiative/application/initiative-config";
 import { FileInitiativeGoalStore } from "@modules/initiative/infrastructure/file-initiative-goal-store";
@@ -104,6 +107,7 @@ const CHANNEL_CONTEXT_ROTATION_CHECK_INTERVAL_MS = 60 * 1_000;
 const WORKER_IDLE_CHECK_INTERVAL_MS = 60 * 1_000;
 const SCHEDULED_TASK_CHECK_INTERVAL_MS = 10 * 1_000;
 const INITIATIVE_PLAN_CHECK_INTERVAL_MS = 60 * 1_000;
+const PROACTIVE_CHECK_IN_INTERVAL_MS = 60 * 1_000;
 const SHUTDOWN_TIMEOUT_MS = 20 * 1_000;
 
 export async function bootstrapApplication(): Promise<void> {
@@ -637,6 +641,21 @@ export async function bootstrapApplication(): Promise<void> {
     watchCheckRunner,
     taskCoordinator,
   });
+  const proactiveCheckInCoordinator =
+    proactivityConfig.checkIns.enabled && ownerUserId
+      ? new ProactiveCheckInCoordinator({
+          config: proactivityConfig.checkIns,
+          stateStore: new FileProactiveCheckInStateStore(
+            resolve(stateDir, "proactive/check-ins.json"),
+          ),
+          clock: new SystemCheckInClock(),
+          operatingState: discordOperatingState,
+          channelApi: discordService,
+          ownerUserId,
+          promptEvent: (input) => agentCoordinator.promptEvent(input),
+          logger,
+        })
+      : undefined;
   const usageProvider = resolveUsageProvider({
     agentDirectory: agentDir,
     provider: config.llm.provider,
@@ -711,6 +730,7 @@ export async function bootstrapApplication(): Promise<void> {
   let workerCleanupInterval: ReturnType<typeof setInterval> | undefined;
   let scheduledTaskCheckInterval: ReturnType<typeof setInterval> | undefined;
   let initiativePlanInterval: ReturnType<typeof setInterval> | undefined;
+  let proactiveCheckInInterval: ReturnType<typeof setInterval> | undefined;
   const shutdown = async (signal: string): Promise<void> => {
     logger.info({ event: "shutdown_started", signal }, "Shutting down");
 
@@ -733,6 +753,10 @@ export async function bootstrapApplication(): Promise<void> {
     if (initiativePlanInterval) {
       clearInterval(initiativePlanInterval);
       initiativePlanInterval = undefined;
+    }
+    if (proactiveCheckInInterval) {
+      clearInterval(proactiveCheckInInterval);
+      proactiveCheckInInterval = undefined;
     }
     await webUi?.stop();
     discordService.stopAccepting();
@@ -855,16 +879,29 @@ export async function bootstrapApplication(): Promise<void> {
         );
       });
   };
+  const runProactiveCheckIns = (): void => {
+    if (!proactiveCheckInCoordinator) return;
+    void taskCoordinator
+      .run(() => proactiveCheckInCoordinator.tick())
+      .catch((error: unknown) => {
+        logger.warn(
+          { err: error, event: "proactive_check_in_check_failed" },
+          "Failed to check proactive check-ins",
+        );
+      });
+  };
   void agentCoordinator.deliverDueTasks();
   void agentCoordinator.deliverDueDigests();
   runInitiativeGoalDelivery();
   runInitiativePlan();
+  runProactiveCheckIns();
   scheduledTaskCheckInterval = setInterval(() => {
     void agentCoordinator.deliverDueTasks();
     void agentCoordinator.deliverDueDigests();
     runInitiativeGoalDelivery();
   }, SCHEDULED_TASK_CHECK_INTERVAL_MS);
   initiativePlanInterval = setInterval(runInitiativePlan, INITIATIVE_PLAN_CHECK_INTERVAL_MS);
+  proactiveCheckInInterval = setInterval(runProactiveCheckIns, PROACTIVE_CHECK_IN_INTERVAL_MS);
   await updateDiscordUsageStatus();
   usageStatusInterval = setInterval(() => {
     void updateDiscordUsageStatus();
