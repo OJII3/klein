@@ -206,12 +206,14 @@ test("serves health, logs, Pi sessions, and scoped memory through Elysia", async
     totalErrors: 0,
   });
 
-  const scopedTools = await app.handle(
-    new Request("http://localhost/api/tools?days=7&tzOffsetMinutes=540&scope=all"),
-  );
-  assert.equal(scopedTools.status, 200);
-  const scopedToolsBody = assertRecord(await readJson(scopedTools));
-  assert.equal(assertArray(scopedToolsBody.daily).length, 7);
+  for (const scope of ["conversation", "worker", "coding", "standalone", "all"]) {
+    const scopedTools = await app.handle(
+      new Request(`http://localhost/api/tools?days=7&tzOffsetMinutes=540&scope=${scope}`),
+    );
+    assert.equal(scopedTools.status, 200);
+    const scopedToolsBody = assertRecord(await readJson(scopedTools));
+    assert.equal(assertArray(scopedToolsBody.daily).length, 7);
+  }
 
   const invalidTools = await app.handle(new Request("http://localhost/api/tools?days=0"));
   assert.equal(invalidTools.status, 422);

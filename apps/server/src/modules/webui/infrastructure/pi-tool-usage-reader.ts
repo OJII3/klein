@@ -1,5 +1,4 @@
 import { open, stat } from "node:fs/promises";
-import { resolve } from "node:path";
 
 import { parseSessionEntries, type FileEntry } from "@earendil-works/pi-coding-agent";
 import { isFileNotFound } from "@shared/type-guards";
@@ -14,7 +13,7 @@ import type {
   ToolUsageScope,
   ToolUsageStat,
 } from "@klein/webui-api";
-import { listPiSessionFiles } from "./pi-session-files";
+import { listPiSessionFiles, resolveToolUsageDirectories } from "./pi-session-files";
 
 interface ToolCounter {
   calls: number;
@@ -80,10 +79,7 @@ export class PiToolUsageReader implements ToolUsageReader {
   }
 
   private pruneDeletedCacheEntries(scope: ToolUsageScope, seen: ReadonlySet<string>): void {
-    const prefixes =
-      scope === "all"
-        ? [resolve(this.agentDirectory, "sessions")]
-        : [resolve(this.agentDirectory, "sessions", scope)];
+    const prefixes = resolveToolUsageDirectories(this.agentDirectory, scope);
 
     for (const filePath of this.cache.keys()) {
       if (prefixes.some((prefix) => filePath.startsWith(prefix)) && !seen.has(filePath)) {

@@ -1,4 +1,4 @@
-export type ToolUsageScope = "conversation" | "worker" | "all";
+export type ToolUsageScope = "conversation" | "worker" | "coding" | "standalone" | "all";
 
 export interface ToolUsageQuery {
   readonly days?: number;

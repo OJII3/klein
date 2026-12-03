@@ -21,7 +21,15 @@ export const SessionQuerySchema = t.Object({
 export const ToolUsageQuerySchema = t.Object({
   days: t.Optional(t.Numeric({ minimum: 1, maximum: 365 })),
   tzOffsetMinutes: t.Optional(t.Numeric({ minimum: -720, maximum: 840 })),
-  scope: t.Optional(t.Union([t.Literal("conversation"), t.Literal("worker"), t.Literal("all")])),
+  scope: t.Optional(
+    t.Union([
+      t.Literal("conversation"),
+      t.Literal("worker"),
+      t.Literal("coding"),
+      t.Literal("standalone"),
+      t.Literal("all"),
+    ]),
+  ),
 });
 
 export const SkillParamsSchema = t.Object({
