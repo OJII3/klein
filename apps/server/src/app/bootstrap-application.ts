@@ -510,7 +510,7 @@ export async function bootstrapApplication(): Promise<void> {
                 userMemoryConfig.llm.model,
                 modelRuntime,
               ),
-              cwd: process.cwd(),
+              cwd: userMemoryDirectory,
               ...(userMemoryConfig.llm.thinkingLevel
                 ? { thinkingLevel: userMemoryConfig.llm.thinkingLevel }
                 : {}),
