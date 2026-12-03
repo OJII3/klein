@@ -4,7 +4,15 @@ import type { DiscordChannelLinkTarget } from "./discord-channel-link";
 
 export type DiscordAccess = AccessLevel;
 
+export type DiscordDmAccess = DiscordAccess | "approval";
+
 export type DiscordAccessRuleLevel = "allow" | "deny";
+
+export type DiscordDmAccessDecision = "allow" | "deny";
+
+export type DiscordDmAccessDecisionResolver = (
+  userId: string,
+) => DiscordDmAccessDecision | undefined;
 
 export interface DiscordThreadAccessRule {
   readonly access?: DiscordAccessRuleLevel;
@@ -22,7 +30,7 @@ export interface DiscordGuildAccessRule {
 
 export interface DiscordAccessConfiguration {
   readonly default: DiscordAccess;
-  readonly directMessages: DiscordAccess;
+  readonly directMessages: DiscordDmAccess;
 }
 
 export interface DiscordAccessRules {
@@ -44,7 +52,7 @@ export interface DiscordAccessTarget {
  * Why: the message path admits a non-owner human into an owner channel, while interaction,
  * reaction, choice, and voice paths keep using `canReceive` and deny that sender.
  */
-export type DiscordAdmission = "owner" | "linked" | "public" | "bystander" | "denied";
+export type DiscordAdmission = "owner" | "dm" | "linked" | "public" | "bystander" | "denied";
 
 export interface DiscordAccessPolicy {
   canReceive(target: DiscordAccessTarget): boolean;
@@ -65,10 +73,24 @@ function resolveAccess(
   rules: DiscordAccessRules | undefined,
   ownerUserId: string | undefined,
   resolveChannelOwner: DiscordChannelOwnerResolver | undefined,
+  resolveDmDecision: DiscordDmAccessDecisionResolver | undefined,
   target: DiscordAccessTarget,
 ): DiscordAccess {
   if (!target.guildId) {
-    return isOwner(ownerUserId, target) ? "owner" : configuration.directMessages;
+    if (isOwner(ownerUserId, target)) return "owner";
+    switch (configuration.directMessages) {
+      case "allow":
+        return "allow";
+      case "owner":
+      case "deny":
+        return "deny";
+      case "approval":
+        return !target.userIsBot &&
+          target.userId !== undefined &&
+          resolveDmDecision?.(target.userId) === "allow"
+          ? "allow"
+          : "deny";
+    }
   }
 
   const linkedOwner = resolveChannelOwner?.({
@@ -93,10 +115,17 @@ export function createDiscordAccessPolicy(
   rules?: DiscordAccessRules,
   resolveChannelOwner?: DiscordChannelOwnerResolver,
   selfUserId?: () => string | undefined,
+  resolveDmDecision?: DiscordDmAccessDecisionResolver,
 ): DiscordAccessPolicy {
   const canUseOwnerFeatures = (target: DiscordAccessTarget): boolean =>
-    resolveAccess(configuration, rules, ownerUserId, resolveChannelOwner, target) === "owner" &&
-    isOwner(ownerUserId, target);
+    resolveAccess(
+      configuration,
+      rules,
+      ownerUserId,
+      resolveChannelOwner,
+      resolveDmDecision,
+      target,
+    ) === "owner" && isOwner(ownerUserId, target);
 
   const resolveLinkedUser = (target: DiscordAccessTarget): string | undefined => {
     if (target.userIsBot || !target.guildId || !target.userId) return undefined;
@@ -111,31 +140,64 @@ export function createDiscordAccessPolicy(
   };
 
   const resolveAdmission = (target: DiscordAccessTarget): DiscordAdmission => {
-    const access = resolveAccess(configuration, rules, ownerUserId, resolveChannelOwner, target);
+    const access = resolveAccess(
+      configuration,
+      rules,
+      ownerUserId,
+      resolveChannelOwner,
+      resolveDmDecision,
+      target,
+    );
     if (access === "deny") return "denied";
+    if (!target.guildId) {
+      if (isOwner(ownerUserId, target)) return "owner";
+      return configuration.directMessages === "approval" ? "dm" : "public";
+    }
     if (access === "allow") return resolveLinkedUser(target) ? "linked" : "public";
 
     // Why: without a configured owner there is no way to tell the owner from a bystander.
     if (!ownerUserId) return "denied";
     if (isOwner(ownerUserId, target)) return "owner";
-    // Security: a non-owner DM stays denied because folding it into the owner session would expose owner context.
-    if (!target.guildId || !target.userId || target.userIsBot) return "denied";
+    // Security: a non-owner human joins only as a bystander, never as the owner session.
+    if (!target.userId || target.userIsBot) return "denied";
     return "bystander";
   };
 
   return {
     canReceive(target) {
       return isAccessAllowed(
-        resolveAccess(configuration, rules, ownerUserId, resolveChannelOwner, target),
+        resolveAccess(
+          configuration,
+          rules,
+          ownerUserId,
+          resolveChannelOwner,
+          resolveDmDecision,
+          target,
+        ),
         canUseOwnerFeatures(target),
       );
     },
     canReceiveMessage(target) {
+      if (
+        !target.guildId &&
+        configuration.directMessages === "approval" &&
+        target.userId &&
+        !target.userIsBot
+      ) {
+        return true;
+      }
       return resolveAdmission(target) !== "denied";
     },
     resolveAdmission,
     resolveAccess: (target) =>
-      resolveAccess(configuration, rules, ownerUserId, resolveChannelOwner, target),
+      resolveAccess(
+        configuration,
+        rules,
+        ownerUserId,
+        resolveChannelOwner,
+        resolveDmDecision,
+        target,
+      ),
     canUseOwnerFeatures,
     resolveLinkedUser,
   };

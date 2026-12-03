@@ -40,8 +40,10 @@ import type { DiscordAccessRequestStore } from "../ports/discord-access-request-
 import type { DiscordApprovalRequestStore } from "../ports/discord-approval-request-store";
 import type { DiscordChannelLinkStore } from "../ports/discord-channel-link-store";
 import type { DiscordChannelRuleStore } from "../ports/discord-channel-rule-store";
+import type { DiscordDmAccessStore } from "../ports/discord-dm-access-store";
 import type { DiscordUserProfileReader } from "../ports/discord-user-profile-reader";
 import type { PendingDiscordChannelLinkRequest } from "../domain/discord-channel-link-request";
+import type { PendingDiscordDmAccessRequest } from "../domain/discord-dm-access-request";
 import type {
   SecretRequestIntake,
   SecretRequestLifecycle,
@@ -59,6 +61,11 @@ import {
   type DiscordChannelAccessClient,
 } from "./discord-channel-access-request";
 import { DiscordChannelLinkRequester } from "./discord-channel-link-requester";
+import {
+  DiscordDmAccessRequester,
+  type DiscordDmAccessClient,
+  type DiscordDmAccessRequest,
+} from "./discord-dm-access-requester";
 import type { DiscordContainerMessage } from "./discord-component-message";
 import {
   DiscordChoiceRequester,
@@ -191,7 +198,8 @@ export type DiscordServiceSendableUser = DiscordServiceProfileUser & {
   send(payload: DiscordContainerMessage): Promise<{ readonly id: string }>;
 };
 
-export interface DiscordServiceClient extends DiscordChoiceClient, DiscordChannelAccessClient {
+export interface DiscordServiceClient
+  extends DiscordChoiceClient, DiscordChannelAccessClient, DiscordDmAccessClient {
   readonly user: {
     readonly id: string;
     setActivity(name: string): unknown;
@@ -317,6 +325,7 @@ export class DiscordJsService
   private readonly reactionIngest: DiscordReactionIngest;
   private readonly channelAccessRequester?: DiscordChannelAccessRequester;
   private readonly channelLinkRequester?: DiscordChannelLinkRequester;
+  private readonly dmAccessRequester?: DiscordDmAccessRequester;
   private readonly secretRequester?: DiscordSecretRequester;
   private readonly choiceRequester: DiscordChoiceRequester;
   private readonly pendingTasks = new Set<Promise<void>>();
@@ -348,6 +357,11 @@ export class DiscordJsService
       readonly channelLinkStore?: DiscordChannelLinkStore;
       readonly channelLinkRequestStore?: Pick<
         DiscordApprovalRequestStore<PendingDiscordChannelLinkRequest>,
+        "list" | "save" | "remove"
+      >;
+      readonly dmAccessStore?: Pick<DiscordDmAccessStore, "get" | "set">;
+      readonly dmAccessRequestStore?: Pick<
+        DiscordApprovalRequestStore<PendingDiscordDmAccessRequest>,
         "list" | "save" | "remove"
       >;
       readonly secrets?: SecretRequestLifecycle;
@@ -403,6 +417,16 @@ export class DiscordJsService
             selfUserId: () => this.client.user?.id,
             logger: this.logger,
           })
+        : undefined;
+    this.dmAccessRequester =
+      options?.dmAccessStore && options.dmAccessRequestStore
+        ? new DiscordDmAccessRequester(
+            this.client,
+            options.dmAccessStore,
+            options.dmAccessRequestStore,
+            ownerUserId,
+            this.logger,
+          )
         : undefined;
     this.secretRequester = options?.secrets
       ? new DiscordSecretRequester({
@@ -505,10 +529,16 @@ export class DiscordJsService
     return this.secretRequester.requestSecret(draft);
   }
 
+  requestDmAccess(request: DiscordDmAccessRequest): Promise<unknown> {
+    if (!this.dmAccessRequester) return Promise.resolve("unavailable");
+    return this.dmAccessRequester.request(request);
+  }
+
   async reconcileApprovals(): Promise<void> {
     await Promise.all([
       this.channelAccessRequester?.reconcile(),
       this.channelLinkRequester?.reconcile(),
+      this.dmAccessRequester?.reconcile(),
     ]);
   }
 
@@ -874,6 +904,13 @@ export class DiscordJsService
     if (
       isButtonInteraction(interaction) &&
       (await this.choiceRequester.handleButton(interaction))
+    ) {
+      return;
+    }
+    if (
+      this.dmAccessRequester &&
+      isButtonInteraction(interaction) &&
+      (await this.dmAccessRequester.handleButton(interaction))
     ) {
       return;
     }

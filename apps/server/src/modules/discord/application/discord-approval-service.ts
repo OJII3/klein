@@ -7,6 +7,7 @@ import {
   discordApprovalLocationKey,
   isDiscordApprovalExpired,
   parseDiscordApprovalButtonId,
+  type DiscordApprovalLocation,
   type DiscordApprovalNoticeOutcome,
   type DiscordApprovalRejection,
   type DiscordApprovalRequest,
@@ -240,7 +241,7 @@ export class DiscordApprovalService<R extends DiscordApprovalRequest> {
   }
 
   async cancelPending(
-    location: { readonly guildId: string; readonly channelId: string; readonly threadId?: string },
+    location: DiscordApprovalLocation,
     presentation: Pick<DiscordApprovalPresentation<R>, "updatePendingNotice">,
     outcome: DiscordApprovalNoticeOutcome = "denied",
   ): Promise<void> {

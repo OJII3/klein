@@ -52,6 +52,8 @@ import { FileDiscordAccessRequestStore } from "@modules/discord/infrastructure/f
 import { FileDiscordChannelLinkStore } from "@modules/discord/infrastructure/file-discord-channel-link-store";
 import { FileDiscordChannelLinkRequestStore } from "@modules/discord/infrastructure/file-discord-channel-link-request-store";
 import { FileDiscordChannelRuleStore } from "@modules/discord/infrastructure/file-discord-channel-rule-store";
+import { FileDiscordDmAccessRequestStore } from "@modules/discord/infrastructure/file-discord-dm-access-request-store";
+import { FileDiscordDmAccessStore } from "@modules/discord/infrastructure/file-discord-dm-access-store";
 import { FileDiscordUserStore } from "@modules/discord/infrastructure/file-discord-user-store";
 import { SharedMemoryCoordinator } from "@modules/shared-memory/application/shared-memory-coordinator";
 import { resolveSharedMemoryConfig } from "@modules/shared-memory/application/shared-memory-config";
@@ -171,6 +173,14 @@ export async function bootstrapApplication(): Promise<void> {
     resolve(stateDir, "discord-access-requests.json"),
   );
   await discordAccessRequestStore.load();
+  const discordDmAccessStore = new FileDiscordDmAccessStore(
+    resolve(stateDir, "discord-dm-access.json"),
+  );
+  await discordDmAccessStore.load();
+  const discordDmAccessRequestStore = new FileDiscordDmAccessRequestStore(
+    resolve(stateDir, "discord-dm-access-requests.json"),
+  );
+  await discordDmAccessRequestStore.load();
   const discordChannelLinkStore = new FileDiscordChannelLinkStore(
     resolve(stateDir, "discord-channel-links.json"),
   );
@@ -185,6 +195,7 @@ export async function bootstrapApplication(): Promise<void> {
     discordAccessRuleStore,
     (target) => discordChannelLinkStore.getLink(target)?.userId,
     () => discordService?.selfUserId,
+    (userId) => discordDmAccessStore.get(userId),
   );
   const userMemoryDirectory =
     userMemoryConfig?.enabled === true
@@ -569,6 +580,8 @@ export async function bootstrapApplication(): Promise<void> {
       enableReactions: true,
       channelLinkStore: discordChannelLinkStore,
       channelLinkRequestStore: discordChannelLinkRequestStore,
+      dmAccessStore: discordDmAccessStore,
+      dmAccessRequestStore: discordDmAccessRequestStore,
       secrets: secretService,
     },
   );
@@ -602,6 +615,8 @@ export async function bootstrapApplication(): Promise<void> {
     : undefined;
   agentCoordinator = new AgentCoordinator({
     accessPolicy: discordAccessPolicy,
+    dmAccessMode: config.discord.access.directMessages,
+    requestDmAccess: (request) => discordService.requestDmAccess(request),
     characterName: profile.characterName,
     workers: workerAgentCoordinator,
     ownerUserId,
