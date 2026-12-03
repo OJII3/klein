@@ -7,7 +7,9 @@ import {
   createEditToolDefinition,
   createReadToolDefinition,
   createWriteToolDefinition,
+  type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
+import type { TSchema } from "typebox";
 
 import type { AgentTool } from "@agents/core/agent-tool";
 import type { StandaloneAgentFactory } from "@agents/core/standalone-agent";
@@ -123,32 +125,46 @@ function createSandboxedTools(directory: string, fileName: string): AgentTool[] 
   const root = resolve(directory);
   const allowed = resolve(root, fileName);
   const guard = (candidate: string): string => {
-    const resolved = resolve(candidate);
+    const resolved = resolve(root, candidate);
     if (resolved !== allowed && resolved !== root) {
       throw new Error(`The user memory agent may only access ${fileName}`);
     }
     return resolved;
   };
+  const pinCwd = <TParams extends TSchema, TDetails, TState>(
+    tool: ToolDefinition<TParams, TDetails, TState>,
+  ): ToolDefinition<TParams, TDetails, TState> => ({
+    ...tool,
+    // Why: the session cwd can differ from the memory directory, so tool paths must resolve here.
+    execute: (toolCallId, params, signal, onUpdate, ctx) =>
+      tool.execute(toolCallId, params, signal, onUpdate, { ...ctx, cwd: root }),
+  });
 
-  const readTool = createReadToolDefinition(root, {
-    operations: {
-      readFile: (path) => readFile(guard(path)),
-      access: (path) => access(guard(path), constants.R_OK),
-    },
-  });
-  const writeTool = createWriteToolDefinition(root, {
-    operations: {
-      writeFile: (path, content) => writeFile(guard(path), content, "utf8"),
-      mkdir: (dir) => mkdir(guard(dir), { recursive: true }).then(() => undefined),
-    },
-  });
-  const editTool = createEditToolDefinition(root, {
-    operations: {
-      readFile: (path) => readFile(guard(path)),
-      writeFile: (path, content) => writeFile(guard(path), content, "utf8"),
-      access: (path) => access(guard(path), constants.R_OK | constants.W_OK),
-    },
-  });
+  const readTool = pinCwd(
+    createReadToolDefinition(root, {
+      operations: {
+        readFile: (path) => readFile(guard(path)),
+        access: (path) => access(guard(path), constants.R_OK),
+      },
+    }),
+  );
+  const writeTool = pinCwd(
+    createWriteToolDefinition(root, {
+      operations: {
+        writeFile: (path, content) => writeFile(guard(path), content, "utf8"),
+        mkdir: (dir) => mkdir(guard(dir), { recursive: true }).then(() => undefined),
+      },
+    }),
+  );
+  const editTool = pinCwd(
+    createEditToolDefinition(root, {
+      operations: {
+        readFile: (path) => readFile(guard(path)),
+        writeFile: (path, content) => writeFile(guard(path), content, "utf8"),
+        access: (path) => access(guard(path), constants.R_OK | constants.W_OK),
+      },
+    }),
+  );
 
   return [readTool, writeTool, editTool];
 }
