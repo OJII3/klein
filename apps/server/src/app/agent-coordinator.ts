@@ -5,7 +5,11 @@ import type { AgentTurnProgress } from "@agents/core/agent-runtime";
 import type { WorkerControl, WorkerResult } from "@agents/core/worker-agent";
 import type { DiscordConversationAgent } from "@agents/discord/discord-agent";
 import { formatDiscordLocationContext } from "@agents/discord/discord-message-agent-turn";
-import type { DiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
+import type {
+  DiscordAccessPolicy,
+  DiscordDmAccess,
+} from "@modules/discord/domain/discord-access-policy";
+import type { DiscordDmAccessRequest } from "@modules/discord/domain/discord-dm-access-request";
 import {
   isDiscordMessageAddressedToCharacter,
   type DiscordMessage,
@@ -59,6 +63,8 @@ const HOUR_MS = 60 * 60 * 1_000;
 export interface AgentCoordinatorDependencies {
   readonly channelApi: DiscordChannelApi;
   readonly accessPolicy?: DiscordAccessPolicy;
+  readonly dmAccessMode?: DiscordDmAccess;
+  readonly requestDmAccess?: (request: DiscordDmAccessRequest) => Promise<unknown>;
   readonly workers: WorkerControl;
   readonly characterName?: string;
   readonly ownerUserId?: string;
@@ -485,17 +491,22 @@ export class AgentCoordinator {
       userIsBot: message.author.bot,
     };
     const admission = this.dependencies.accessPolicy?.resolveAdmission(target);
-    if (admission === "denied") return "done";
+    if (admission === "denied") {
+      await this.requestDmAccess(message);
+      return "done";
+    }
 
     const bystander = admission === "bystander";
+    const directMessage = admission === "dm";
     const ownerFeaturesAllowed =
       this.dependencies.accessPolicy?.canUseOwnerFeatures(target) ?? false;
     const linkedUser =
-      ownerFeaturesAllowed || bystander
+      ownerFeaturesAllowed || bystander || directMessage
         ? undefined
         : this.dependencies.accessPolicy?.resolveLinkedUser(target);
-    const accessScope =
-      (ownerFeaturesAllowed || bystander) && this.dependencies.ownerUserId
+    const accessScope = directMessage
+      ? userAccessScope(message.author.id)
+      : (ownerFeaturesAllowed || bystander) && this.dependencies.ownerUserId
         ? ownerAccessScope(this.dependencies.ownerUserId)
         : linkedUser
           ? userAccessScope(linkedUser)
@@ -638,6 +649,38 @@ export class AgentCoordinator {
       if (!ownerFeaturesAllowed && !bystander) {
         this.dependencies.sharedMemoryCoordinator?.enqueue(message);
       }
+    }
+  }
+
+  private async requestDmAccess(message: DiscordMessage): Promise<void> {
+    const requestDmAccess = this.dependencies.requestDmAccess;
+    if (
+      !requestDmAccess ||
+      this.dependencies.dmAccessMode !== "approval" ||
+      message.guildId !== undefined ||
+      message.author.bot ||
+      message.author.id === this.dependencies.ownerUserId
+    ) {
+      return;
+    }
+
+    try {
+      await requestDmAccess({
+        channelId: message.channelId,
+        pendingChannelId: message.channelId,
+        requesterUserId: message.author.id,
+        ...(message.author.displayName ? { displayName: message.author.displayName } : {}),
+      });
+    } catch (error) {
+      this.logger.warn(
+        {
+          err: error,
+          event: "discord_dm_access_request_failed",
+          channelId: message.channelId,
+          requesterUserId: message.author.id,
+        },
+        "Failed to request owner approval for a Discord direct message",
+      );
     }
   }
 

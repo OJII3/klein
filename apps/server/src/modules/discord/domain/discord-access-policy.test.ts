@@ -331,3 +331,89 @@ test("denies owner access on the message path when no owner is configured", () =
     false,
   );
 });
+
+const dmDecisions: Readonly<Record<string, "allow" | "deny">> = {
+  approved: "allow",
+  denied: "deny",
+};
+
+const approvalDmPolicy = createDiscordAccessPolicy(
+  { default: "deny", directMessages: "approval" },
+  "owner-user",
+  undefined,
+  undefined,
+  undefined,
+  (userId) => dmDecisions[userId],
+);
+
+test("resolves direct-message approval decisions for the owner, approved, and denied users", () => {
+  const owner = { channelId: "dm-owner", userId: "owner-user" };
+  assert.equal(approvalDmPolicy.resolveAccess(owner), "owner");
+  assert.equal(approvalDmPolicy.resolveAdmission(owner), "owner");
+  assert.equal(approvalDmPolicy.canReceive(owner), true);
+
+  const approved = { channelId: "dm-approved", userId: "approved" };
+  assert.equal(approvalDmPolicy.resolveAccess(approved), "allow");
+  assert.equal(approvalDmPolicy.resolveAdmission(approved), "dm");
+  assert.equal(approvalDmPolicy.canReceive(approved), true);
+  assert.equal(approvalDmPolicy.canUseOwnerFeatures(approved), false);
+
+  const denied = { channelId: "dm-denied", userId: "denied" };
+  assert.equal(approvalDmPolicy.resolveAccess(denied), "deny");
+  assert.equal(approvalDmPolicy.resolveAdmission(denied), "denied");
+  assert.equal(approvalDmPolicy.canReceive(denied), false);
+
+  const unknown = { channelId: "dm-unknown", userId: "unknown" };
+  assert.equal(approvalDmPolicy.resolveAccess(unknown), "deny");
+  assert.equal(approvalDmPolicy.resolveAdmission(unknown), "denied");
+  assert.equal(approvalDmPolicy.canReceiveMessage(unknown), true);
+});
+
+test("keeps direct-message allow, owner, and deny behavior", () => {
+  const allowPolicy = createDiscordAccessPolicy(
+    { default: "deny", directMessages: "allow" },
+    "owner-user",
+    undefined,
+    undefined,
+    undefined,
+    () => "allow",
+  );
+  assert.equal(allowPolicy.resolveAdmission({ channelId: "dm", userId: "stranger" }), "public");
+
+  const ownerOnlyPolicy = createDiscordAccessPolicy(
+    { default: "deny", directMessages: "owner" },
+    "owner-user",
+    undefined,
+    undefined,
+    undefined,
+    () => "allow",
+  );
+  assert.equal(ownerOnlyPolicy.resolveAdmission({ channelId: "dm", userId: "stranger" }), "denied");
+  assert.equal(ownerOnlyPolicy.canReceive({ channelId: "dm", userId: "stranger" }), false);
+
+  const denyPolicy = createDiscordAccessPolicy(
+    { default: "allow", directMessages: "deny" },
+    "owner-user",
+    undefined,
+    undefined,
+    undefined,
+    () => "allow",
+  );
+  assert.equal(denyPolicy.resolveAdmission({ channelId: "dm", userId: "stranger" }), "denied");
+  assert.equal(denyPolicy.resolveAdmission({ channelId: "dm", userId: "owner-user" }), "owner");
+});
+
+test("rejects bot direct messages under approval even when a decision exists", () => {
+  assert.equal(
+    approvalDmPolicy.resolveAdmission({
+      channelId: "dm",
+      userId: "approved",
+      userIsBot: true,
+    }),
+    "denied",
+  );
+  assert.equal(
+    approvalDmPolicy.canReceive({ channelId: "dm", userId: "approved", userIsBot: true }),
+    false,
+  );
+});

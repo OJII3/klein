@@ -16,6 +16,12 @@ const DiscordAccessSchema = Type.Union([
   Type.Literal("deny"),
   Type.Literal("owner"),
 ]);
+const DiscordDirectMessageAccessSchema = Type.Union([
+  Type.Literal("allow"),
+  Type.Literal("deny"),
+  Type.Literal("owner"),
+  Type.Literal("approval"),
+]);
 
 const PermissionAccessSchema = Type.Union([
   Type.Literal("allow"),
@@ -247,7 +253,7 @@ export const ConfigSchema = Type.Object(
         access: Type.Object(
           {
             default: DiscordAccessSchema,
-            directMessages: DiscordAccessSchema,
+            directMessages: DiscordDirectMessageAccessSchema,
           },
           { additionalProperties: false },
         ),

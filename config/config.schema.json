@@ -336,6 +336,10 @@
                 {
                   "type": "string",
                   "const": "owner"
+                },
+                {
+                  "type": "string",
+                  "const": "approval"
                 }
               ]
             }

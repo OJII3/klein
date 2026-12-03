@@ -62,6 +62,8 @@ function createHarness(
     AgentCoordinatorDependencies,
     | "channelSessionStateStore"
     | "accessPolicy"
+    | "dmAccessMode"
+    | "requestDmAccess"
     | "characterName"
     | "ownerUserId"
     | "sharedMemoryCoordinator"
@@ -740,6 +742,128 @@ test("passes proactive preferences, waiting follow-ups, and pending signals to t
       { name: "waiting-on", content: "天気を確認する（5分ごと / 追跡中）" },
       { name: "pending-signals", content: "在庫が3個（在庫監視 / 今日中）" },
     ]);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("runs an approved direct message in the user's private scope", async () => {
+  const proactiveCalls: Array<{ channelId: string; accessScope: string }> = [];
+  const observed: string[] = [];
+  const harness = createHarness(undefined, undefined, {
+    accessPolicy: createDiscordAccessPolicy(
+      { default: "deny", directMessages: "approval" },
+      "owner-123",
+      undefined,
+      undefined,
+      undefined,
+      (userId) => (userId === "user-456" ? "allow" : undefined),
+    ),
+    ownerUserId: "owner-123",
+    userMemoryCoordinator: {
+      async observe(message) {
+        observed.push(message.id);
+      },
+    },
+    proactive: createProactiveStub({
+      async getContext(input) {
+        proactiveCalls.push(input);
+        return {};
+      },
+    }),
+  });
+
+  try {
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("dm-channel", "message-a", "こんにちは", {
+        author: {
+          bot: false,
+          id: "user-456",
+          username: "guest",
+          displayName: "ゲスト",
+        },
+      }),
+    );
+
+    assert.deepEqual(harness.createdSessionKeys, ["discord-channel:dm-channel:user:user-456"]);
+    assert.deepEqual(harness.ownerFeaturesAllowed, [false]);
+    assert.deepEqual(observed, ["message-a"]);
+    assert.deepEqual(proactiveCalls, [{ channelId: "dm-channel", accessScope: "user:user-456" }]);
+    const turn = harness.prompts.get("dm-channel:user:user-456")?.[0];
+    assert.ok(turn);
+    assert.match(JSON.stringify(turn.context.blocks), /Access: direct message/u);
+    assert.doesNotMatch(JSON.stringify(turn.context.blocks), /public channel/u);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("asks the owner before dropping an unapproved direct message", async () => {
+  const requests: unknown[] = [];
+  const harness = createHarness(undefined, undefined, {
+    accessPolicy: createDiscordAccessPolicy(
+      { default: "deny", directMessages: "approval" },
+      "owner-123",
+    ),
+    ownerUserId: "owner-123",
+    dmAccessMode: "approval",
+    requestDmAccess: async (request) => {
+      requests.push(request);
+    },
+  });
+
+  try {
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("dm-channel", "message-a", "はじめまして", {
+        author: {
+          bot: false,
+          id: "user-456",
+          username: "guest",
+          displayName: "ゲスト",
+        },
+      }),
+    );
+
+    assert.equal(harness.createdSessionKeys.length, 0);
+    assert.equal(harness.prompts.size, 0);
+    assert.deepEqual(requests, [
+      {
+        channelId: "dm-channel",
+        pendingChannelId: "dm-channel",
+        requesterUserId: "user-456",
+        displayName: "ゲスト",
+      },
+    ]);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("does not request DM access for bots or owners", async () => {
+  const requests: unknown[] = [];
+  const requestDmAccess = async (request: unknown): Promise<void> => {
+    requests.push(request);
+  };
+  const harness = createHarness(undefined, undefined, {
+    accessPolicy: createDiscordAccessPolicy(
+      { default: "deny", directMessages: "approval" },
+      "owner-123",
+    ),
+    ownerUserId: "owner-123",
+    dmAccessMode: "approval",
+    requestDmAccess,
+  });
+
+  try {
+    for (const author of [
+      { bot: true, id: "bot-456", username: "bot", displayName: "Bot" },
+      { bot: false, id: "owner-123", username: "owner", displayName: "オーナー" },
+    ]) {
+      await harness.agentCoordinator.handleDiscordMessage(
+        createMessage("dm-channel", `message-${author.id}`, "こんにちは", { author }),
+      );
+    }
+    assert.deepEqual(requests, []);
   } finally {
     await harness.agentCoordinator.dispose();
   }

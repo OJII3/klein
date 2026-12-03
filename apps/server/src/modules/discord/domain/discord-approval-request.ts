@@ -1,7 +1,11 @@
 export interface DiscordApprovalLocation {
-  readonly guildId: string;
+  readonly guildId?: string;
   readonly channelId: string;
   readonly threadId?: string;
+}
+
+export interface DiscordApprovalLocationKeyInput extends DiscordApprovalLocation {
+  readonly requesterUserId?: string;
 }
 
 export interface DiscordApprovalRequest extends DiscordApprovalLocation {
@@ -36,8 +40,11 @@ export type DiscordApprovalNoticeOutcome = "allowed" | "denied" | "expired" | "o
 
 export type DiscordApprovalRejection = "owner-only" | "expired" | "update-failed" | "conflict";
 
-export function discordApprovalLocationKey(location: DiscordApprovalLocation): string {
-  return `${location.guildId}:${location.channelId}:${location.threadId ?? ""}`;
+export function discordApprovalLocationKey(location: DiscordApprovalLocationKeyInput): string {
+  if (location.guildId === undefined) {
+    return `dm:${location.channelId}:${location.requesterUserId ?? ""}`;
+  }
+  return `guild:${location.guildId}:${location.channelId}:${location.threadId ?? ""}`;
 }
 
 export function createDiscordApprovalButtonId(
