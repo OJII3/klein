@@ -30,6 +30,8 @@ const RANGE_OPTIONS: readonly { label: string; value: number | undefined }[] = [
 const SCOPE_OPTIONS: readonly { label: string; value: ToolUsageScope }[] = [
   { label: "Conversation", value: "conversation" },
   { label: "Worker", value: "worker" },
+  { label: "Coding", value: "coding" },
+  { label: "Standalone", value: "standalone" },
   { label: "All", value: "all" },
 ];
 
