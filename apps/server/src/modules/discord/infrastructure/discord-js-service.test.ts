@@ -128,8 +128,10 @@ class FakeDiscordClient extends EventEmitter implements DiscordServiceClient {
       id: string,
       options?: { readonly force?: boolean },
     ) => Promise<DiscordServiceSendableUser>;
+    createDM: (id: string) => Promise<{ readonly id: string; send: () => Promise<unknown> }>;
   } = {
     fetch: async () => createProfileUser(),
+    createDM: async (id) => ({ id, send: async () => undefined }),
   };
 
   guilds: {
@@ -1508,6 +1510,63 @@ test("resolves current channel locations, including thread parents and direct me
     await assert.rejects(service.getChannelLocation("missing"), /cannot contain messages/);
     await assert.rejects(service.getChannelLocation("voice"), /cannot contain messages/);
     assert.deepEqual(fetched, ["channel", "thread", "dm", "missing", "voice"]);
+  } finally {
+    await service.stop();
+  }
+});
+
+test("opens and caches direct message channels per user", async () => {
+  const fakeClient = new FakeDiscordClient();
+  const opened: string[] = [];
+  fakeClient.users.createDM = async (userId) => {
+    opened.push(userId);
+    return { id: `dm-${userId}`, send: async () => undefined };
+  };
+  const service = new DiscordJsService(
+    "token",
+    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    { createClient: () => fakeClient },
+  );
+  try {
+    assert.equal(await service.getOrCreateDirectMessageChannel("user-1"), "dm-user-1");
+    assert.equal(await service.getOrCreateDirectMessageChannel("user-1"), "dm-user-1");
+    assert.equal(await service.getOrCreateDirectMessageChannel("user-2"), "dm-user-2");
+    assert.deepEqual(opened, ["user-1", "user-2"]);
+  } finally {
+    await service.stop();
+  }
+});
+
+test("returns undefined when a direct message channel cannot be opened", async () => {
+  const fakeClient = new FakeDiscordClient();
+  let attempts = 0;
+  fakeClient.users.createDM = async () => {
+    attempts += 1;
+    throw new Error("Cannot open DM");
+  };
+  const service = new DiscordJsService(
+    "token",
+    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    { createClient: () => fakeClient },
+  );
+  try {
+    assert.equal(await service.getOrCreateDirectMessageChannel("user-1"), undefined);
+    assert.equal(await service.getOrCreateDirectMessageChannel("user-1"), undefined);
+    assert.equal(attempts, 2);
   } finally {
     await service.stop();
   }

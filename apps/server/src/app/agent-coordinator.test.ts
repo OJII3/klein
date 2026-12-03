@@ -171,6 +171,9 @@ function createHarness(
       channelLocationCalls.push(channelId);
       return { guildId: "guild-123", channelId };
     },
+    async getOrCreateDirectMessageChannel() {
+      return undefined;
+    },
   };
 
   return {

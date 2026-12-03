@@ -24,6 +24,7 @@ export interface DiscordChannelLocation {
  */
 export interface DiscordChannelApi {
   getChannelLocation(channelId: string): Promise<DiscordChannelLocation>;
+  getOrCreateDirectMessageChannel(userId: string): Promise<string | undefined>;
   sendTyping(channelId: string): Promise<void>;
   sendMessage(channelId: string, content: string): Promise<readonly string[] | void>;
   sendChoices(channelId: string, request: DiscordChoiceRequest): Promise<string>;

@@ -114,6 +114,26 @@ const ProactiveDeliveryModeSchema = Type.Union([
   Type.Literal("silent"),
 ]);
 
+const JapanTimeSchema = Type.String({ pattern: "^(?:[01]\\d|2[0-3]):[0-5]\\d$" });
+
+const CheckInQuietHoursSchema = Type.Object(
+  {
+    start: JapanTimeSchema,
+    end: JapanTimeSchema,
+  },
+  { additionalProperties: false },
+);
+
+const CheckInConfigurationSchema = Type.Object(
+  {
+    enabled: Type.Boolean(),
+    times: Type.Optional(Type.Array(JapanTimeSchema)),
+    quietHours: Type.Optional(CheckInQuietHoursSchema),
+    maxPerDay: Type.Optional(Type.Integer({ minimum: 0, maximum: 20 })),
+  },
+  { additionalProperties: false },
+);
+
 const InitiativeConfigurationSchema = Type.Object(
   {
     enabled: Type.Boolean(),
@@ -142,17 +162,10 @@ const ProactivityConfigurationSchema = Type.Object(
     followUpDirectory: Type.Optional(Type.String({ minLength: 1 })),
     signalDirectory: Type.Optional(Type.String({ minLength: 1 })),
     initiative: Type.Optional(InitiativeConfigurationSchema),
+    checkIns: Type.Optional(CheckInConfigurationSchema),
     defaultMode: Type.Optional(ProactiveDeliveryModeSchema),
-    quietHours: Type.Optional(
-      Type.Object(
-        {
-          start: Type.String({ pattern: "^\\d{2}:\\d{2}$" }),
-          end: Type.String({ pattern: "^\\d{2}:\\d{2}$" }),
-        },
-        { additionalProperties: false },
-      ),
-    ),
-    digestAt: Type.Optional(Type.String({ pattern: "^\\d{2}:\\d{2}$" })),
+    quietHours: Type.Optional(CheckInQuietHoursSchema),
+    digestAt: Type.Optional(JapanTimeSchema),
     maxPerDay: Type.Optional(Type.Integer({ minimum: 0, maximum: 20 })),
     publicChannels: Type.Optional(Type.Boolean()),
     promiseGuard: Type.Optional(
