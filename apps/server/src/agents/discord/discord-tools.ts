@@ -158,13 +158,7 @@ export function createDiscordAgentTools(
       ? createUserMemoryTools(options.userMemoryStore, options.discordUserDirectory)
       : []),
     ...(options.proactive
-      ? createProactiveTools(
-          options.proactive,
-          options.channelId,
-          accessScope,
-          options.requesterUserId ?? (() => undefined),
-          options.ownerUserId,
-        )
+      ? createProactiveTools(options.proactive, options.channelId, accessScope)
       : []),
     ...(options.initiative && accessScope !== PUBLIC_ACCESS_SCOPE
       ? createInitiativeTools(options.initiative, options.channelId, accessScope)

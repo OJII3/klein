@@ -4,7 +4,11 @@ import test from "node:test";
 import { DEFAULT_PROACTIVE_PREFERENCES } from "@modules/proactivity/domain/proactive-preference";
 
 import type { InitiativeGoal } from "../domain/initiative-goal";
-import { buildPlannerPrompt, parseInitiativePlanResponse } from "./pi-initiative-planner";
+import {
+  buildPlannerPrompt,
+  INITIATIVE_PLANNER_SYSTEM_PROMPT,
+  parseInitiativePlanResponse,
+} from "./pi-initiative-planner";
 
 test("parses goals from a JSON response", () => {
   const goals = parseInitiativePlanResponse(
@@ -73,6 +77,10 @@ test("rejects invalid JSON and invalid goals", () => {
     () => parseInitiativePlanResponse(JSON.stringify({ goals: [{ title: "x" }] }), 2),
     /必須の文字列/u,
   );
+});
+
+test("does not propose read-only goals for bugs the user already reported", () => {
+  assert.match(INITIATIVE_PLANNER_SYSTEM_PROMPT, /Do not propose an investigation-only goal/u);
 });
 
 test("includes the conversation and active goals in the planner prompt", () => {
