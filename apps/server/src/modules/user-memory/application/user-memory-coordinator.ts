@@ -111,6 +111,7 @@ export class UserMemoryCoordinator {
       history: updated.history,
       inCommon: updated.inCommon,
       strengthening: updated.strengthening,
+      recent: updated.recent,
     });
     this.logger.info(
       {

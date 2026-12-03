@@ -28,6 +28,7 @@ test("creates and reads a user memory markdown file by numeric user ID", async (
     history: "- 2026-01-01: 初めて話した",
     inCommon: "- TypeScript",
     strengthening: "- 次は誕生日を祝う",
+    recent: "- BunとTypeScriptに興味がある",
   });
 
   assert.equal(created.discordId, username);
@@ -46,6 +47,7 @@ test("creates and reads a user memory markdown file by numeric user ID", async (
   assert.match(markdown, /## History\n\n- 2026-01-01: 初めて話した/u);
   assert.match(markdown, /## In common\n\n- TypeScript/u);
   assert.match(markdown, /## Strengthening\n\n- 次は誕生日を祝う/u);
+  assert.match(markdown, /## Recent\n\n- BunとTypeScriptに興味がある/u);
 });
 
 test("ensures a user memory exists without overwriting an existing one", async () => {
@@ -76,12 +78,14 @@ test("updates only the provided fields and clamps impression", async () => {
     impression: 90,
     facts: "- birthday: 2000-01-02",
     history: "- 2026-01-01: 初めて話した",
+    recent: "- TypeScriptに興味がある",
   });
 
   const updated = await store.update(userId, identity, {
     nickname: null,
     impressionDelta: 50,
     history: "- 2026-02-01: 二回目に話した",
+    recent: "- Bunで開発している",
   });
 
   assert.equal(updated.displayName, "Alice");
@@ -92,6 +96,7 @@ test("updates only the provided fields and clamps impression", async () => {
   assert.equal(updated.history, "- 2026-02-01: 二回目に話した");
   assert.equal(updated.inCommon, "なし");
   assert.equal(updated.strengthening, "なし");
+  assert.equal(updated.recent, "- Bunで開発している");
 });
 
 test("keeps the numeric user ID as the file key when the username changes", async () => {
@@ -123,6 +128,7 @@ test("uses default section contents for a new memory", async () => {
   assert.equal(memory.history, "なし");
   assert.equal(memory.inCommon, "なし");
   assert.equal(memory.strengthening, "なし");
+  assert.equal(memory.recent, "なし");
   assert.equal(memory.impression, 0);
   assert.equal(memory.summary, "");
 });
@@ -208,6 +214,7 @@ test("parses a manually written memory file", async () => {
   assert.equal(memory.facts, "- birthday: 2000-01-02");
   assert.equal(memory.history, "- 2026-01-01: 初めて話した");
   assert.equal(memory.inCommon, "なし");
+  assert.equal(memory.recent, "なし");
 });
 
 test("lists saved user memories and ignores unrelated files", async () => {
@@ -294,6 +301,10 @@ test("renders the documented section headings and front matter order", async () 
       "なし",
       "",
       "## Strengthening",
+      "",
+      "なし",
+      "",
+      "## Recent",
       "",
       "なし",
       "",

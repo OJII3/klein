@@ -665,6 +665,7 @@ test("injects user memory only when a user first speaks in a session", async () 
         history: "なし",
         inCommon: "なし",
         strengthening: "なし",
+        recent: "なし",
       },
     ],
   ]);

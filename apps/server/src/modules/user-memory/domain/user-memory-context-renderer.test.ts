@@ -17,6 +17,7 @@ function createMemory(overrides: Partial<UserMemory> = {}): UserMemory {
     history: "なし",
     inCommon: "なし",
     strengthening: "なし",
+    recent: "なし",
     ...overrides,
   };
 }

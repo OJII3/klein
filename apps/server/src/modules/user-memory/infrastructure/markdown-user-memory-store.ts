@@ -152,6 +152,7 @@ export class MarkdownUserMemoryStore
       history: resolveSection(patch.history, existing?.history, "history"),
       inCommon: resolveSection(patch.inCommon, existing?.inCommon, "inCommon"),
       strengthening: resolveSection(patch.strengthening, existing?.strengthening, "strengthening"),
+      recent: resolveSection(patch.recent, existing?.recent, "recent"),
     };
 
     await mkdir(dirname(filePath), { recursive: true });

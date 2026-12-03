@@ -94,6 +94,7 @@ function parseSections(body: string): Record<UserMemorySectionKey, string> {
     history: "",
     inCommon: "",
     strengthening: "",
+    recent: "",
   };
   let current: UserMemorySectionKey | undefined;
 
