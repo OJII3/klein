@@ -134,6 +134,12 @@ test("lets the background agent write the memory file directly", async () => {
   assert.match(USER_MEMORY_AGENT_SYSTEM_PROMPT, /read, write, and edit/u);
 });
 
+test("instructs the curator to keep Recent to five bullets", () => {
+  assert.match(USER_MEMORY_AGENT_SYSTEM_PROMPT, /## Recent/u);
+  assert.match(USER_MEMORY_AGENT_SYSTEM_PROMPT, /at most 5 bullets/u);
+  assert.match(USER_MEMORY_AGENT_SYSTEM_PROMPT, /Move stale entries to History/u);
+});
+
 test("returns undefined when the agent leaves the file untouched", async () => {
   await using temp = await createTempDir("klein-user-memory-agent-");
   const { directory, memory } = await createMemory(temp.path);

@@ -49,6 +49,7 @@ const USER_SECTIONS: readonly { key: UserMemorySectionKey; label: string }[] = [
   { key: "history", label: "History" },
   { key: "inCommon", label: "In common" },
   { key: "strengthening", label: "Strengthening" },
+  { key: "recent", label: "Recent" },
 ];
 
 export function MemoryView(props: MemoryViewProps) {

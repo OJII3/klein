@@ -110,6 +110,7 @@ test("serves health, logs, Pi sessions, and scoped memory through Elysia", async
               history: "なし",
               inCommon: "なし",
               impression: 12,
+              recent: "なし",
               strengthening: "なし",
               summary: "要約",
               updatedAt: "2026-09-11T00:00:00.000Z",
