@@ -86,6 +86,18 @@ const MemoryModelConfigurationSchema = Type.Object(
   { additionalProperties: false },
 );
 
+const SharedMemoryRelevanceConfigurationSchema = Type.Object(
+  {
+    mode: Type.Union([Type.Literal("off"), Type.Literal("shadow"), Type.Literal("on")]),
+    provider: Type.String({ minLength: 1 }),
+    model: Type.String({ minLength: 1 }),
+    threshold: Type.Optional(Type.Number({ minimum: 0, maximum: 1 })),
+    maxCandidates: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })),
+    timeoutMs: Type.Optional(Type.Integer({ minimum: 100, maximum: 10000 })),
+  },
+  { additionalProperties: false },
+);
+
 const SharedMemoryConfigurationSchema = Type.Object(
   {
     enabled: Type.Boolean(),
@@ -94,6 +106,7 @@ const SharedMemoryConfigurationSchema = Type.Object(
     idleSeconds: Type.Optional(Type.Integer({ minimum: 1, maximum: 3600 })),
     maxBatchAgeSeconds: Type.Optional(Type.Integer({ minimum: 1, maximum: 86400 })),
     maxBatchMessages: Type.Optional(Type.Integer({ minimum: 1, maximum: 1000 })),
+    relevance: Type.Optional(SharedMemoryRelevanceConfigurationSchema),
   },
   { additionalProperties: false },
 );

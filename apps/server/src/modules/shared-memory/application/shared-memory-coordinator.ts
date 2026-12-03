@@ -5,6 +5,13 @@ import { IdleBatchQueue } from "@app/idle-batch-queue";
 import type { TaskCoordinator } from "@app/task-coordinator";
 import { renderSharedMemoryContext } from "../domain/shared-memory-context-renderer";
 import {
+  ngramScore,
+  rankSharedMemoryFacts,
+  selectSharedMemoryFacts,
+  sharedMemoryFactKey,
+  type ScoredSharedMemoryFact,
+} from "../domain/shared-memory-relevance";
+import {
   sharedMemoryScopeKey,
   type SharedMemoryLocation,
   type SharedMemoryMessage,
@@ -12,6 +19,10 @@ import {
   type SharedMemoryScopeState,
   type SharedMemorySummary,
 } from "../domain/shared-memory";
+import type {
+  MemoryRelevanceFilter,
+  MemoryRelevanceVerdict,
+} from "../ports/memory-relevance-filter";
 import type { SharedMemoryProcessor } from "../ports/shared-memory-processor";
 import type { SharedMemoryReader, SharedMemoryStore } from "../ports/shared-memory-store";
 
@@ -23,6 +34,20 @@ export interface SharedMemoryCoordinatorOptions {
   readonly logger: Logger;
   readonly processor: SharedMemoryProcessor;
   readonly taskCoordinator: TaskCoordinator;
+  readonly relevance?: {
+    readonly filter: MemoryRelevanceFilter;
+    readonly mode: "shadow" | "on";
+    readonly maxCandidates: number;
+  };
+}
+
+interface RelevanceLogFact {
+  readonly scopeKey: string;
+  readonly score: number;
+  readonly probability: number | null;
+  readonly outcome: "kept" | "dropped";
+  readonly reason: "no-match" | "limit" | "classifier";
+  readonly preview: string;
 }
 
 export class SharedMemoryCoordinator implements SharedMemoryReader {
@@ -60,7 +85,10 @@ export class SharedMemoryCoordinator implements SharedMemoryReader {
     this.queue.enqueue(message);
   }
 
-  async getContext(location: SharedMemoryLocation): Promise<string | undefined> {
+  async getContext(
+    location: SharedMemoryLocation,
+    request?: { readonly query?: string },
+  ): Promise<string | undefined> {
     if (this.disposed) return undefined;
 
     try {
@@ -83,7 +111,17 @@ export class SharedMemoryCoordinator implements SharedMemoryReader {
           scope,
         })),
       );
-      return renderSharedMemoryContext(states);
+      const query = request?.query;
+      const relevance = this.options.relevance;
+      if (
+        relevance === undefined ||
+        query === undefined ||
+        query.length === 0 ||
+        ngramScore(query, query) === 0
+      ) {
+        return renderSharedMemoryContext(states);
+      }
+      return await this.renderRelevantContext(location, states, query, relevance);
     } catch (error) {
       this.logger.warn(
         { err: error, event: "shared_memory_context_read_failed", guildId: location.guildId },
@@ -144,6 +182,94 @@ export class SharedMemoryCoordinator implements SharedMemoryReader {
   async flush(): Promise<void> {
     if (this.disposed) return;
     await this.queue.flush();
+  }
+
+  private async renderRelevantContext(
+    location: SharedMemoryLocation,
+    states: readonly SharedMemoryScopeState[],
+    query: string,
+    relevance: NonNullable<SharedMemoryCoordinatorOptions["relevance"]>,
+  ): Promise<string | undefined> {
+    const startedAt = Date.now();
+    const ranked = rankSharedMemoryFacts(query, states);
+    if (ranked.length === 0) return renderSharedMemoryContext(states);
+
+    const candidates = ranked
+      .filter((fact) => fact.score > 0)
+      .slice(0, relevance.maxCandidates)
+      .map((fact, index) => ({ fact, id: `fact-${index}` }));
+    const candidateByKey = new Map(
+      candidates.map(({ fact, id }) => [factKey(fact), { fact, id }] as const),
+    );
+
+    let failed = false;
+    let verdicts: readonly MemoryRelevanceVerdict[] = [];
+    if (candidates.length > 0) {
+      try {
+        verdicts = await relevance.filter.filter({
+          candidates: candidates.map(({ fact, id }) => ({ id, text: fact.text })),
+          query,
+        });
+        failed = verdicts.length === 0;
+      } catch {
+        failed = true;
+      }
+    }
+
+    const verdictById = new Map(verdicts.map((verdict) => [verdict.id, verdict] as const));
+    const projectedSelected = new Set<string>();
+    const loggedFacts: RelevanceLogFact[] = [];
+    let keptCount = 0;
+
+    for (const fact of ranked) {
+      const key = factKey(fact);
+      const candidate = candidateByKey.get(key);
+      let outcome: RelevanceLogFact["outcome"] = "dropped";
+      let reason: RelevanceLogFact["reason"] = "no-match";
+      let probability: number | null = null;
+
+      if (fact.score > 0) {
+        if (candidate === undefined) {
+          reason = "limit";
+        } else {
+          reason = "classifier";
+          const verdict = verdictById.get(candidate.id);
+          const keep = failed || verdict === undefined || verdict.keep;
+          probability = verdict?.probability ?? null;
+          if (keep) {
+            outcome = "kept";
+            projectedSelected.add(key);
+          }
+        }
+      }
+
+      if (outcome === "kept") keptCount += 1;
+      loggedFacts.push({
+        outcome,
+        preview: Array.from(fact.text).slice(0, 80).join(""),
+        probability,
+        reason,
+        scopeKey: sharedMemoryScopeKey(fact.scope),
+        score: Math.round(fact.score * 100) / 100,
+      });
+    }
+
+    this.logger.info(
+      {
+        droppedCount: loggedFacts.length - keptCount,
+        durationMs: Date.now() - startedAt,
+        event: "shared_memory_relevance_decided",
+        failed,
+        facts: loggedFacts,
+        guildId: location.guildId,
+        keptCount,
+        mode: relevance.mode,
+      },
+      "Decided shared memory relevance",
+    );
+
+    if (relevance.mode === "shadow") return renderSharedMemoryContext(states);
+    return renderSharedMemoryContext(selectSharedMemoryFacts(states, projectedSelected));
   }
 
   private processGuild(guildId: string, messages: readonly DiscordMessage[]): Promise<void> {
@@ -215,6 +341,10 @@ export class SharedMemoryCoordinator implements SharedMemoryReader {
     });
     return current;
   }
+}
+
+function factKey(fact: ScoredSharedMemoryFact): string {
+  return sharedMemoryFactKey(fact.scope, fact.factIndex);
 }
 
 function toSharedMemoryMessage(message: DiscordMessage): SharedMemoryMessage {

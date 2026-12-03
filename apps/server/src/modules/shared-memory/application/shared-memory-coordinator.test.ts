@@ -8,8 +8,12 @@ import { TaskCoordinator } from "@app/task-coordinator";
 
 import type { SharedMemoryMessage, SharedMemoryScopeState } from "../domain/shared-memory";
 import { MarkdownSharedMemoryStore } from "../infrastructure/markdown-shared-memory-store";
+import type { MemoryRelevanceFilter } from "../ports/memory-relevance-filter";
 import type { SharedMemoryProcessor } from "../ports/shared-memory-processor";
-import { SharedMemoryCoordinator } from "./shared-memory-coordinator";
+import {
+  SharedMemoryCoordinator,
+  type SharedMemoryCoordinatorOptions,
+} from "./shared-memory-coordinator";
 import { createTempDir } from "../../../testing/temp-dir";
 
 test("batches recent guild messages and keeps shared memory files separate", async () => {
@@ -202,6 +206,135 @@ test("passes guild, channel, and thread memory to the processor", async () => {
     coordinator.dispose();
   }
 });
+
+test("removes only facts rejected by the relevance filter in on mode", async () => {
+  await using temp = await createTempDir("klein-memory-");
+  const calls: string[][] = [];
+  const coordinator = await createRelevanceCoordinator(temp.path, {
+    filter: createRelevanceFilter(calls, (text) => text !== "猫の話が好き"),
+    maxCandidates: 8,
+    mode: "on",
+  });
+
+  try {
+    const context = await coordinator.getContext(
+      { channelId: "channel-1", guildId: "guild-a" },
+      { query: "猫の話" },
+    );
+
+    assert.doesNotMatch(context ?? "", /猫の話が好き/u);
+    assert.match(context ?? "", /猫の話は面白い/u);
+    assert.match(context ?? "", /### Preferences\n\n- 猫が好き/u);
+    assert.deepEqual(calls, [["猫の話が好き", "猫の話は面白い"]]);
+  } finally {
+    coordinator.dispose();
+  }
+});
+
+test("keeps full memory in shadow mode and when no query is supplied", async () => {
+  await using temp = await createTempDir("klein-memory-");
+  const calls: string[][] = [];
+  const coordinator = await createRelevanceCoordinator(temp.path, {
+    filter: createRelevanceFilter(calls, (text) => text !== "猫の話が好き"),
+    maxCandidates: 8,
+    mode: "shadow",
+  });
+
+  try {
+    const shadowContext = await coordinator.getContext(
+      { channelId: "channel-1", guildId: "guild-a" },
+      { query: "猫の話" },
+    );
+    const unfilteredContext = await coordinator.getContext({
+      channelId: "channel-1",
+      guildId: "guild-a",
+    });
+
+    assert.match(shadowContext ?? "", /猫の話が好き/u);
+    assert.match(shadowContext ?? "", /猫の話は面白い/u);
+    assert.match(unfilteredContext ?? "", /猫の話が好き/u);
+    assert.match(unfilteredContext ?? "", /猫の話は面白い/u);
+    assert.deepEqual(calls, [["猫の話が好き", "猫の話は面白い"]]);
+  } finally {
+    coordinator.dispose();
+  }
+});
+
+test("keeps every fact when the relevance filter fails", async () => {
+  await using temp = await createTempDir("klein-memory-");
+  const emptyCoordinator = await createRelevanceCoordinator(temp.path, {
+    filter: {
+      async filter() {
+        return [];
+      },
+    },
+    maxCandidates: 8,
+    mode: "on",
+  });
+  const throwingCoordinator = await createRelevanceCoordinator(temp.path, {
+    filter: {
+      async filter() {
+        throw new Error("classifier unavailable");
+      },
+    },
+    maxCandidates: 8,
+    mode: "on",
+  });
+
+  try {
+    for (const coordinator of [emptyCoordinator, throwingCoordinator]) {
+      const context = await coordinator.getContext(
+        { channelId: "channel-1", guildId: "guild-a" },
+        { query: "猫の話" },
+      );
+      assert.match(context ?? "", /猫の話が好き/u);
+      assert.match(context ?? "", /猫の話は面白い/u);
+    }
+  } finally {
+    emptyCoordinator.dispose();
+    throwingCoordinator.dispose();
+  }
+});
+
+async function createRelevanceCoordinator(
+  directory: string,
+  relevance: NonNullable<SharedMemoryCoordinatorOptions["relevance"]>,
+): Promise<SharedMemoryCoordinator> {
+  const store = new MarkdownSharedMemoryStore(join(directory, "memory"));
+  await store.write(
+    "guild-a",
+    { type: "guild" },
+    { facts: ["猫の話が好き", "猫の話は面白い"], preferences: ["猫が好き"] },
+  );
+  return new SharedMemoryCoordinator({
+    store,
+    idleSeconds: 60,
+    logger: pino({ level: "silent" }),
+    maxBatchAgeSeconds: 60,
+    maxBatchMessages: 10,
+    processor: {
+      async process() {},
+    },
+    relevance,
+    taskCoordinator: new TaskCoordinator(),
+  });
+}
+
+function createRelevanceFilter(
+  calls: string[][],
+  keep: (text: string) => boolean,
+): MemoryRelevanceFilter {
+  return {
+    async filter({ candidates }) {
+      calls.push(candidates.map((candidate) => candidate.text));
+      return candidates.map((candidate) => ({
+        id: candidate.id,
+        keep: keep(candidate.text),
+        probability: keep(candidate.text) ? 0.9 : 0.1,
+      }));
+    },
+  };
+}
 
 function createMessage(guildId: string, id: string, content: string): DiscordMessage {
   return {

@@ -41,6 +41,7 @@ import { hostHomeDirectory, resolveWorkerShell, runHostCommand } from "@runtime/
 import { PiSharedMemoryAgent } from "@runtime/pi/pi-shared-memory-agent";
 import { PiUserMemoryAgent } from "@runtime/pi/pi-user-memory-agent";
 import { PiVoiceTranscriptQueueSelector } from "@runtime/pi/pi-voice-transcript-queue-selector";
+import { PiMemoryRelevanceFilter } from "@runtime/pi/pi-memory-relevance-filter";
 import { createEvalFeedbackObserver } from "@runtime/pi/session-eval-store";
 import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
@@ -251,6 +252,26 @@ export async function bootstrapApplication(): Promise<void> {
   const transcriptQueueSelector = classifierModel
     ? new PiVoiceTranscriptQueueSelector(modelRuntime, classifierModel)
     : undefined;
+  const relevanceConfiguration = sharedMemoryConfig.relevance;
+  const relevanceModel = relevanceConfiguration
+    ? modelRuntime.getModelOfType(
+        "classifier",
+        relevanceConfiguration.provider,
+        relevanceConfiguration.model,
+      )
+    : undefined;
+  if (relevanceConfiguration && !relevanceModel) {
+    throw new Error(
+      `Shared memory relevance classifier model was not found: ${relevanceConfiguration.provider}/${relevanceConfiguration.model}`,
+    );
+  }
+  const relevanceFilter =
+    relevanceConfiguration && relevanceModel
+      ? new PiMemoryRelevanceFilter(modelRuntime, relevanceModel, {
+          threshold: relevanceConfiguration.threshold,
+          timeoutMs: relevanceConfiguration.timeoutMs,
+        })
+      : undefined;
   const evalFeedbackObserver = createEvalFeedbackObserver({
     agentDir,
     accessPolicy: discordAccessPolicy,
@@ -615,6 +636,15 @@ export async function bootstrapApplication(): Promise<void> {
             }),
         }),
         taskCoordinator,
+        ...(relevanceConfiguration && relevanceFilter
+          ? {
+              relevance: {
+                filter: relevanceFilter,
+                maxCandidates: relevanceConfiguration.maxCandidates,
+                mode: relevanceConfiguration.mode,
+              },
+            }
+          : {}),
       })
     : undefined;
   agentCoordinator = new AgentCoordinator({

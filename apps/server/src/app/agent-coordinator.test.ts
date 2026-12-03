@@ -236,7 +236,10 @@ function createMessage(
   channelId: string,
   id: string,
   content: string,
-  options: Pick<DiscordMessage, "guildId" | "parentChannelId" | "threadId" | "mentionsSelf"> & {
+  options: Pick<
+    DiscordMessage,
+    "guildId" | "parentChannelId" | "threadId" | "mentionsSelf" | "replyTo"
+  > & {
     readonly author?: DiscordMessage["author"];
   } = {},
 ): DiscordMessage {
@@ -745,6 +748,40 @@ test("passes proactive preferences, waiting follow-ups, and pending signals to t
       },
       { name: "waiting-on", content: "天気を確認する（5分ごと / 追跡中）" },
       { name: "pending-signals", content: "在庫が3個（在庫監視 / 今日中）" },
+    ]);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("passes the turn query to shared memory context", async () => {
+  const calls: {
+    location: { guildId: string; channelId: string; threadId?: string };
+    request?: { query?: string };
+  }[] = [];
+  const harness = createHarness(undefined, undefined, {
+    sharedMemoryCoordinator: {
+      async getContext(location, request) {
+        calls.push({ location, request });
+        return undefined;
+      },
+      enqueue() {},
+    },
+  });
+
+  try {
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("channel-a", "message-a", "こんにちは", {
+        guildId: "guild-123",
+        replyTo: { id: "previous-message", content: "前の話題" },
+      }),
+    );
+
+    assert.deepEqual(calls, [
+      {
+        location: { channelId: "channel-a", guildId: "guild-123" },
+        request: { query: "ユーザー\nこんにちは\n前の話題" },
+      },
     ]);
   } finally {
     await harness.agentCoordinator.dispose();

@@ -51,6 +51,77 @@ test("keeps configured values", () => {
   });
 });
 
+test("applies the relevance defaults", () => {
+  const config = createConfig({
+    features: {
+      sharedMemory: {
+        enabled: true,
+        relevance: {
+          mode: "on",
+          provider: "cloudflare-workers-ai",
+          model: "@cf/cloudflare/clef-flash",
+        },
+      },
+      minecraft: { enabled: false },
+    },
+  });
+
+  assert.deepEqual(resolveSharedMemoryConfig(config).relevance, {
+    mode: "on",
+    provider: "cloudflare-workers-ai",
+    model: "@cf/cloudflare/clef-flash",
+    threshold: 0.4,
+    maxCandidates: 8,
+    timeoutMs: 1200,
+  });
+});
+
+test("keeps configured relevance values", () => {
+  const config = createConfig({
+    features: {
+      sharedMemory: {
+        enabled: true,
+        relevance: {
+          mode: "shadow",
+          provider: "cloudflare-workers-ai",
+          model: "@cf/cloudflare/clef-flash",
+          threshold: 0.7,
+          maxCandidates: 3,
+          timeoutMs: 500,
+        },
+      },
+      minecraft: { enabled: false },
+    },
+  });
+
+  assert.deepEqual(resolveSharedMemoryConfig(config).relevance, {
+    mode: "shadow",
+    provider: "cloudflare-workers-ai",
+    model: "@cf/cloudflare/clef-flash",
+    threshold: 0.7,
+    maxCandidates: 3,
+    timeoutMs: 500,
+  });
+});
+
+test("disables relevance when its mode is off", () => {
+  const config = createConfig({
+    features: {
+      sharedMemory: {
+        enabled: true,
+        relevance: {
+          mode: "off",
+          provider: "cloudflare-workers-ai",
+          model: "@cf/cloudflare/clef-flash",
+        },
+      },
+      minecraft: { enabled: false },
+    },
+  });
+
+  assert.equal(resolveSharedMemoryConfig(config).relevance, undefined);
+});
+
 test("falls back to the main model when memory has no model of its own", () => {
   const config = createConfig({
     llm: { provider: "google", model: "main-model", thinkingLevel: "high" },
