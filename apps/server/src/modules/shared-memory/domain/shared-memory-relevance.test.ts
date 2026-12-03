@@ -3,11 +3,19 @@ import test from "node:test";
 
 import type { SharedMemoryScopeState } from "./shared-memory";
 import {
+  hasNgramTerms,
   ngramScore,
   rankSharedMemoryFacts,
   selectSharedMemoryFacts,
   sharedMemoryFactKey,
 } from "./shared-memory-relevance";
+
+test("detects whether a query has n-gram terms", () => {
+  assert.equal(hasNgramTerms(""), false);
+  assert.equal(hasNgramTerms("!!!"), false);
+  assert.equal(hasNgramTerms("猫の話"), true);
+  assert.equal(hasNgramTerms("shared memory"), true);
+});
 
 test("scores Japanese and English character bigram overlap", () => {
   assert.equal(ngramScore("猫が好き", "猫が好きです"), 1);

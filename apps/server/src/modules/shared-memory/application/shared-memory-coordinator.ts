@@ -5,7 +5,7 @@ import { IdleBatchQueue } from "@app/idle-batch-queue";
 import type { TaskCoordinator } from "@app/task-coordinator";
 import { renderSharedMemoryContext } from "../domain/shared-memory-context-renderer";
 import {
-  ngramScore,
+  hasNgramTerms,
   rankSharedMemoryFacts,
   selectSharedMemoryFacts,
   sharedMemoryFactKey,
@@ -117,7 +117,7 @@ export class SharedMemoryCoordinator implements SharedMemoryReader {
         relevance === undefined ||
         query === undefined ||
         query.length === 0 ||
-        ngramScore(query, query) === 0
+        !hasNgramTerms(query)
       ) {
         return renderSharedMemoryContext(states);
       }

@@ -252,7 +252,9 @@ export async function bootstrapApplication(): Promise<void> {
   const transcriptQueueSelector = classifierModel
     ? new PiVoiceTranscriptQueueSelector(modelRuntime, classifierModel)
     : undefined;
-  const relevanceConfiguration = sharedMemoryConfig.relevance;
+  const relevanceConfiguration = sharedMemoryConfig.enabled
+    ? sharedMemoryConfig.relevance
+    : undefined;
   const relevanceModel = relevanceConfiguration
     ? modelRuntime.getModelOfType(
         "classifier",

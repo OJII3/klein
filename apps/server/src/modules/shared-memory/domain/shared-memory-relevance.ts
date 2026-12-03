@@ -13,6 +13,10 @@ export interface ScoredSharedMemoryFact {
   readonly score: number;
 }
 
+export function hasNgramTerms(query: string): boolean {
+  return createBigrams(query).size > 0;
+}
+
 export function ngramScore(query: string, text: string): number {
   const queryBigrams = createBigrams(query);
   if (queryBigrams.size === 0) return 0;
