@@ -2,6 +2,7 @@ import type { Api, AssistantMessage, Model } from "@earendil-works/pi-ai";
 import type { CreateAgentSessionOptions, ModelRuntime } from "@earendil-works/pi-coding-agent";
 
 import { renderProactivePreferences } from "@modules/proactivity/domain/proactive-preference";
+import { withOpenCodeSessionHeader } from "@runtime/pi/pi-model-runtime";
 import { isRecord } from "@shared/type-guards";
 
 import {
@@ -49,11 +50,13 @@ export class PiInitiativePlanner implements InitiativePlanner {
 
   async plan(input: InitiativePlannerInput): Promise<readonly InitiativeGoalProposal[]> {
     const { systemPrompt, userPrompt } = buildPlannerPrompt(input);
+    const sessionId = plannerSessionId(input);
+    const model = withOpenCodeSessionHeader(this.model, sessionId);
     let lastError: unknown;
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const response = await this.modelRuntime.completeSimple(
-        this.model,
+        model,
         {
           systemPrompt,
           messages: [
@@ -70,6 +73,7 @@ export class PiInitiativePlanner implements InitiativePlanner {
         {
           maxTokens: MAX_OUTPUT_TOKENS,
           cacheRetention: "none",
+          sessionId,
           signal: AbortSignal.timeout(PLANNER_TIMEOUT_MS),
           ...(this.thinkingLevel && this.thinkingLevel !== "off"
             ? { reasoning: this.thinkingLevel }
@@ -89,6 +93,10 @@ export class PiInitiativePlanner implements InitiativePlanner {
       ? lastError
       : new Error("Planner の応答を解釈できませんでした。");
   }
+}
+
+function plannerSessionId(input: InitiativePlannerInput): string {
+  return `initiative-planner:${input.channelId}:${input.accessScope}`;
 }
 
 export function buildPlannerPrompt(input: InitiativePlannerInput): {
