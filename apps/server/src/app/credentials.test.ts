@@ -44,6 +44,42 @@ test("requires the OpenCode API key only when an OpenCode model is in use", () =
   );
 });
 
+test("reads optional Slack tokens when both are set", () => {
+  const credentials = resolveCredentials({
+    modelsInUse: [],
+    environment: {
+      DISCORD_BOT_TOKEN: BOT_TOKEN,
+      SLACK_USER_TOKEN: "slack-user-token",
+      SLACK_APP_TOKEN: "slack-app-token",
+    },
+  });
+
+  assert.equal(credentials.slackUserToken, "slack-user-token");
+  assert.equal(credentials.slackAppToken, "slack-app-token");
+});
+
+test("leaves Slack disabled when either token is missing", () => {
+  const withoutUserToken = resolveCredentials({
+    modelsInUse: [],
+    environment: {
+      DISCORD_BOT_TOKEN: BOT_TOKEN,
+      SLACK_APP_TOKEN: "slack-app-token",
+    },
+  });
+  assert.equal(withoutUserToken.slackUserToken, undefined);
+  assert.equal(withoutUserToken.slackAppToken, "slack-app-token");
+
+  const withoutAppToken = resolveCredentials({
+    modelsInUse: [],
+    environment: {
+      DISCORD_BOT_TOKEN: BOT_TOKEN,
+      SLACK_USER_TOKEN: "slack-user-token",
+    },
+  });
+  assert.equal(withoutAppToken.slackUserToken, "slack-user-token");
+  assert.equal(withoutAppToken.slackAppToken, undefined);
+});
+
 test("treats empty values as missing", () => {
   assert.throws(
     () => resolveCredentials({ modelsInUse: [], environment: { DISCORD_BOT_TOKEN: "" } }),
@@ -55,8 +91,12 @@ test("treats empty values as missing", () => {
     environment: {
       DISCORD_BOT_TOKEN: BOT_TOKEN,
       TUNNEL_TOKEN: "",
+      SLACK_USER_TOKEN: "",
+      SLACK_APP_TOKEN: "",
     },
   });
 
   assert.equal(credentials.tunnelToken, undefined);
+  assert.equal(credentials.slackUserToken, undefined);
+  assert.equal(credentials.slackAppToken, undefined);
 });
