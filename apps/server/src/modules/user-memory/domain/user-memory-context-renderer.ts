@@ -5,6 +5,7 @@ const FACTS_MAX_CHARS = 800;
 const HISTORY_MAX_CHARS = 400;
 const IN_COMMON_MAX_CHARS = 120;
 const STRENGTHENING_MAX_CHARS = 120;
+const RECENT_MAX_CHARS = 200;
 const NAME_HEADER_MAX_CHARS = 80;
 const DEFAULT_CONTEXT_MAX_CHARS = 2_000;
 const FIRST_SPEAKER_CONTEXT_MAX_CHARS = 2_000;
@@ -24,6 +25,7 @@ export function renderUserMemoryForContext(
   const history = projectSection(memory.history, HISTORY_MAX_CHARS, "history");
   const inCommon = projectSectionWithoutMarker(memory.inCommon, IN_COMMON_MAX_CHARS);
   const strengthening = projectSectionWithoutMarker(memory.strengthening, STRENGTHENING_MAX_CHARS);
+  const recent = projectSectionWithoutMarker(memory.recent, RECENT_MAX_CHARS);
 
   const body = [
     renderNameHeader(memory),
@@ -33,6 +35,7 @@ export function renderUserMemoryForContext(
     `## History\n\n${history.text}`,
     `## In common\n\n${inCommon.text}`,
     `## Strengthening\n\n${strengthening.text}`,
+    `## Recent\n\n${recent.text}`,
   ].join("\n\n");
 
   const dropped =
@@ -40,7 +43,8 @@ export function renderUserMemoryForContext(
     facts.trimmed ||
     history.trimmed ||
     inCommon.trimmed ||
-    strengthening.trimmed;
+    strengthening.trimmed ||
+    recent.trimmed;
   if (!dropped && body.length <= maxChars) return body;
 
   const hintBlock = options.fullReadHint ? `\n\n${renderFullReadHint(memory.discordId)}` : "";

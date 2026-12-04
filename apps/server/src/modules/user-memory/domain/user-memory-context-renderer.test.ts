@@ -166,6 +166,32 @@ test("renders a valid block for default-only sections without empty headings", (
   assert.match(block, /## History\n\nなし/u);
   assert.match(block, /## In common\n\nなし/u);
   assert.match(block, /## Strengthening\n\nなし/u);
+  assert.match(block, /## Recent\n\nなし/u);
   assert.doesNotMatch(block, /^##\s*$/mu);
   assert.doesNotMatch(block, /##\s+\n\n##/u);
+});
+
+test("keeps the Recent section in the budgeted projection", () => {
+  const context = renderUserMemoryForContext(
+    createMemory({
+      facts: "- favorite: Bun",
+      recent: "- TypeScriptに興味がある\n- Slack連携を検討中",
+    }),
+    { fullReadHint: false },
+  );
+
+  assert.match(context, /## Recent\n\n- TypeScriptに興味がある\n- Slack連携を検討中/u);
+});
+
+test("truncates a Recent section longer than its budget", () => {
+  const recent = Array.from(
+    { length: 20 },
+    (_, index) => `- recent-${String(index + 1).padStart(2, "0")}: ${"y".repeat(40)}`,
+  ).join("\n");
+
+  const context = renderUserMemoryForContext(createMemory({ recent }), { fullReadHint: true });
+
+  assert.match(context, /## Recent\n\n- recent-01/u);
+  assert.doesNotMatch(context, /recent-20/u);
+  assert.match(context, /user_memory_get/u);
 });

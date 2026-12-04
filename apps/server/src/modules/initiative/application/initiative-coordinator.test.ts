@@ -57,6 +57,7 @@ test("passes a budgeted user memory without the full-read hint to the planner", 
     history,
     inCommon: "なし",
     strengthening: "なし",
+    recent: "- TypeScriptに興味がある",
   };
   const harness = await createHarness(temp.path, {
     channelState: makeChannelState(NOW - 31 * 60 * 1_000),
