@@ -39,16 +39,19 @@ export function renderSharedMemoryContextForInjection(
   const blocks = states.filter(
     ({ memory }) => memory.facts.length > 0 || memory.preferences.length > 0,
   );
-  if (blocks.length === 0) return undefined;
+  const preparedBlocks = blocks
+    .map((state) => prepareScopeBlock(state, itemMaxChars))
+    .filter((block): block is PreparedScopeBlock => block !== undefined);
+  if (preparedBlocks.length === 0) return undefined;
 
-  const hasThread = blocks.some(({ scope }) => scope.type === "thread");
-  const separators = Math.max(0, blocks.length - 1) * 2;
+  const hasThread = preparedBlocks.some(({ scope }) => scope.type === "thread");
+  const separators = Math.max(0, preparedBlocks.length - 1) * 2;
   const availableForBlocks = maxChars - SHARED_MEMORY_CONTEXT_HEADER.length - 2 - 1 - separators;
   if (availableForBlocks <= 0) return undefined;
 
-  const budgets = allocateScopeBudgets(blocks, hasThread, availableForBlocks);
-  const renderedBlocks = blocks
-    .map((state, index) => renderScopeBlock(state, budgets[index] ?? 0, itemMaxChars))
+  const budgets = allocateScopeBudgets(preparedBlocks, hasThread, availableForBlocks);
+  const renderedBlocks = preparedBlocks
+    .map((block, index) => renderScopeBlock(block, budgets[index] ?? 0))
     .filter((block): block is string => block !== undefined);
   if (renderedBlocks.length === 0) return undefined;
 
@@ -57,13 +60,45 @@ export function renderSharedMemoryContextForInjection(
 }
 
 function allocateScopeBudgets(
-  blocks: readonly SharedMemoryScopeState[],
+  blocks: readonly PreparedScopeBlock[],
   hasThread: boolean,
   available: number,
 ): readonly number[] {
   const caps = blocks.map(({ scope }) => scopeCap(scope, hasThread));
+  const needs = blocks.map((block, index) => {
+    const cap = caps[index] ?? 0;
+    if (block.fullLength <= cap) return block.fullLength;
+    return renderScopeBlock(block, cap)?.length ?? 0;
+  });
+  const budgets = allocateGuaranteedBudgets(blocks, needs, available);
+
+  let remaining = available - budgets.reduce((sum, budget) => sum + budget, 0);
+  if (remaining <= 0) return budgets;
+
+  for (const type of ["thread", "channel", "guild"] as const) {
+    const indices = blocks.flatMap(({ scope }, index) => (scope.type === type ? [index] : []));
+    for (const index of indices) {
+      const block = blocks[index];
+      if (block === undefined) continue;
+
+      const budget = budgets[index] ?? 0;
+      if (remaining <= 0 || budget >= block.fullLength) continue;
+
+      const growth = Math.min(remaining, block.fullLength - budget);
+      budgets[index] = budget + growth;
+      remaining -= growth;
+    }
+  }
+  return budgets;
+}
+
+function allocateGuaranteedBudgets(
+  blocks: readonly PreparedScopeBlock[],
+  caps: readonly number[],
+  available: number,
+): number[] {
   const total = caps.reduce((sum, cap) => sum + cap, 0);
-  if (total <= available) return caps;
+  if (total <= available) return [...caps];
 
   const budgets = blocks.map(() => 0);
   let remaining = available;
@@ -113,23 +148,41 @@ function scopeCap(scope: SharedMemoryScope, hasThread: boolean): number {
   }
 }
 
+interface PreparedScopeBlock {
+  readonly scope: SharedMemoryScope;
+  readonly heading: string;
+  readonly sections: readonly ScopeSection[];
+  readonly fullLength: number;
+}
+
 interface ScopeSection {
   readonly title: "Facts" | "Preferences";
   readonly lines: readonly string[];
   readonly prefixLengths: readonly number[];
 }
 
-function renderScopeBlock(
+function prepareScopeBlock(
   state: SharedMemoryScopeState,
-  budget: number,
   itemMaxChars: number,
-): string | undefined {
-  const heading = `## ${formatScope(state.scope)}`;
+): PreparedScopeBlock | undefined {
   const sections = [
     createScopeSection("Facts", state.memory.facts, itemMaxChars),
     createScopeSection("Preferences", state.memory.preferences, itemMaxChars),
   ].filter((section) => section.lines.length > 0);
-  if (sections.length === 0 || budget <= 0) return undefined;
+  if (sections.length === 0) return undefined;
+
+  const heading = `## ${formatScope(state.scope)}`;
+  const fullLength = blockLength(
+    heading,
+    sections,
+    sections.map((section) => section.lines.length),
+  );
+  return { fullLength, heading, scope: state.scope, sections };
+}
+
+function renderScopeBlock(block: PreparedScopeBlock, budget: number): string | undefined {
+  const { heading, sections } = block;
+  if (budget <= 0) return undefined;
 
   const counts = sections.map((section) => section.lines.length);
   while (blockLength(heading, sections, counts) > budget) {

@@ -35,6 +35,16 @@ test("keeps the injected block within 1,200 characters for a very large memory",
   assert.ok(context.length <= TOTAL_MAX_CHARS, `block was ${context.length} characters`);
 });
 
+test("uses leftover budget for a guild-only large memory", () => {
+  const context = renderSharedMemoryContextForInjection([
+    createState({ type: "guild" }, createItems("guild-fact", 50)),
+  ]);
+
+  assert.ok(context);
+  assert.ok(context.length > 1_000, `block was ${context.length} characters`);
+  assert.ok(context.length <= TOTAL_MAX_CHARS, `block was ${context.length} characters`);
+});
+
 test("truncates a single long item at a word boundary with an ellipsis", () => {
   const longFact = Array.from({ length: 200 }, (_, index) => `word-${index + 1}`).join(" ");
   const context = renderSharedMemoryContextForInjection([
@@ -70,6 +80,7 @@ test("keeps thread items before dropping guild and channel items", () => {
   assert.match(thread, /thread-fact-1/u);
   assert.match(thread, /thread-fact-2/u);
   assert.doesNotMatch(thread, /omitted/u);
+  assert.ok(context.length <= TOTAL_MAX_CHARS, `block was ${context.length} characters`);
 });
 
 test("shows omitted markers only when a section was trimmed", () => {
