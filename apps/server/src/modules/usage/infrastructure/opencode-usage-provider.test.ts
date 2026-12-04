@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { OpenCodeUsageProvider } from "./opencode-usage-provider";
 
-function createProvider(provider = "mistral"): OpenCodeUsageProvider {
+function createProvider(provider = "google"): OpenCodeUsageProvider {
   return new OpenCodeUsageProvider({
     endpoint: "https://usage.local/ingest",
     monthlyBudgetUsd: 150,
@@ -29,9 +29,9 @@ test("reads the current JST month's spend from opencode-usage", async () => {
       to: 1762729200000,
       totals: {},
       rows: [
-        { provider: "mistral", model: "mistral-large-latest", cost: 24.5 },
-        { provider: "google", model: "gemini-3-pro-preview", cost: 100 },
-        { provider: "mistral", model: "mistral-medium-latest", cost: 0.5 },
+        { provider: "google", model: "gemini-3-pro-preview", cost: 24.5 },
+        { provider: "opencode-go", model: "deepseek-v4.1-flash", cost: 100 },
+        { provider: "google", model: "gemini-2.5-flash", cost: 0.5 },
       ],
     });
   };
@@ -56,7 +56,7 @@ test("reads the current JST month's spend from opencode-usage", async () => {
 test("treats a null opencode-usage cost as zero spend", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () =>
-    Response.json({ rows: [{ provider: "mistral", model: "m", cost: null }] });
+    Response.json({ rows: [{ provider: "google", model: "m", cost: null }] });
 
   try {
     const usage = await createProvider().getMonthlyUsageLimit();
@@ -69,7 +69,7 @@ test("treats a null opencode-usage cost as zero spend", async () => {
 
 test("rejects an invalid opencode-usage response", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => Response.json({ rows: [{ provider: "mistral", cost: "high" }] });
+  globalThis.fetch = async () => Response.json({ rows: [{ provider: "google", cost: "high" }] });
 
   try {
     await assert.rejects(

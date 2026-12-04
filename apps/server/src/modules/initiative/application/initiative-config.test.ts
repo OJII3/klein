@@ -47,7 +47,7 @@ test("keeps explicit values and enables initiative only with proactivity", () =>
       enabled: true,
       goalsDirectory: "custom/goals",
       plannerStateDirectory: "/srv/klein/planner",
-      llm: { provider: "mistral" as const, model: "small-model", thinkingLevel: "low" as const },
+      llm: { provider: "google" as const, model: "small-model", thinkingLevel: "low" as const },
       planAfterIdleMinutes: 45,
       planWithinHours: 72,
       maxMessages: 40,
@@ -66,7 +66,7 @@ test("keeps explicit values and enables initiative only with proactivity", () =>
   assert.equal(config.goalsDirectory, resolve("custom/goals"));
   assert.equal(config.plannerStateDirectory, resolve("/srv/klein/planner"));
   assert.deepEqual(config.llm, {
-    provider: "mistral",
+    provider: "google",
     model: "small-model",
     thinkingLevel: "low",
   });

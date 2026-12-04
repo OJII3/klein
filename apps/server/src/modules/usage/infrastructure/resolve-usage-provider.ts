@@ -5,7 +5,6 @@ import { OpenCodeUsageProvider } from "./opencode-usage-provider";
 import type { UsageLimitProvider } from "../ports/usage-limit-provider";
 
 const GOOGLE_MONTHLY_BUDGET_USD = 10;
-const MISTRAL_MONTHLY_BUDGET_USD = 150;
 
 export interface UsageApiCredentials {
   readonly endpoint: string;
@@ -32,15 +31,6 @@ export function resolveUsageProvider(
             token: input.usage.token,
           })
         : new EstimatedUsageProvider(input.agentDirectory, "google", GOOGLE_MONTHLY_BUDGET_USD);
-    case "mistral":
-      return input.usage
-        ? new OpenCodeUsageProvider({
-            endpoint: input.usage.endpoint,
-            provider: "mistral",
-            monthlyBudgetUsd: MISTRAL_MONTHLY_BUDGET_USD,
-            token: input.usage.token,
-          })
-        : new EstimatedUsageProvider(input.agentDirectory, "mistral", MISTRAL_MONTHLY_BUDGET_USD);
     case "opencode-go":
       return input.openCodeGoApiKey
         ? new OpenCodeGoUsageProvider(input.openCodeGoApiKey)
