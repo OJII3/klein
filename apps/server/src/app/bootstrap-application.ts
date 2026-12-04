@@ -18,9 +18,13 @@ import { createShutdownRunner } from "./shutdown";
 import { migrateStateDirectories } from "./state-migration";
 import { TaskCoordinator } from "./task-coordinator";
 import { VoiceChatCoordinator } from "./voice-chat-coordinator";
+import { SlackConversationRunner } from "./slack-conversation-runner";
 import { DiscordAgent } from "@agents/discord/discord-agent";
 import { createDiscordAgentTools } from "@agents/discord/discord-tools";
 import { createWorkerTools } from "@agents/discord/tools/worker";
+import { SlackAgent } from "@agents/slack/slack-agent";
+import { SLACK_SURFACE_INSTRUCTIONS } from "@agents/slack/slack-prompt";
+import { createSlackAgentTools } from "@agents/slack/slack-tools";
 import { createSecretTools } from "@agents/tools/secrets";
 import {
   createPiAgentFactory,
@@ -104,6 +108,10 @@ import { QuickJsWatchCheckRunner } from "@modules/scheduling/infrastructure/quic
 import { SecretService } from "@modules/secrets/application/secret-service";
 import { FileSecretStore } from "@modules/secrets/infrastructure/file-secret-store";
 import { FileSecretRequestStore } from "@modules/secrets/infrastructure/file-secret-request-store";
+import { SlackThreadReplier } from "@modules/slack/application/slack-thread-replier";
+import { slackConversationKey } from "@modules/slack/domain/slack-message";
+import { SlackSocketModeGateway } from "@modules/slack/infrastructure/slack-socket-mode-gateway";
+import { SlackWebApiClient } from "@modules/slack/infrastructure/slack-web-api-client";
 import type { DiscordReactionEvent } from "@modules/discord/domain/discord-reaction";
 import { accessScopeUserId, isOwnerAccessScope, parseAccessScope } from "@shared/access";
 import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/user-environment";
@@ -308,6 +316,32 @@ export async function bootstrapApplication(): Promise<void> {
         permissions: config.permissions,
       })
     : piAgentFactory;
+  const slackLogger = logger.child({ component: "slack" });
+  const slackApi =
+    credentials.slackUserToken && credentials.slackAppToken
+      ? new SlackWebApiClient(credentials.slackUserToken, credentials.slackAppToken)
+      : undefined;
+  const slackReplier = slackApi ? new SlackThreadReplier(slackApi, slackLogger) : undefined;
+  const slackSystemPrompt = `${systemPrompt}\n\n${SLACK_SURFACE_INSTRUCTIONS}`;
+  const slackConversationRunner =
+    slackApi && slackReplier
+      ? new SlackConversationRunner<SlackAgent>({
+          logger: slackLogger,
+          createAgent: (context) =>
+            SlackAgent.create(piAgentFactory, context.message.channelId, slackSystemPrompt, {
+              sessionKey: slackConversationKey(context.message),
+              tools: (_toolContext, hooks) =>
+                createSlackAgentTools({
+                  replier: slackReplier,
+                  getMessage: () => context.message,
+                  onMessageSent: hooks.onMessageSent,
+                }),
+            }),
+        })
+      : undefined;
+  let slackGateway = slackApi
+    ? new SlackSocketModeGateway({ api: slackApi, logger: slackLogger })
+    : undefined;
   let discordService!: DiscordJsService;
   let agentCoordinator!: AgentCoordinator;
   let sharedMemoryCoordinator: SharedMemoryCoordinator | undefined;
@@ -792,6 +826,8 @@ export async function bootstrapApplication(): Promise<void> {
       proactiveCheckInInterval = undefined;
     }
     await webUi?.stop();
+    await slackGateway?.stop();
+    await slackConversationRunner?.dispose();
     discordService.stopAccepting();
     await workerAgentCoordinator.dispose();
     await Promise.all([sharedMemoryCoordinator?.flush(), userMemoryCoordinator?.flush()]);
@@ -855,6 +891,20 @@ export async function bootstrapApplication(): Promise<void> {
           : Promise.resolve(),
       ),
     );
+    if (slackGateway && slackConversationRunner) {
+      const gateway = slackGateway;
+      const runner = slackConversationRunner;
+      try {
+        await gateway.start((message) => runner.handle(message));
+      } catch (error) {
+        logger.warn(
+          { err: error, event: "slack_startup_failed" },
+          "Slack integration is disabled because startup failed",
+        );
+        await gateway.stop();
+        slackGateway = undefined;
+      }
+    }
   } catch (error) {
     logger.fatal({ err: error, event: "startup_failed" }, "Klein failed to start");
     await runShutdown("startup_failed", 1);

@@ -4,6 +4,8 @@ export interface EnvironmentCredentials {
   readonly discordBotToken: string;
   readonly openCodeGoApiKey?: string;
   readonly tunnelToken?: string;
+  readonly slackUserToken?: string;
+  readonly slackAppToken?: string;
 }
 
 export interface ResolveCredentialsInput {
@@ -33,10 +35,14 @@ export function resolveCredentials({
   }
 
   const tunnelToken = optionalValue(environment, "TUNNEL_TOKEN");
+  const slackUserToken = optionalValue(environment, "SLACK_USER_TOKEN");
+  const slackAppToken = optionalValue(environment, "SLACK_APP_TOKEN");
 
   return {
     discordBotToken,
     ...(openCodeGoApiKey ? { openCodeGoApiKey } : {}),
     ...(tunnelToken ? { tunnelToken } : {}),
+    ...(slackUserToken ? { slackUserToken } : {}),
+    ...(slackAppToken ? { slackAppToken } : {}),
   };
 }
