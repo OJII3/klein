@@ -5,7 +5,7 @@ import test from "node:test";
 
 import {
   CHANNEL_ROTATION_IDLE_MS,
-  ChannelSessionStateStore,
+  FileChannelSessionStateStore,
   createConversationSessionKey,
   getChannelRotationBucket,
   isChannelRotationDue,
@@ -58,7 +58,7 @@ test("rotation is due only after an idle hour in a later bucket", () => {
 test("persists and reloads channel session state from disk", async () => {
   await using temp = await createTempDir("klein-channel-session-state-");
   const directory = temp.path;
-  const store = new ChannelSessionStateStore(directory);
+  const store = new FileChannelSessionStateStore(directory);
   const key = { kind: "discord" as const, channelId: "42" };
   const initial = await store.getOrCreate(key, "2026-10-25T12");
   assert.deepEqual(initial, {
@@ -80,7 +80,7 @@ test("persists and reloads channel session state from disk", async () => {
   };
   await store.save(saved);
 
-  const reopened = new ChannelSessionStateStore(directory);
+  const reopened = new FileChannelSessionStateStore(directory);
   assert.deepEqual(await reopened.getOrCreate(key, "2099-01-01T00"), saved);
   assert.deepEqual(await reopened.list(), [saved]);
   assert.deepEqual(await reopened.listChannelNames(), new Map([["42", "general"]]));
@@ -107,7 +107,7 @@ test("quarantines legacy and malformed state files and starts fresh", async () =
     "utf8",
   );
 
-  const store = new ChannelSessionStateStore(directory);
+  const store = new FileChannelSessionStateStore(directory);
   assert.deepEqual(await store.getOrCreate(key, "2026-10-25T12"), {
     conversationKey: key,
     sessionKey: "discord-channel:42",

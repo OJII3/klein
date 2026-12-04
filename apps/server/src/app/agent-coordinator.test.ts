@@ -34,7 +34,10 @@ import { isOwnerAccessScope, parseAccessScope } from "@shared/access";
 import { TaskCoordinator } from "./task-coordinator";
 import { MAX_CONSECUTIVE_SPONTANEOUS_REPLIES } from "./conversation-pacing";
 import { AgentCoordinator, type AgentCoordinatorDependencies } from "./agent-coordinator";
-import { ChannelSessionStateStore, getChannelRotationBucket } from "./channel-session-state-store";
+import {
+  FileChannelSessionStateStore,
+  getChannelRotationBucket,
+} from "./channel-session-state-store";
 import { MemoryInbox } from "../testing/memory-inbox";
 import { createTempDir } from "../testing/temp-dir";
 
@@ -1442,7 +1445,7 @@ const dueWatch: WatchTask = {
 test("starts a reminder worker and keeps the conversation session for conversation", async () => {
   await using temp = await createTempDir("klein-reminder-session-");
   const directory = temp.path;
-  const channelSessionStateStore = new ChannelSessionStateStore(directory);
+  const channelSessionStateStore = new FileChannelSessionStateStore(directory);
   const sessionKey = "discord-channel:test-channel:public:rotation:2026-10-14";
   await channelSessionStateStore.save({
     conversationKey: { kind: "discord", channelId: dueReminder.channelId },
@@ -1514,7 +1517,7 @@ test("does not describe a repeating reminder as one-time to its worker", async (
 test("starts a reminder worker without rotating the conversation session", async () => {
   await using temp = await createTempDir("klein-reminder-rotation-");
   const directory = temp.path;
-  const channelSessionStateStore = new ChannelSessionStateStore(directory);
+  const channelSessionStateStore = new FileChannelSessionStateStore(directory);
   const oldKey = "discord-channel:test-channel:public:rotation:2000-01-01";
   await channelSessionStateStore.save({
     conversationKey: { kind: "discord", channelId: dueReminder.channelId },
