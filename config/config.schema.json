@@ -160,10 +160,6 @@
             {
               "type": "string",
               "const": "google"
-            },
-            {
-              "type": "string",
-              "const": "mistral"
             }
           ]
         },
@@ -231,10 +227,6 @@
                 {
                   "type": "string",
                   "const": "google"
-                },
-                {
-                  "type": "string",
-                  "const": "mistral"
                 }
               ]
             },
@@ -336,6 +328,10 @@
                 {
                   "type": "string",
                   "const": "owner"
+                },
+                {
+                  "type": "string",
+                  "const": "approval"
                 }
               ]
             }
@@ -373,10 +369,6 @@
                     {
                       "type": "string",
                       "const": "google"
-                    },
-                    {
-                      "type": "string",
-                      "const": "mistral"
                     }
                   ]
                 },
@@ -433,6 +425,52 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 1000
+            },
+            "relevance": {
+              "type": "object",
+              "required": ["mode", "provider", "model"],
+              "properties": {
+                "mode": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "off"
+                    },
+                    {
+                      "type": "string",
+                      "const": "shadow"
+                    },
+                    {
+                      "type": "string",
+                      "const": "on"
+                    }
+                  ]
+                },
+                "provider": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "model": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "threshold": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "maxCandidates": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 50
+                },
+                "timeoutMs": {
+                  "type": "integer",
+                  "minimum": 100,
+                  "maximum": 10000
+                }
+              },
+              "additionalProperties": false
             }
           },
           "additionalProperties": false
@@ -461,10 +499,6 @@
                     {
                       "type": "string",
                       "const": "google"
-                    },
-                    {
-                      "type": "string",
-                      "const": "mistral"
                     }
                   ]
                 },
@@ -557,10 +591,6 @@
                         {
                           "type": "string",
                           "const": "google"
-                        },
-                        {
-                          "type": "string",
-                          "const": "mistral"
                         }
                       ]
                     },
@@ -662,6 +692,43 @@
               },
               "additionalProperties": false
             },
+            "checkIns": {
+              "type": "object",
+              "required": ["enabled"],
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "times": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+                  }
+                },
+                "quietHours": {
+                  "type": "object",
+                  "required": ["start", "end"],
+                  "properties": {
+                    "start": {
+                      "type": "string",
+                      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+                    },
+                    "end": {
+                      "type": "string",
+                      "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "maxPerDay": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                }
+              },
+              "additionalProperties": false
+            },
             "defaultMode": {
               "anyOf": [
                 {
@@ -688,18 +755,18 @@
               "properties": {
                 "start": {
                   "type": "string",
-                  "pattern": "^\\d{2}:\\d{2}$"
+                  "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
                 },
                 "end": {
                   "type": "string",
-                  "pattern": "^\\d{2}:\\d{2}$"
+                  "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
                 }
               },
               "additionalProperties": false
             },
             "digestAt": {
               "type": "string",
-              "pattern": "^\\d{2}:\\d{2}$"
+              "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
             },
             "maxPerDay": {
               "type": "integer",
@@ -811,10 +878,6 @@
                     {
                       "type": "string",
                       "const": "google"
-                    },
-                    {
-                      "type": "string",
-                      "const": "mistral"
                     }
                   ]
                 },

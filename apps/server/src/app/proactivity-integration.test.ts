@@ -129,6 +129,9 @@ async function withIntegration(
     async getChannelLocation(channelId) {
       return { channelId };
     },
+    async getOrCreateDirectMessageChannel() {
+      return undefined;
+    },
   };
   const workers: WorkerControl = {
     async start() {

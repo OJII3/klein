@@ -27,9 +27,9 @@ test("collects the models used by the main agent, image, voice chat, memory, and
       image: { provider: "google", model: "image-model" },
     },
     features: {
-      sharedMemory: { enabled: true, llm: { provider: "mistral", model: "memory-model" } },
+      sharedMemory: { enabled: true, llm: { provider: "google", model: "memory-model" } },
       minecraft: { enabled: false },
-      userMemory: { enabled: true, llm: { provider: "mistral", model: "user-memory-model" } },
+      userMemory: { enabled: true, llm: { provider: "google", model: "user-memory-model" } },
       voiceChat: {
         enabled: true,
         asrServerUrl: "ws://asr.local",
@@ -42,17 +42,17 @@ test("collects the models used by the main agent, image, voice chat, memory, and
     "opencode-go/main-model",
     "google/image-model",
     "google/voice-model",
-    "mistral/memory-model",
-    "mistral/user-memory-model",
+    "google/memory-model",
+    "google/user-memory-model",
   ]);
 });
 
 test("leaves out models that disabled features would not use", () => {
   const config = createConfig({
     features: {
-      sharedMemory: { enabled: false, llm: { provider: "mistral", model: "memory-model" } },
+      sharedMemory: { enabled: false, llm: { provider: "google", model: "memory-model" } },
       minecraft: { enabled: false },
-      userMemory: { enabled: false, llm: { provider: "mistral", model: "user-memory-model" } },
+      userMemory: { enabled: false, llm: { provider: "google", model: "user-memory-model" } },
       voiceChat: {
         enabled: false,
         asrServerUrl: "ws://asr.local",

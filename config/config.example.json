@@ -51,7 +51,15 @@
       },
       "idleSeconds": 180,
       "maxBatchAgeSeconds": 1800,
-      "maxBatchMessages": 32
+      "maxBatchMessages": 32,
+      "relevance": {
+        "mode": "off",
+        "provider": "cloudflare-workers-ai",
+        "model": "@cf/cloudflare/clef-flash",
+        "threshold": 0.4,
+        "maxCandidates": 8,
+        "timeoutMs": 1200
+      }
     },
     "userMemory": {
       "enabled": false,
@@ -85,6 +93,15 @@
         "maxGoalsPerPlan": 2,
         "startLeadMinutes": 2,
         "approval": "auto"
+      },
+      "checkIns": {
+        "enabled": false,
+        "times": ["08:30", "21:30"],
+        "quietHours": {
+          "start": "23:00",
+          "end": "07:00"
+        },
+        "maxPerDay": 2
       },
       "defaultMode": "interrupt",
       "quietHours": {

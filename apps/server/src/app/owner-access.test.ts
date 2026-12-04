@@ -12,7 +12,11 @@ import { DiscordOperatingState } from "@modules/discord/domain/discord-operating
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import { isOwnerAccessScope, parseAccessScope } from "@shared/access";
 import { AgentCoordinator } from "./agent-coordinator";
-import { ChannelSessionStateStore, getChannelRotationBucket } from "./channel-session-state-store";
+import {
+  FileChannelSessionStateStore,
+  getChannelRotationBucket,
+  type ChannelSessionStateStore,
+} from "./channel-session-state-store";
 import { TaskCoordinator } from "./task-coordinator";
 import { MemoryInbox } from "../testing/memory-inbox";
 import { createTempDir } from "../testing/temp-dir";
@@ -58,6 +62,9 @@ function createHarness(
   const service: DiscordChannelApi = {
     async getChannelLocation(channelId) {
       return { guildId: "guild", channelId };
+    },
+    async getOrCreateDirectMessageChannel() {
+      return undefined;
     },
     async sendTyping() {},
     async sendMessage() {},
@@ -149,7 +156,7 @@ function createHarness(
 test("bystander messages join the owner session and never enter shared memory", async () => {
   await using temp = await createTempDir("klein-owner-");
   const directory = temp.path;
-  const store = new ChannelSessionStateStore(directory);
+  const store = new FileChannelSessionStateStore(directory);
   const harness = createHarness(store, true);
   try {
     await harness.coordinator.handleDiscordMessage(message);
@@ -177,7 +184,7 @@ test("bystander messages join the owner session and never enter shared memory", 
 test("a linked non-owner user gets a private session without owner features", async () => {
   await using temp = await createTempDir("klein-owner-");
   const directory = temp.path;
-  const store = new ChannelSessionStateStore(directory);
+  const store = new FileChannelSessionStateStore(directory);
   const harness = createHarness(store, false, "linked-user");
   try {
     await harness.coordinator.handleDiscordMessage({
@@ -203,7 +210,7 @@ test("a linked non-owner user gets a private session without owner features", as
 test("changing owner access to allow drops private history and handoff on restart", async () => {
   await using temp = await createTempDir("klein-owner-");
   const directory = temp.path;
-  const store = new ChannelSessionStateStore(directory);
+  const store = new FileChannelSessionStateStore(directory);
   const privateHarness = createHarness(store, true);
   const publicHarness = createHarness(store, false);
   try {
@@ -232,7 +239,7 @@ test("changing owner access to allow drops private history and handoff on restar
 test("owner access changes replace cached agents and preserve private session scope on rotation", async () => {
   await using temp = await createTempDir("klein-owner-");
   const directory = temp.path;
-  const store = new ChannelSessionStateStore(directory);
+  const store = new FileChannelSessionStateStore(directory);
   const rule = { ownerLinked: true };
   const harness = createHarness(store, () => rule.ownerLinked);
   await harness.coordinator.handleDiscordMessage(message);

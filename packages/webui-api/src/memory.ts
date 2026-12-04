@@ -37,7 +37,13 @@ export interface SharedMemoryEditor {
   deleteFile(guildId: string, scope: SharedMemoryScope): Promise<void>;
 }
 
-export const USER_MEMORY_SECTION_KEYS = ["facts", "history", "inCommon", "strengthening"] as const;
+export const USER_MEMORY_SECTION_KEYS = [
+  "facts",
+  "history",
+  "inCommon",
+  "strengthening",
+  "recent",
+] as const;
 
 export type UserMemorySectionKey = (typeof USER_MEMORY_SECTION_KEYS)[number];
 
@@ -54,6 +60,7 @@ export interface UserMemory {
   readonly history: string;
   readonly inCommon: string;
   readonly strengthening: string;
+  readonly recent: string;
 }
 
 export interface UserMemorySummary {

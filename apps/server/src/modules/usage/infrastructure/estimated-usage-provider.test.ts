@@ -16,7 +16,7 @@ function appendAssistantMessage(
   sessionManager.appendMessage({
     role: "assistant",
     content: [{ type: "text", text: "hello" }],
-    api: "mistral-conversations",
+    api: "openai-completions",
     provider,
     model: "deepseek-v4-1-flash-1017",
     usage: {
@@ -44,7 +44,7 @@ test("estimates the current month's provider spend from session usage", async ()
   );
   appendAssistantMessage(sessionManager, "google", 1.234, SEP_10);
   appendAssistantMessage(sessionManager, "google", 0.5, Date.UTC(2026, 7, 31));
-  appendAssistantMessage(sessionManager, "mistral", 2, SEP_10);
+  appendAssistantMessage(sessionManager, "opencode-go", 2, SEP_10);
 
   const provider = new EstimatedUsageProvider(
     agentDirectory,

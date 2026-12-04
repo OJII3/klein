@@ -2,6 +2,7 @@ import type { Api, AssistantMessage, Model } from "@earendil-works/pi-ai";
 import type { CreateAgentSessionOptions, ModelRuntime } from "@earendil-works/pi-coding-agent";
 
 import { renderProactivePreferences } from "@modules/proactivity/domain/proactive-preference";
+import { withOpenCodeSessionHeader } from "@runtime/pi/pi-model-runtime";
 import { isRecord } from "@shared/type-guards";
 
 import {
@@ -24,6 +25,7 @@ Review a Discord conversation and propose goals Klein could pursue later without
 A goal is a concrete future action that produces something the user can see: research, a small prototype, a recommendation, or a watch.
 
 Only propose a goal when the user showed clear positive interest. Do not propose goals from small talk, negated topics, or instructions to ignore.
+Do not propose an investigation-only goal for a bug, regression, or frustration the user already reported. The conversation agent owns that fix; propose only unprompted research or prototypes.
 Prefer zero goals over low-value goals.
 
 Rules:
@@ -48,11 +50,13 @@ export class PiInitiativePlanner implements InitiativePlanner {
 
   async plan(input: InitiativePlannerInput): Promise<readonly InitiativeGoalProposal[]> {
     const { systemPrompt, userPrompt } = buildPlannerPrompt(input);
+    const sessionId = plannerSessionId(input);
+    const model = withOpenCodeSessionHeader(this.model, sessionId);
     let lastError: unknown;
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const response = await this.modelRuntime.completeSimple(
-        this.model,
+        model,
         {
           systemPrompt,
           messages: [
@@ -69,6 +73,7 @@ export class PiInitiativePlanner implements InitiativePlanner {
         {
           maxTokens: MAX_OUTPUT_TOKENS,
           cacheRetention: "none",
+          sessionId,
           signal: AbortSignal.timeout(PLANNER_TIMEOUT_MS),
           ...(this.thinkingLevel && this.thinkingLevel !== "off"
             ? { reasoning: this.thinkingLevel }
@@ -88,6 +93,10 @@ export class PiInitiativePlanner implements InitiativePlanner {
       ? lastError
       : new Error("Planner の応答を解釈できませんでした。");
   }
+}
+
+function plannerSessionId(input: InitiativePlannerInput): string {
+  return `initiative-planner:${input.channelId}:${input.accessScope}`;
 }
 
 export function buildPlannerPrompt(input: InitiativePlannerInput): {

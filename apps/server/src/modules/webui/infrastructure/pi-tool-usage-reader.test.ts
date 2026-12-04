@@ -102,6 +102,7 @@ test("returns an empty report when there are no sessions", async () => {
 
   const report = await new PiToolUsageReader(agentDirectory).read();
   assert.deepEqual(report, {
+    daily: [],
     mcpServers: [],
     sessionCount: 0,
     tools: [],
@@ -110,19 +111,83 @@ test("returns an empty report when there are no sessions", async () => {
   });
 });
 
-function toolResultLine(toolName: string): string {
+test("aggregates daily trends with timezone offsets, gap filling, days, and scope filters", async () => {
+  await using temp = await createTempDir("klein-tool-usage-daily-");
+  const agentDirectory = temp.path;
+
+  const conversationDir = join(
+    agentDirectory,
+    "sessions",
+    "conversation",
+    encodeURIComponent("discord-channel:1"),
+  );
+  const workerDir = join(agentDirectory, "sessions", "worker", encodeURIComponent("worker-1"));
+  await mkdir(conversationDir, { recursive: true });
+  await mkdir(workerDir, { recursive: true });
+
+  await writeFile(
+    join(conversationDir, "session.jsonl"),
+    [
+      toolResultLine("discord_send", "2026-11-28T14:30:00.000Z", false),
+      toolResultLine("codemode", "2026-11-28T15:30:00.000Z", true),
+      toolResultLine("discord_send", "2026-12-01T02:00:00.000Z", false),
+    ].join("\n") + "\n",
+  );
+  await writeFile(
+    join(workerDir, "worker.jsonl"),
+    toolResultLine("bash", "2026-12-01T03:00:00.000Z", false) + "\n",
+  );
+
+  const nowMs = Date.parse("2026-12-01T12:00:00.000Z");
+  const reader = new PiToolUsageReader(agentDirectory, () => nowMs);
+
+  const jstReport = await reader.read({ tzOffsetMinutes: 540, scope: "conversation" });
+  assert.equal(jstReport.totalCalls, 3);
+  assert.equal(jstReport.totalErrors, 1);
+  assert.deepEqual(
+    jstReport.daily.map((point) => [point.date, point.calls, point.errors, point.tools]),
+    [
+      ["2026-11-28", 1, 0, { discord_send: { calls: 1, errors: 0 } }],
+      ["2026-11-29", 1, 1, { codemode: { calls: 1, errors: 1 } }],
+      ["2026-11-30", 0, 0, {}],
+      ["2026-12-01", 1, 0, { discord_send: { calls: 1, errors: 0 } }],
+    ],
+  );
+
+  const recentAll = await reader.read({ days: 2, tzOffsetMinutes: 540, scope: "all" });
+  assert.equal(recentAll.sessionCount, 2);
+  assert.equal(recentAll.totalCalls, 2);
+  assert.deepEqual(
+    recentAll.daily.map((point) => [point.date, point.calls, point.tools]),
+    [
+      ["2026-11-30", 0, {}],
+      ["2026-12-01", 2, { bash: { calls: 1, errors: 0 }, discord_send: { calls: 1, errors: 0 } }],
+    ],
+  );
+
+  const workerOnly = await reader.read({ scope: "worker", tzOffsetMinutes: 540 });
+  assert.equal(workerOnly.sessionCount, 1);
+  assert.equal(workerOnly.totalCalls, 1);
+  assert.equal(workerOnly.tools[0]?.name, "bash");
+});
+
+function toolResultLine(
+  toolName: string,
+  timestamp = new Date().toISOString(),
+  isError = false,
+): string {
   return JSON.stringify({
-    id: `entry-${toolName}`,
+    id: `entry-${toolName}-${timestamp}`,
     message: {
       content: [],
-      isError: false,
+      isError,
       role: "toolResult",
-      timestamp: Date.now(),
+      timestamp: Date.parse(timestamp),
       toolCallId: `call-${toolName}`,
       toolName,
     },
     parentId: null,
-    timestamp: new Date().toISOString(),
+    timestamp,
     type: "message",
   });
 }

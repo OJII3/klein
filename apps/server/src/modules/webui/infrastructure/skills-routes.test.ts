@@ -33,6 +33,7 @@ function stubDependencies() {
         sessionCount: 0,
         tools: [],
         mcpServers: [],
+        daily: [],
       }),
     },
   };

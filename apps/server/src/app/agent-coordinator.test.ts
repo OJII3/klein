@@ -34,7 +34,10 @@ import { isOwnerAccessScope, parseAccessScope } from "@shared/access";
 import { TaskCoordinator } from "./task-coordinator";
 import { MAX_CONSECUTIVE_SPONTANEOUS_REPLIES } from "./conversation-pacing";
 import { AgentCoordinator, type AgentCoordinatorDependencies } from "./agent-coordinator";
-import { ChannelSessionStateStore, getChannelRotationBucket } from "./channel-session-state-store";
+import {
+  FileChannelSessionStateStore,
+  getChannelRotationBucket,
+} from "./channel-session-state-store";
 import { MemoryInbox } from "../testing/memory-inbox";
 import { createTempDir } from "../testing/temp-dir";
 
@@ -62,6 +65,8 @@ function createHarness(
     AgentCoordinatorDependencies,
     | "channelSessionStateStore"
     | "accessPolicy"
+    | "dmAccessMode"
+    | "requestDmAccess"
     | "characterName"
     | "ownerUserId"
     | "sharedMemoryCoordinator"
@@ -169,6 +174,9 @@ function createHarness(
       channelLocationCalls.push(channelId);
       return { guildId: "guild-123", channelId };
     },
+    async getOrCreateDirectMessageChannel() {
+      return undefined;
+    },
   };
 
   return {
@@ -231,7 +239,10 @@ function createMessage(
   channelId: string,
   id: string,
   content: string,
-  options: Pick<DiscordMessage, "guildId" | "parentChannelId" | "threadId" | "mentionsSelf"> & {
+  options: Pick<
+    DiscordMessage,
+    "guildId" | "parentChannelId" | "threadId" | "mentionsSelf" | "replyTo"
+  > & {
     readonly author?: DiscordMessage["author"];
   } = {},
 ): DiscordMessage {
@@ -665,6 +676,7 @@ test("injects user memory only when a user first speaks in a session", async () 
         history: "なし",
         inCommon: "なし",
         strengthening: "なし",
+        recent: "なし",
       },
     ],
   ]);
@@ -740,6 +752,162 @@ test("passes proactive preferences, waiting follow-ups, and pending signals to t
       { name: "waiting-on", content: "天気を確認する（5分ごと / 追跡中）" },
       { name: "pending-signals", content: "在庫が3個（在庫監視 / 今日中）" },
     ]);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("passes the turn query to shared memory context", async () => {
+  const calls: {
+    location: { guildId: string; channelId: string; threadId?: string };
+    request?: { query?: string };
+  }[] = [];
+  const harness = createHarness(undefined, undefined, {
+    sharedMemoryCoordinator: {
+      async getContext(location, request) {
+        calls.push({ location, request });
+        return undefined;
+      },
+      enqueue() {},
+    },
+  });
+
+  try {
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("channel-a", "message-a", "こんにちは", {
+        guildId: "guild-123",
+        replyTo: { id: "previous-message", content: "前の話題" },
+      }),
+    );
+
+    assert.deepEqual(calls, [
+      {
+        location: { channelId: "channel-a", guildId: "guild-123" },
+        request: { query: "ユーザー\nこんにちは\n前の話題" },
+      },
+    ]);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("runs an approved direct message in the user's private scope", async () => {
+  const proactiveCalls: Array<{ channelId: string; accessScope: string }> = [];
+  const observed: string[] = [];
+  const harness = createHarness(undefined, undefined, {
+    accessPolicy: createDiscordAccessPolicy(
+      { default: "deny", directMessages: "approval" },
+      "owner-123",
+      undefined,
+      undefined,
+      undefined,
+      (userId) => (userId === "user-456" ? "allow" : undefined),
+    ),
+    ownerUserId: "owner-123",
+    userMemoryCoordinator: {
+      async observe(message) {
+        observed.push(message.id);
+      },
+    },
+    proactive: createProactiveStub({
+      async getContext(input) {
+        proactiveCalls.push(input);
+        return {};
+      },
+    }),
+  });
+
+  try {
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("dm-channel", "message-a", "こんにちは", {
+        author: {
+          bot: false,
+          id: "user-456",
+          username: "guest",
+          displayName: "ゲスト",
+        },
+      }),
+    );
+
+    assert.deepEqual(harness.createdSessionKeys, ["discord-channel:dm-channel:user:user-456"]);
+    assert.deepEqual(harness.ownerFeaturesAllowed, [false]);
+    assert.deepEqual(observed, ["message-a"]);
+    assert.deepEqual(proactiveCalls, [{ channelId: "dm-channel", accessScope: "user:user-456" }]);
+    const turn = harness.prompts.get("dm-channel:user:user-456")?.[0];
+    assert.ok(turn);
+    assert.match(JSON.stringify(turn.context.blocks), /Access: direct message/u);
+    assert.doesNotMatch(JSON.stringify(turn.context.blocks), /public channel/u);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("asks the owner before dropping an unapproved direct message", async () => {
+  const requests: unknown[] = [];
+  const harness = createHarness(undefined, undefined, {
+    accessPolicy: createDiscordAccessPolicy(
+      { default: "deny", directMessages: "approval" },
+      "owner-123",
+    ),
+    ownerUserId: "owner-123",
+    dmAccessMode: "approval",
+    requestDmAccess: async (request) => {
+      requests.push(request);
+    },
+  });
+
+  try {
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("dm-channel", "message-a", "はじめまして", {
+        author: {
+          bot: false,
+          id: "user-456",
+          username: "guest",
+          displayName: "ゲスト",
+        },
+      }),
+    );
+
+    assert.equal(harness.createdSessionKeys.length, 0);
+    assert.equal(harness.prompts.size, 0);
+    assert.deepEqual(requests, [
+      {
+        channelId: "dm-channel",
+        pendingChannelId: "dm-channel",
+        requesterUserId: "user-456",
+        displayName: "ゲスト",
+      },
+    ]);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("does not request DM access for bots or owners", async () => {
+  const requests: unknown[] = [];
+  const requestDmAccess = async (request: unknown): Promise<void> => {
+    requests.push(request);
+  };
+  const harness = createHarness(undefined, undefined, {
+    accessPolicy: createDiscordAccessPolicy(
+      { default: "deny", directMessages: "approval" },
+      "owner-123",
+    ),
+    ownerUserId: "owner-123",
+    dmAccessMode: "approval",
+    requestDmAccess,
+  });
+
+  try {
+    for (const author of [
+      { bot: true, id: "bot-456", username: "bot", displayName: "Bot" },
+      { bot: false, id: "owner-123", username: "owner", displayName: "オーナー" },
+    ]) {
+      await harness.agentCoordinator.handleDiscordMessage(
+        createMessage("dm-channel", `message-${author.id}`, "こんにちは", { author }),
+      );
+    }
+    assert.deepEqual(requests, []);
   } finally {
     await harness.agentCoordinator.dispose();
   }
@@ -1083,6 +1251,38 @@ test("isolates Pi sessions between Discord channels", async () => {
   }
 });
 
+test("runs messages in a channel linked to the bot in the bot's private session", async () => {
+  const harness = createHarness(undefined, undefined, {
+    ownerUserId: "123",
+    accessPolicy: createDiscordAccessPolicy(
+      { default: "deny", directMessages: "deny" },
+      "123",
+      undefined,
+      (target) => (target.channelId === "test-channel" ? "bot-123" : undefined),
+      () => "bot-123",
+    ),
+  });
+
+  try {
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("test-channel", "message-a", "オーナーの発言", {
+        guildId: "guild-123",
+        author: {
+          bot: false,
+          id: "123",
+          username: "owner",
+          displayName: "オーナー",
+        },
+      }),
+    );
+
+    assert.deepEqual(harness.createdSessionKeys, ["discord-channel:test-channel:user:bot-123"]);
+    assert.deepEqual(harness.ownerFeaturesAllowed, [false]);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
 test("uses a separate Pi session for each Discord thread", async () => {
   const harness = createHarness();
 
@@ -1245,7 +1445,7 @@ const dueWatch: WatchTask = {
 test("starts a reminder worker and keeps the conversation session for conversation", async () => {
   await using temp = await createTempDir("klein-reminder-session-");
   const directory = temp.path;
-  const channelSessionStateStore = new ChannelSessionStateStore(directory);
+  const channelSessionStateStore = new FileChannelSessionStateStore(directory);
   const sessionKey = "discord-channel:test-channel:public:rotation:2026-10-14";
   await channelSessionStateStore.save({
     conversationKey: { kind: "discord", channelId: dueReminder.channelId },
@@ -1317,7 +1517,7 @@ test("does not describe a repeating reminder as one-time to its worker", async (
 test("starts a reminder worker without rotating the conversation session", async () => {
   await using temp = await createTempDir("klein-reminder-rotation-");
   const directory = temp.path;
-  const channelSessionStateStore = new ChannelSessionStateStore(directory);
+  const channelSessionStateStore = new FileChannelSessionStateStore(directory);
   const oldKey = "discord-channel:test-channel:public:rotation:2000-01-01";
   await channelSessionStateStore.save({
     conversationKey: { kind: "discord", channelId: dueReminder.channelId },

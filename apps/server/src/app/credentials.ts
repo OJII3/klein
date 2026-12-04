@@ -4,10 +4,6 @@ export interface EnvironmentCredentials {
   readonly discordBotToken: string;
   readonly openCodeGoApiKey?: string;
   readonly tunnelToken?: string;
-  readonly usage?: {
-    readonly endpoint: string;
-    readonly token: string;
-  };
 }
 
 export interface ResolveCredentialsInput {
@@ -36,16 +32,11 @@ export function resolveCredentials({
     throw new Error("OPENCODE_API_KEY is required");
   }
 
-  const usageEndpoint = optionalValue(environment, "USAGE_ENDPOINT");
-  const usageToken = optionalValue(environment, "USAGE_TOKEN");
-  const usage =
-    usageEndpoint && usageToken ? { endpoint: usageEndpoint, token: usageToken } : undefined;
   const tunnelToken = optionalValue(environment, "TUNNEL_TOKEN");
 
   return {
     discordBotToken,
     ...(openCodeGoApiKey ? { openCodeGoApiKey } : {}),
     ...(tunnelToken ? { tunnelToken } : {}),
-    ...(usage ? { usage } : {}),
   };
 }

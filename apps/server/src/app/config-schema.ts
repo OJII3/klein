@@ -16,6 +16,12 @@ const DiscordAccessSchema = Type.Union([
   Type.Literal("deny"),
   Type.Literal("owner"),
 ]);
+const DiscordDirectMessageAccessSchema = Type.Union([
+  Type.Literal("allow"),
+  Type.Literal("deny"),
+  Type.Literal("owner"),
+  Type.Literal("approval"),
+]);
 
 const PermissionAccessSchema = Type.Union([
   Type.Literal("allow"),
@@ -40,11 +46,7 @@ const McpPermissionsSchema = Type.Object(
   { additionalProperties: false },
 );
 
-const LlmProviderSchema = Type.Union([
-  Type.Literal("opencode-go"),
-  Type.Literal("google"),
-  Type.Literal("mistral"),
-]);
+const LlmProviderSchema = Type.Union([Type.Literal("opencode-go"), Type.Literal("google")]);
 
 const LlmModelConfigurationProperties = {
   provider: LlmProviderSchema,
@@ -80,6 +82,18 @@ const MemoryModelConfigurationSchema = Type.Object(
   { additionalProperties: false },
 );
 
+const SharedMemoryRelevanceConfigurationSchema = Type.Object(
+  {
+    mode: Type.Union([Type.Literal("off"), Type.Literal("shadow"), Type.Literal("on")]),
+    provider: Type.String({ minLength: 1 }),
+    model: Type.String({ minLength: 1 }),
+    threshold: Type.Optional(Type.Number({ minimum: 0, maximum: 1 })),
+    maxCandidates: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })),
+    timeoutMs: Type.Optional(Type.Integer({ minimum: 100, maximum: 10000 })),
+  },
+  { additionalProperties: false },
+);
+
 const SharedMemoryConfigurationSchema = Type.Object(
   {
     enabled: Type.Boolean(),
@@ -88,6 +102,7 @@ const SharedMemoryConfigurationSchema = Type.Object(
     idleSeconds: Type.Optional(Type.Integer({ minimum: 1, maximum: 3600 })),
     maxBatchAgeSeconds: Type.Optional(Type.Integer({ minimum: 1, maximum: 86400 })),
     maxBatchMessages: Type.Optional(Type.Integer({ minimum: 1, maximum: 1000 })),
+    relevance: Type.Optional(SharedMemoryRelevanceConfigurationSchema),
   },
   { additionalProperties: false },
 );
@@ -107,6 +122,26 @@ const ProactiveDeliveryModeSchema = Type.Union([
   Type.Literal("digest"),
   Type.Literal("silent"),
 ]);
+
+const JapanTimeSchema = Type.String({ pattern: "^(?:[01]\\d|2[0-3]):[0-5]\\d$" });
+
+const CheckInQuietHoursSchema = Type.Object(
+  {
+    start: JapanTimeSchema,
+    end: JapanTimeSchema,
+  },
+  { additionalProperties: false },
+);
+
+const CheckInConfigurationSchema = Type.Object(
+  {
+    enabled: Type.Boolean(),
+    times: Type.Optional(Type.Array(JapanTimeSchema)),
+    quietHours: Type.Optional(CheckInQuietHoursSchema),
+    maxPerDay: Type.Optional(Type.Integer({ minimum: 0, maximum: 20 })),
+  },
+  { additionalProperties: false },
+);
 
 const InitiativeConfigurationSchema = Type.Object(
   {
@@ -136,17 +171,10 @@ const ProactivityConfigurationSchema = Type.Object(
     followUpDirectory: Type.Optional(Type.String({ minLength: 1 })),
     signalDirectory: Type.Optional(Type.String({ minLength: 1 })),
     initiative: Type.Optional(InitiativeConfigurationSchema),
+    checkIns: Type.Optional(CheckInConfigurationSchema),
     defaultMode: Type.Optional(ProactiveDeliveryModeSchema),
-    quietHours: Type.Optional(
-      Type.Object(
-        {
-          start: Type.String({ pattern: "^\\d{2}:\\d{2}$" }),
-          end: Type.String({ pattern: "^\\d{2}:\\d{2}$" }),
-        },
-        { additionalProperties: false },
-      ),
-    ),
-    digestAt: Type.Optional(Type.String({ pattern: "^\\d{2}:\\d{2}$" })),
+    quietHours: Type.Optional(CheckInQuietHoursSchema),
+    digestAt: Type.Optional(JapanTimeSchema),
     maxPerDay: Type.Optional(Type.Integer({ minimum: 0, maximum: 20 })),
     publicChannels: Type.Optional(Type.Boolean()),
     promiseGuard: Type.Optional(
@@ -247,7 +275,7 @@ export const ConfigSchema = Type.Object(
         access: Type.Object(
           {
             default: DiscordAccessSchema,
-            directMessages: DiscordAccessSchema,
+            directMessages: DiscordDirectMessageAccessSchema,
           },
           { additionalProperties: false },
         ),

@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { AgentCoordinator } from "./agent-coordinator";
 import { WorkerAgentCoordinator, WORKER_SYSTEM_PROMPT } from "./worker-agent-coordinator";
 import { FileWorkerStore } from "./worker-store";
-import { ChannelSessionStateStore } from "./channel-session-state-store";
+import { FileChannelSessionStateStore } from "./channel-session-state-store";
 import { parseCliOptions } from "./cli-options";
 import { loadConfig } from "./config";
 import { ConversationInbox } from "./conversation-inbox";
@@ -31,16 +31,21 @@ import {
 import { PiStandaloneSessionRunner } from "@runtime/pi/pi-standalone-session-runner";
 import { createPiMinimalAgentFactory } from "@runtime/pi/pi-minimal-agent-factory";
 import { resolveSkillAudienceCapabilities } from "@runtime/pi/skill-availability";
-import { createPiUsageReporterFromEnv } from "@runtime/pi/pi-usage-reporter";
 import { createPiCodingBackend } from "@modules/coding/infrastructure/pi/pi-coding-backend";
 import { CodingBackendRegistry } from "@modules/coding/application/coding-backend-registry";
 import { createWatchFetchTool } from "@runtime/pi/watch-fetch-tool";
 import { createWatchGitHubApiTool } from "@runtime/pi/watch-github-tool";
 import { runSandboxedCommand } from "@runtime/pi/user-shell-sandbox";
-import { hostHomeDirectory, resolveWorkerShell, runHostCommand } from "@runtime/pi/worker-shell";
+import {
+  hostHomeDirectory,
+  hostShellEnvironment,
+  resolveWorkerShell,
+  runHostCommand,
+} from "@runtime/pi/worker-shell";
 import { PiSharedMemoryAgent } from "@runtime/pi/pi-shared-memory-agent";
 import { PiUserMemoryAgent } from "@runtime/pi/pi-user-memory-agent";
 import { PiVoiceTranscriptQueueSelector } from "@runtime/pi/pi-voice-transcript-queue-selector";
+import { PiMemoryRelevanceFilter } from "@runtime/pi/pi-memory-relevance-filter";
 import { createEvalFeedbackObserver } from "@runtime/pi/session-eval-store";
 import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
@@ -52,17 +57,23 @@ import { FileDiscordAccessRequestStore } from "@modules/discord/infrastructure/f
 import { FileDiscordChannelLinkStore } from "@modules/discord/infrastructure/file-discord-channel-link-store";
 import { FileDiscordChannelLinkRequestStore } from "@modules/discord/infrastructure/file-discord-channel-link-request-store";
 import { FileDiscordChannelRuleStore } from "@modules/discord/infrastructure/file-discord-channel-rule-store";
+import { FileDiscordDmAccessRequestStore } from "@modules/discord/infrastructure/file-discord-dm-access-request-store";
+import { FileDiscordDmAccessStore } from "@modules/discord/infrastructure/file-discord-dm-access-store";
 import { FileDiscordUserStore } from "@modules/discord/infrastructure/file-discord-user-store";
+import { PathHostCommandProbe } from "@modules/host-tooling/infrastructure/path-host-command-probe";
 import { SharedMemoryCoordinator } from "@modules/shared-memory/application/shared-memory-coordinator";
 import { resolveSharedMemoryConfig } from "@modules/shared-memory/application/shared-memory-config";
 import { MarkdownSharedMemoryStore } from "@modules/shared-memory/infrastructure/markdown-shared-memory-store";
 import { createWebUiSharedMemoryAccessor } from "@modules/shared-memory/application/shared-memory-web-accessor";
+import { ProactiveCheckInCoordinator } from "@modules/proactivity/application/proactive-check-in-coordinator";
 import { ProactiveCoordinator } from "@modules/proactivity/application/proactive-coordinator";
 import { resolveProactivityConfig } from "@modules/proactivity/application/proactive-config";
 import { FileFollowUpStore } from "@modules/proactivity/infrastructure/file-follow-up-store";
+import { FileProactiveCheckInStateStore } from "@modules/proactivity/infrastructure/file-proactive-check-in-state-store";
 import { FileProactivePreferenceStore } from "@modules/proactivity/infrastructure/file-proactive-preference-store";
 import { FileProactiveSignalStore } from "@modules/proactivity/infrastructure/file-proactive-signal-store";
 import { PiSignalTitleGenerator } from "@modules/proactivity/infrastructure/pi-signal-title-generator";
+import { SystemCheckInClock } from "@modules/proactivity/infrastructure/system-check-in-clock";
 import { InitiativeCoordinator } from "@modules/initiative/application/initiative-coordinator";
 import { resolveInitiativeConfig } from "@modules/initiative/application/initiative-config";
 import { FileInitiativeGoalStore } from "@modules/initiative/infrastructure/file-initiative-goal-store";
@@ -102,6 +113,7 @@ const CHANNEL_CONTEXT_ROTATION_CHECK_INTERVAL_MS = 60 * 1_000;
 const WORKER_IDLE_CHECK_INTERVAL_MS = 60 * 1_000;
 const SCHEDULED_TASK_CHECK_INTERVAL_MS = 10 * 1_000;
 const INITIATIVE_PLAN_CHECK_INTERVAL_MS = 60 * 1_000;
+const PROACTIVE_CHECK_IN_INTERVAL_MS = 60 * 1_000;
 const SHUTDOWN_TIMEOUT_MS = 20 * 1_000;
 
 export async function bootstrapApplication(): Promise<void> {
@@ -110,7 +122,6 @@ export async function bootstrapApplication(): Promise<void> {
   const profile = await loadProfile(config.profile);
   const logDirectory = resolveLogDirectory(config);
   const logger = createLogger({ filePath: createLogFilePath(logDirectory) });
-  const piUsageReporter = createPiUsageReporterFromEnv({ logger });
   logger.info({ event: "application_starting" }, "Starting Klein");
 
   const agentDir = resolve(config.runtime.agentDir);
@@ -148,7 +159,7 @@ export async function bootstrapApplication(): Promise<void> {
     logger,
   );
   await discordUserDirectory.load();
-  const channelSessionStateStore = new ChannelSessionStateStore(
+  const channelSessionStateStore = new FileChannelSessionStateStore(
     resolve(stateDir, "channel-sessions"),
   );
   const scheduledTaskStore = new FileScheduledTaskStore(resolve(stateDir, "schedules"));
@@ -171,6 +182,14 @@ export async function bootstrapApplication(): Promise<void> {
     resolve(stateDir, "discord-access-requests.json"),
   );
   await discordAccessRequestStore.load();
+  const discordDmAccessStore = new FileDiscordDmAccessStore(
+    resolve(stateDir, "discord-dm-access.json"),
+  );
+  await discordDmAccessStore.load();
+  const discordDmAccessRequestStore = new FileDiscordDmAccessRequestStore(
+    resolve(stateDir, "discord-dm-access-requests.json"),
+  );
+  await discordDmAccessRequestStore.load();
   const discordChannelLinkStore = new FileDiscordChannelLinkStore(
     resolve(stateDir, "discord-channel-links.json"),
   );
@@ -184,6 +203,8 @@ export async function bootstrapApplication(): Promise<void> {
     ownerUserId,
     discordAccessRuleStore,
     (target) => discordChannelLinkStore.getLink(target)?.userId,
+    () => discordService?.selfUserId,
+    (userId) => discordDmAccessStore.get(userId),
   );
   const userMemoryDirectory =
     userMemoryConfig?.enabled === true
@@ -196,9 +217,6 @@ export async function bootstrapApplication(): Promise<void> {
     : undefined;
   const modelRuntime = await createPiModelRuntime(agentDir);
   const providersInUse = new Set(modelsInUse.map((model) => model.provider));
-  if (providersInUse.has("mistral") && !(await modelRuntime.checkAuth("mistral"))) {
-    throw new Error("MISTRAL_API_KEY is required");
-  }
   if (providersInUse.has("google") && !(await modelRuntime.checkAuth("google"))) {
     throw new Error("GEMINI_API_KEY is required");
   }
@@ -217,7 +235,6 @@ export async function bootstrapApplication(): Promise<void> {
     agentDir,
     logger,
     modelRuntime,
-    usageReporter: piUsageReporter,
   });
   const classifierConfiguration = voiceChatConfig?.classifier;
   const classifierModel = classifierConfiguration
@@ -235,6 +252,28 @@ export async function bootstrapApplication(): Promise<void> {
   const transcriptQueueSelector = classifierModel
     ? new PiVoiceTranscriptQueueSelector(modelRuntime, classifierModel)
     : undefined;
+  const relevanceConfiguration = sharedMemoryConfig.enabled
+    ? sharedMemoryConfig.relevance
+    : undefined;
+  const relevanceModel = relevanceConfiguration
+    ? modelRuntime.getModelOfType(
+        "classifier",
+        relevanceConfiguration.provider,
+        relevanceConfiguration.model,
+      )
+    : undefined;
+  if (relevanceConfiguration && !relevanceModel) {
+    throw new Error(
+      `Shared memory relevance classifier model was not found: ${relevanceConfiguration.provider}/${relevanceConfiguration.model}`,
+    );
+  }
+  const relevanceFilter =
+    relevanceConfiguration && relevanceModel
+      ? new PiMemoryRelevanceFilter(modelRuntime, relevanceModel, {
+          threshold: relevanceConfiguration.threshold,
+          timeoutMs: relevanceConfiguration.timeoutMs,
+        })
+      : undefined;
   const evalFeedbackObserver = createEvalFeedbackObserver({
     agentDir,
     accessPolicy: discordAccessPolicy,
@@ -251,7 +290,6 @@ export async function bootstrapApplication(): Promise<void> {
     modelRuntime,
     sessionMode,
     permissions: config.permissions,
-    usageReporter: piUsageReporter,
     watchToolCatalog,
     onSessionCreated: (session, context) =>
       context.role.kind === "conversation"
@@ -268,7 +306,6 @@ export async function bootstrapApplication(): Promise<void> {
         modelRuntime,
         sessionMode,
         permissions: config.permissions,
-        usageReporter: piUsageReporter,
       })
     : piAgentFactory;
   let discordService!: DiscordJsService;
@@ -467,6 +504,9 @@ export async function bootstrapApplication(): Promise<void> {
   ) => {
     const ownerFeaturesAllowed = isOwnerAccessScope(accessScope, ownerUserId);
     const scope = parseAccessScope(accessScope);
+    const hostCommandProbe = ownerFeaturesAllowed
+      ? new PathHostCommandProbe(hostShellEnvironment(process.env, hostHomeDirectory()).PATH)
+      : undefined;
     return DiscordAgent.create(piAgentFactory, channelId, systemPrompt, {
       accessScope: scope,
       handoffContext,
@@ -480,6 +520,7 @@ export async function bootstrapApplication(): Promise<void> {
           channelApi: discordService,
           channelId,
           discordUserDirectory,
+          hostCommandProbe,
           ownerFeaturesAllowed,
           ownerUserId,
           requesterUserId: toolContext.requesterId,
@@ -509,7 +550,7 @@ export async function bootstrapApplication(): Promise<void> {
                 userMemoryConfig.llm.model,
                 modelRuntime,
               ),
-              cwd: process.cwd(),
+              cwd: userMemoryDirectory,
               ...(userMemoryConfig.llm.thinkingLevel
                 ? { thinkingLevel: userMemoryConfig.llm.thinkingLevel }
                 : {}),
@@ -568,6 +609,8 @@ export async function bootstrapApplication(): Promise<void> {
       enableReactions: true,
       channelLinkStore: discordChannelLinkStore,
       channelLinkRequestStore: discordChannelLinkRequestStore,
+      dmAccessStore: discordDmAccessStore,
+      dmAccessRequestStore: discordDmAccessRequestStore,
       secrets: secretService,
     },
   );
@@ -597,10 +640,21 @@ export async function bootstrapApplication(): Promise<void> {
             }),
         }),
         taskCoordinator,
+        ...(relevanceConfiguration && relevanceFilter
+          ? {
+              relevance: {
+                filter: relevanceFilter,
+                maxCandidates: relevanceConfiguration.maxCandidates,
+                mode: relevanceConfiguration.mode,
+              },
+            }
+          : {}),
       })
     : undefined;
   agentCoordinator = new AgentCoordinator({
     accessPolicy: discordAccessPolicy,
+    dmAccessMode: config.discord.access.directMessages,
+    requestDmAccess: (request) => discordService.requestDmAccess(request),
     characterName: profile.characterName,
     workers: workerAgentCoordinator,
     ownerUserId,
@@ -621,10 +675,24 @@ export async function bootstrapApplication(): Promise<void> {
     watchCheckRunner,
     taskCoordinator,
   });
+  const proactiveCheckInCoordinator =
+    proactivityConfig.checkIns.enabled && ownerUserId
+      ? new ProactiveCheckInCoordinator({
+          config: proactivityConfig.checkIns,
+          stateStore: new FileProactiveCheckInStateStore(
+            resolve(stateDir, "proactive/check-ins.json"),
+          ),
+          clock: new SystemCheckInClock(),
+          operatingState: discordOperatingState,
+          channelApi: discordService,
+          ownerUserId,
+          promptEvent: (input) => agentCoordinator.promptEvent(input),
+          logger,
+        })
+      : undefined;
   const usageProvider = resolveUsageProvider({
     agentDirectory: agentDir,
     provider: config.llm.provider,
-    usage: credentials.usage,
     openCodeGoApiKey: credentials.openCodeGoApiKey,
   });
   const getMonthlyUsageLimit = usageProvider
@@ -695,6 +763,7 @@ export async function bootstrapApplication(): Promise<void> {
   let workerCleanupInterval: ReturnType<typeof setInterval> | undefined;
   let scheduledTaskCheckInterval: ReturnType<typeof setInterval> | undefined;
   let initiativePlanInterval: ReturnType<typeof setInterval> | undefined;
+  let proactiveCheckInInterval: ReturnType<typeof setInterval> | undefined;
   const shutdown = async (signal: string): Promise<void> => {
     logger.info({ event: "shutdown_started", signal }, "Shutting down");
 
@@ -718,6 +787,10 @@ export async function bootstrapApplication(): Promise<void> {
       clearInterval(initiativePlanInterval);
       initiativePlanInterval = undefined;
     }
+    if (proactiveCheckInInterval) {
+      clearInterval(proactiveCheckInInterval);
+      proactiveCheckInInterval = undefined;
+    }
     await webUi?.stop();
     discordService.stopAccepting();
     await workerAgentCoordinator.dispose();
@@ -729,7 +802,6 @@ export async function bootstrapApplication(): Promise<void> {
     await agentCoordinator.dispose();
     await evalFeedbackObserver.flush();
     await discordUserDirectory.flush();
-    await piUsageReporter?.shutdown();
     logger.info({ event: "shutdown_completed" }, "Shutdown complete");
     flushLogger(logger);
   };
@@ -839,16 +911,29 @@ export async function bootstrapApplication(): Promise<void> {
         );
       });
   };
+  const runProactiveCheckIns = (): void => {
+    if (!proactiveCheckInCoordinator) return;
+    void taskCoordinator
+      .run(() => proactiveCheckInCoordinator.tick())
+      .catch((error: unknown) => {
+        logger.warn(
+          { err: error, event: "proactive_check_in_check_failed" },
+          "Failed to check proactive check-ins",
+        );
+      });
+  };
   void agentCoordinator.deliverDueTasks();
   void agentCoordinator.deliverDueDigests();
   runInitiativeGoalDelivery();
   runInitiativePlan();
+  runProactiveCheckIns();
   scheduledTaskCheckInterval = setInterval(() => {
     void agentCoordinator.deliverDueTasks();
     void agentCoordinator.deliverDueDigests();
     runInitiativeGoalDelivery();
   }, SCHEDULED_TASK_CHECK_INTERVAL_MS);
   initiativePlanInterval = setInterval(runInitiativePlan, INITIATIVE_PLAN_CHECK_INTERVAL_MS);
+  proactiveCheckInInterval = setInterval(runProactiveCheckIns, PROACTIVE_CHECK_IN_INTERVAL_MS);
   await updateDiscordUsageStatus();
   usageStatusInterval = setInterval(() => {
     void updateDiscordUsageStatus();

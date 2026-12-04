@@ -126,6 +126,7 @@ export interface DiscordChannelLinkRequesterDependencies {
     "list" | "save" | "remove"
   >;
   readonly ownerUserId?: string;
+  readonly selfUserId?: () => string | undefined;
   readonly logger?: Logger;
 }
 
@@ -202,7 +203,7 @@ export class DiscordChannelLinkRequester {
       return undefined;
     }
 
-    if (targetUser.bot) {
+    if (targetUser.bot && targetUser.id !== this.dependencies.selfUserId?.()) {
       await interaction.reply(
         createEphemeralTextContainerMessage("Bot はチャンネルにリンクできません。", "danger"),
       );

@@ -4,12 +4,16 @@ import { parseSessionEntries, type FileEntry } from "@earendil-works/pi-coding-a
 import { isFileNotFound } from "@shared/type-guards";
 
 import type {
+  DailyToolCount,
+  DailyToolUsagePoint,
   McpServerUsageStat,
+  ToolUsageQuery,
   ToolUsageReader,
   ToolUsageReport,
+  ToolUsageScope,
   ToolUsageStat,
 } from "@klein/webui-api";
-import { listPiSessionFiles } from "./pi-session-files";
+import { listPiSessionFiles, resolveToolUsageDirectories } from "./pi-session-files";
 
 interface ToolCounter {
   calls: number;
@@ -17,12 +21,19 @@ interface ToolCounter {
   lastCalledAt: number | undefined;
 }
 
+interface DailyAccumulator {
+  calls: number;
+  errors: number;
+  tools: Map<string, DailyToolCount>;
+}
+
 interface CachedSessionFile {
   size: number;
   mtimeMs: number;
   offset: number;
   remainder: string;
-  counters: Map<string, ToolCounter>;
+  hourly: Map<number, Map<string, ToolCounter>>;
+  undated: Map<string, ToolCounter>;
 }
 
 interface McpServerCounter {
@@ -33,6 +44,9 @@ interface McpServerCounter {
 }
 
 const MCP_TOOL_NAME = /^mcp__(.+?)__(.+)$/;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const MINUTE_MS = 60 * 1000;
 
 /**
  * Aggregates tool executions from Pi session files. Each session is append-only, so every file is
@@ -41,10 +55,14 @@ const MCP_TOOL_NAME = /^mcp__(.+?)__(.+)$/;
 export class PiToolUsageReader implements ToolUsageReader {
   private readonly cache = new Map<string, CachedSessionFile>();
 
-  constructor(private readonly agentDirectory: string) {}
+  constructor(
+    private readonly agentDirectory: string,
+    private readonly now: () => number = Date.now,
+  ) {}
 
-  async read(): Promise<ToolUsageReport> {
-    const sessionFiles = await listPiSessionFiles(this.agentDirectory);
+  async read(query?: ToolUsageQuery): Promise<ToolUsageReport> {
+    const scope = query?.scope ?? "conversation";
+    const sessionFiles = await listPiSessionFiles(this.agentDirectory, scope);
     const seen = new Set(sessionFiles);
 
     for (const filePath of sessionFiles) {
@@ -56,11 +74,18 @@ export class PiToolUsageReader implements ToolUsageReader {
       }
     }
 
-    for (const filePath of this.cache.keys()) {
-      if (!seen.has(filePath)) this.cache.delete(filePath);
-    }
+    this.pruneDeletedCacheEntries(scope, seen);
+    return this.buildReport(sessionFiles, query);
+  }
 
-    return this.buildReport(sessionFiles.length);
+  private pruneDeletedCacheEntries(scope: ToolUsageScope, seen: ReadonlySet<string>): void {
+    const prefixes = resolveToolUsageDirectories(this.agentDirectory, scope);
+
+    for (const filePath of this.cache.keys()) {
+      if (prefixes.some((prefix) => filePath.startsWith(prefix)) && !seen.has(filePath)) {
+        this.cache.delete(filePath);
+      }
+    }
   }
 
   private async ingest(filePath: string): Promise<void> {
@@ -75,7 +100,8 @@ export class PiToolUsageReader implements ToolUsageReader {
       cached = {
         offset: 0,
         remainder: "",
-        counters: new Map(),
+        hourly: new Map(),
+        undated: new Map(),
         mtimeMs: 0,
         size: 0,
       };
@@ -100,7 +126,7 @@ export class PiToolUsageReader implements ToolUsageReader {
     const lines = chunk.split("\n");
     cached.remainder = lines.pop() ?? "";
     for (const entry of parseSessionEntries(lines.join("\n"))) {
-      countToolResult(entry, cached.counters);
+      countToolResult(entry, cached);
     }
 
     cached.offset += bytesRead;
@@ -109,54 +135,46 @@ export class PiToolUsageReader implements ToolUsageReader {
     this.cache.set(filePath, cached);
   }
 
-  private buildReport(sessionCount: number): ToolUsageReport {
+  private buildReport(sessionFiles: readonly string[], query?: ToolUsageQuery): ToolUsageReport {
+    const tzOffsetMs = (query?.tzOffsetMinutes ?? 0) * MINUTE_MS;
+    const days = query?.days;
+    const todayDate = localDateKey(this.now(), tzOffsetMs);
+    const startDate = days === undefined ? undefined : shiftDateKey(todayDate, -(days - 1));
+
     const tools = new Map<string, ToolCounter>();
-    for (const file of this.cache.values()) {
-      for (const [name, counter] of file.counters) {
-        mergeCounter(tools, name, counter);
+    const dailyMap = new Map<string, DailyAccumulator>();
+
+    for (const filePath of sessionFiles) {
+      const file = this.cache.get(filePath);
+      if (!file) continue;
+
+      for (const [hourBucket, bucketCounters] of file.hourly) {
+        const dateKey = localDateKey(hourBucket * HOUR_MS, tzOffsetMs);
+        if (startDate !== undefined && (dateKey < startDate || dateKey > todayDate)) {
+          continue;
+        }
+
+        for (const [name, counter] of bucketCounters) {
+          mergeCounter(tools, name, counter);
+          addDailyCount(dailyMap, dateKey, name, counter);
+        }
+      }
+
+      if (startDate === undefined) {
+        for (const [name, counter] of file.undated) {
+          mergeCounter(tools, name, counter);
+        }
       }
     }
 
-    const mcpServers = new Map<string, McpServerCounter>();
-    for (const [name, counter] of tools) {
-      const serverName = MCP_TOOL_NAME.exec(name)?.[1];
-      if (!serverName) continue;
-
-      const server = mcpServers.get(serverName) ?? {
-        calls: 0,
-        errors: 0,
-        lastCalledAt: undefined,
-        toolNames: new Set<string>(),
-      };
-      server.calls += counter.calls;
-      server.errors += counter.errors;
-      server.toolNames.add(name);
-      server.lastCalledAt = latestTimestamp(server.lastCalledAt, counter.lastCalledAt);
-      mcpServers.set(serverName, server);
-    }
-
-    const toolStats: ToolUsageStat[] = [...tools.entries()]
-      .map(([name, counter]) => ({
-        calls: counter.calls,
-        errors: counter.errors,
-        lastCalledAt: formatTimestamp(counter.lastCalledAt),
-        name,
-      }))
-      .toSorted((left, right) => right.calls - left.calls || left.name.localeCompare(right.name));
-
-    const serverStats: McpServerUsageStat[] = [...mcpServers.entries()]
-      .map(([name, counter]) => ({
-        calls: counter.calls,
-        errors: counter.errors,
-        lastCalledAt: formatTimestamp(counter.lastCalledAt),
-        name,
-        toolCount: counter.toolNames.size,
-      }))
-      .toSorted((left, right) => right.calls - left.calls || left.name.localeCompare(right.name));
+    const mcpServers = buildMcpServerStats(tools);
+    const toolStats = buildToolStats(tools);
+    const daily = buildDailySeries(dailyMap, startDate, todayDate);
 
     return {
-      mcpServers: serverStats,
-      sessionCount,
+      daily,
+      mcpServers,
+      sessionCount: sessionFiles.length,
       tools: toolStats,
       totalCalls: toolStats.reduce((sum, tool) => sum + tool.calls, 0),
       totalErrors: toolStats.reduce((sum, tool) => sum + tool.errors, 0),
@@ -164,19 +182,136 @@ export class PiToolUsageReader implements ToolUsageReader {
   }
 }
 
-function countToolResult(entry: FileEntry, counters: Map<string, ToolCounter>): void {
+function buildToolStats(tools: ReadonlyMap<string, ToolCounter>): ToolUsageStat[] {
+  return [...tools.entries()]
+    .map(([name, counter]) => ({
+      calls: counter.calls,
+      errors: counter.errors,
+      lastCalledAt: formatTimestamp(counter.lastCalledAt),
+      name,
+    }))
+    .toSorted((left, right) => right.calls - left.calls || left.name.localeCompare(right.name));
+}
+
+function buildMcpServerStats(tools: ReadonlyMap<string, ToolCounter>): McpServerUsageStat[] {
+  const mcpServers = new Map<string, McpServerCounter>();
+  for (const [name, counter] of tools) {
+    const serverName = MCP_TOOL_NAME.exec(name)?.[1];
+    if (!serverName) continue;
+
+    const server = mcpServers.get(serverName) ?? {
+      calls: 0,
+      errors: 0,
+      lastCalledAt: undefined,
+      toolNames: new Set<string>(),
+    };
+    server.calls += counter.calls;
+    server.errors += counter.errors;
+    server.toolNames.add(name);
+    server.lastCalledAt = latestTimestamp(server.lastCalledAt, counter.lastCalledAt);
+    mcpServers.set(serverName, server);
+  }
+
+  return [...mcpServers.entries()]
+    .map(([name, counter]) => ({
+      calls: counter.calls,
+      errors: counter.errors,
+      lastCalledAt: formatTimestamp(counter.lastCalledAt),
+      name,
+      toolCount: counter.toolNames.size,
+    }))
+    .toSorted((left, right) => right.calls - left.calls || left.name.localeCompare(right.name));
+}
+
+function buildDailySeries(
+  dailyMap: ReadonlyMap<string, DailyAccumulator>,
+  startDate: string | undefined,
+  todayDate: string,
+): DailyToolUsagePoint[] {
+  if (startDate === undefined) {
+    const sortedDates = [...dailyMap.keys()].toSorted((left, right) => left.localeCompare(right));
+    const firstDate = sortedDates.at(0);
+    const lastRecordedDate = sortedDates.at(-1);
+    if (!firstDate || !lastRecordedDate) return [];
+    const endDate = lastRecordedDate > todayDate ? lastRecordedDate : todayDate;
+    return fillDateRange(dailyMap, firstDate, endDate);
+  }
+  return fillDateRange(dailyMap, startDate, todayDate);
+}
+
+function fillDateRange(
+  dailyMap: ReadonlyMap<string, DailyAccumulator>,
+  startDate: string,
+  endDate: string,
+): DailyToolUsagePoint[] {
+  const points: DailyToolUsagePoint[] = [];
+  for (let current = startDate; current <= endDate; current = shiftDateKey(current, 1)) {
+    const entry = dailyMap.get(current);
+    const tools: Record<string, DailyToolCount> = {};
+    if (entry) {
+      for (const [name, count] of entry.tools) {
+        tools[name] = count;
+      }
+    }
+    points.push({
+      calls: entry?.calls ?? 0,
+      date: current,
+      errors: entry?.errors ?? 0,
+      tools,
+    });
+  }
+  return points;
+}
+
+function addDailyCount(
+  dailyMap: Map<string, DailyAccumulator>,
+  dateKey: string,
+  toolName: string,
+  counter: ToolCounter,
+): void {
+  const day = dailyMap.get(dateKey) ?? {
+    calls: 0,
+    errors: 0,
+    tools: new Map<string, DailyToolCount>(),
+  };
+  day.calls += counter.calls;
+  day.errors += counter.errors;
+  const existing = day.tools.get(toolName) ?? { calls: 0, errors: 0 };
+  day.tools.set(toolName, {
+    calls: existing.calls + counter.calls,
+    errors: existing.errors + counter.errors,
+  });
+  dailyMap.set(dateKey, day);
+}
+
+function countToolResult(entry: FileEntry, cached: CachedSessionFile): void {
   if (entry.type !== "message") return;
   const message = entry.message;
   if (message.role !== "toolResult") return;
 
   const timestamp = Date.parse(entry.timestamp);
   const at = Number.isNaN(timestamp) ? undefined : timestamp;
-  recordCall(counters, message.toolName, message.isError, at);
+  const target = getBucketCounters(cached, at);
+  recordCall(target, message.toolName, message.isError, at);
 
   // Codemode and other tools can invoke further tools without producing model-visible results.
   for (const call of message.nestedCalls?.calls ?? []) {
-    recordCall(counters, call.name, call.status === "error", at);
+    recordCall(target, call.name, call.status === "error", at);
   }
+}
+
+function getBucketCounters(
+  cached: CachedSessionFile,
+  timestamp: number | undefined,
+): Map<string, ToolCounter> {
+  if (timestamp === undefined) return cached.undated;
+  const hourBucket = Math.floor(timestamp / HOUR_MS);
+  let bucket = cached.hourly.get(hourBucket);
+  if (!bucket) {
+    bucket = new Map();
+    cached.hourly.set(hourBucket, bucket);
+  }
+  return bucket;
 }
 
 function recordCall(
@@ -206,6 +341,16 @@ function mergeCounter(targets: Map<string, ToolCounter>, name: string, counter: 
   target.errors += counter.errors;
   target.lastCalledAt = latestTimestamp(target.lastCalledAt, counter.lastCalledAt);
   targets.set(name, target);
+}
+
+function localDateKey(epochMs: number, tzOffsetMs: number): string {
+  return new Date(epochMs + tzOffsetMs).toISOString().slice(0, 10);
+}
+
+function shiftDateKey(dateKey: string, deltaDays: number): string {
+  const [year = 1970, month = 1, day = 1] = dateKey.split("-").map(Number);
+  const shifted = Date.UTC(year, month - 1, day) + deltaDays * DAY_MS;
+  return new Date(shifted).toISOString().slice(0, 10);
 }
 
 function latestTimestamp(

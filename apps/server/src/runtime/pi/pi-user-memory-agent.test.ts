@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 
+import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+
+import type { AgentTool } from "@agents/core/agent-tool";
 import type { UserMemory } from "@modules/user-memory/domain/user-memory";
 import { renderUserMemory } from "@modules/user-memory/domain/user-memory-format";
 import { MarkdownUserMemoryStore } from "@modules/user-memory/infrastructure/markdown-user-memory-store";
 import { createTempDir } from "../../testing/temp-dir";
+import { createStubExtensionToolContext } from "./pi-test-helpers";
 import {
   PiUserMemoryAgent,
   USER_MEMORY_AGENT_SYSTEM_PROMPT,
@@ -32,6 +36,64 @@ function createAgent(
     sessionFactory,
   });
 }
+
+function textOf(result: { content: readonly { type: string; text?: string }[] }): string {
+  const first = result.content[0];
+  return first?.type === "text" ? (first.text ?? "") : "";
+}
+
+function isToolDefinition(tool: AgentTool): tool is ToolDefinition {
+  return "execute" in tool && typeof tool.execute === "function";
+}
+
+test("reads and writes a relative memory filename when the session cwd differs", async () => {
+  await using temp = await createTempDir("klein-user-memory-agent-");
+  const { directory, memory } = await createMemory(temp.path);
+  const otherDirectory = join(temp.path, "elsewhere");
+  await mkdir(otherDirectory, { recursive: true });
+  let tools: readonly AgentTool[] = [];
+  const agent = new PiUserMemoryAgent({
+    directory,
+    factory: {
+      async create(_definition, createdTools) {
+        tools = createdTools;
+        return {
+          async prompt() {},
+          dispose() {},
+        };
+      },
+    },
+  });
+
+  assert.equal(await agent.process(userId, memory, []), undefined);
+
+  const ctx = createStubExtensionToolContext({ cwd: otherDirectory });
+  const tool = (name: string): ToolDefinition => {
+    const found = tools.find((candidate) => candidate.name === name);
+    assert.ok(found, `missing ${name} tool`);
+    assert.ok(isToolDefinition(found), `${name} is not a tool definition`);
+    return found;
+  };
+
+  const readResult = await tool("read").execute(
+    "read-call",
+    { path: `${userId}.md` },
+    undefined,
+    undefined,
+    ctx,
+  );
+  assert.match(textOf(readResult), /discord_id:/u);
+
+  const updated: UserMemory = { ...memory, summary: "Bunが好きなユーザー" };
+  await tool("write").execute(
+    "write-call",
+    { path: `${userId}.md`, content: renderUserMemory(updated) },
+    undefined,
+    undefined,
+    ctx,
+  );
+  assert.equal(await readFile(join(directory, `${userId}.md`), "utf8"), renderUserMemory(updated));
+});
 
 test("lets the background agent write the memory file directly", async () => {
   await using temp = await createTempDir("klein-user-memory-agent-");
@@ -70,6 +132,12 @@ test("lets the background agent write the memory file directly", async () => {
   assert.match(receivedPrompt, /Bunが好き/u);
   assert.equal(disposed, true);
   assert.match(USER_MEMORY_AGENT_SYSTEM_PROMPT, /read, write, and edit/u);
+});
+
+test("instructs the curator to keep Recent to five bullets", () => {
+  assert.match(USER_MEMORY_AGENT_SYSTEM_PROMPT, /## Recent/u);
+  assert.match(USER_MEMORY_AGENT_SYSTEM_PROMPT, /at most 5 bullets/u);
+  assert.match(USER_MEMORY_AGENT_SYSTEM_PROMPT, /Move stale entries to History/u);
 });
 
 test("returns undefined when the agent leaves the file untouched", async () => {

@@ -1,4 +1,10 @@
-export const USER_MEMORY_SECTION_KEYS = ["facts", "history", "inCommon", "strengthening"] as const;
+export const USER_MEMORY_SECTION_KEYS = [
+  "facts",
+  "history",
+  "inCommon",
+  "strengthening",
+  "recent",
+] as const;
 
 export type UserMemorySectionKey = (typeof USER_MEMORY_SECTION_KEYS)[number];
 
@@ -7,6 +13,7 @@ export const USER_MEMORY_SECTION_HEADINGS: Readonly<Record<UserMemorySectionKey,
   history: "History",
   inCommon: "In common",
   strengthening: "Strengthening",
+  recent: "Recent",
 };
 
 export const USER_MEMORY_DEFAULT_SECTION_CONTENT: Readonly<Record<UserMemorySectionKey, string>> = {
@@ -14,6 +21,7 @@ export const USER_MEMORY_DEFAULT_SECTION_CONTENT: Readonly<Record<UserMemorySect
   history: "なし",
   inCommon: "なし",
   strengthening: "なし",
+  recent: "なし",
 };
 
 export const USER_MEMORY_IMPRESSION_MIN = -100;
@@ -33,6 +41,7 @@ export interface UserMemory {
   readonly history: string;
   readonly inCommon: string;
   readonly strengthening: string;
+  readonly recent: string;
 }
 
 export interface UserMemoryPatch {
@@ -47,6 +56,7 @@ export interface UserMemoryPatch {
   readonly history?: string;
   readonly inCommon?: string;
   readonly strengthening?: string;
+  readonly recent?: string;
 }
 
 export interface UserMemoryIdentity {

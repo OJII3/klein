@@ -15,6 +15,7 @@ import type {
 } from "../application/discord-approval-service";
 import {
   createDiscordApprovalButtonId,
+  type DiscordApprovalLocation,
   type DiscordApprovalNoticeOutcome,
   type DiscordApprovalRejection,
   type DiscordApprovalRequest,
@@ -52,7 +53,7 @@ export interface DiscordApprovalController<R extends DiscordApprovalRequest> {
     readonly userId: string;
   }): Promise<DiscordApprovalButtonResult<R>>;
   cancelPending(
-    location: { readonly guildId: string; readonly channelId: string; readonly threadId?: string },
+    location: DiscordApprovalLocation,
     presentation: Pick<DiscordApprovalPresentation<R>, "updatePendingNotice">,
     outcome?: DiscordApprovalNoticeOutcome,
   ): Promise<void>;
@@ -138,11 +139,7 @@ export class DiscordApprovalRequester<
   }
 
   cancelPending(
-    location: {
-      readonly guildId: string;
-      readonly channelId: string;
-      readonly threadId?: string;
-    },
+    location: DiscordApprovalLocation,
     outcome?: DiscordApprovalNoticeOutcome,
   ): Promise<void> {
     return this.dependencies.service.cancelPending(location, this, outcome);
@@ -261,6 +258,9 @@ export class DiscordApprovalRequester<
   }
 
   private describeLocation(request: R): string[] {
+    if (!request.guildId) {
+      return ["ダイレクトメッセージ", `リクエスト元: <@${request.requesterUserId}>`];
+    }
     const guildName = this.dependencies.client.guilds.cache.get(request.guildId)?.name;
     const location = request.channelName ? `#${request.channelName}` : request.channelId;
     const channelKind = request.threadId ? "スレッド" : "チャンネル";
