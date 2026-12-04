@@ -586,12 +586,23 @@ export class AgentCoordinator {
           const userMemory = bystander
             ? undefined
             : await this.resolveFirstSpeakerMemory(message, state.sessionKey);
+          const memoryQuery = [
+            message.author.displayName,
+            message.content,
+            message.replyTo?.content,
+          ]
+            .filter((part): part is string => typeof part === "string" && part.length > 0)
+            .join("\n")
+            .slice(0, 2_000);
           const sharedMemory = message.guildId
-            ? await this.dependencies.sharedMemoryCoordinator?.getContext({
-                channelId: message.parentChannelId ?? message.channelId,
-                guildId: message.guildId,
-                ...(message.threadId ? { threadId: message.threadId } : {}),
-              })
+            ? await this.dependencies.sharedMemoryCoordinator?.getContext(
+                {
+                  channelId: message.parentChannelId ?? message.channelId,
+                  guildId: message.guildId,
+                  ...(message.threadId ? { threadId: message.threadId } : {}),
+                },
+                { query: memoryQuery },
+              )
             : undefined;
           const channelRule = message.guildId
             ? await this.dependencies.channelRuleStore?.get(message.guildId, message.channelId)

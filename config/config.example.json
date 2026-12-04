@@ -51,7 +51,15 @@
       },
       "idleSeconds": 180,
       "maxBatchAgeSeconds": 1800,
-      "maxBatchMessages": 32
+      "maxBatchMessages": 32,
+      "relevance": {
+        "mode": "off",
+        "provider": "cloudflare-workers-ai",
+        "model": "@cf/cloudflare/clef-flash",
+        "threshold": 0.4,
+        "maxCandidates": 8,
+        "timeoutMs": 1200
+      }
     },
     "userMemory": {
       "enabled": false,
