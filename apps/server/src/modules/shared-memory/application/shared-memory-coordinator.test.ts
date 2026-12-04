@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import pino from "pino";
+import pino, { type Logger } from "pino";
 
 import type { DiscordMessage } from "@modules/discord/domain/discord-message";
+import { isRecord, parseJson } from "@shared/type-guards";
 import { TaskCoordinator } from "@app/task-coordinator";
 
 import type { SharedMemoryMessage, SharedMemoryScopeState } from "../domain/shared-memory";
@@ -231,6 +232,79 @@ test("removes only facts rejected by the relevance filter in on mode", async () 
   }
 });
 
+test("drops every fact for a zero-overlap query without calling the filter", async () => {
+  await using temp = await createTempDir("klein-memory-");
+  const logs: Array<Record<string, unknown>> = [];
+  const calls: string[][] = [];
+  const coordinator = await createRelevanceCoordinator(
+    temp.path,
+    {
+      filter: createRelevanceFilter(calls, () => true),
+      maxCandidates: 8,
+      mode: "on",
+    },
+    { logger: createCapturingLogger(logs) },
+  );
+
+  try {
+    const context = await coordinator.getContext(
+      { channelId: "channel-1", guildId: "guild-a" },
+      { query: "宇宙旅行" },
+    );
+
+    assert.doesNotMatch(context ?? "", /猫の話が好き|猫の話は面白い/u);
+    assert.match(context ?? "", /### Preferences\n\n- 猫が好き/u);
+    assert.deepEqual(calls, []);
+    const event = logs.find((entry) => entry.event === "shared_memory_relevance_decided");
+    assert.ok(event);
+    assert.equal(event.keptCount, 0);
+    assert.equal(event.droppedCount, 2);
+    assert.equal(event.noMatchCount, 2);
+    assert.deepEqual(event.facts, []);
+  } finally {
+    coordinator.dispose();
+  }
+});
+
+test("logs matching facts dropped by the candidate limit", async () => {
+  await using temp = await createTempDir("klein-memory-");
+  const logs: Array<Record<string, unknown>> = [];
+  const calls: string[][] = [];
+  const coordinator = await createRelevanceCoordinator(
+    temp.path,
+    {
+      filter: createRelevanceFilter(calls, () => true),
+      maxCandidates: 1,
+      mode: "on",
+    },
+    { logger: createCapturingLogger(logs) },
+  );
+
+  try {
+    await coordinator.getContext(
+      { channelId: "channel-1", guildId: "guild-a" },
+      { query: "猫の話" },
+    );
+
+    assert.deepEqual(calls, [["猫の話が好き"]]);
+    const event = logs.find((entry) => entry.event === "shared_memory_relevance_decided");
+    assert.ok(event);
+    assert.ok(Array.isArray(event.facts));
+    assert.deepEqual(
+      event.facts.map((fact) => {
+        if (!isRecord(fact)) assert.fail("Expected a logged fact");
+        return { outcome: fact.outcome, reason: fact.reason };
+      }),
+      [
+        { outcome: "kept", reason: "classifier" },
+        { outcome: "dropped", reason: "limit" },
+      ],
+    );
+  } finally {
+    coordinator.dispose();
+  }
+});
+
 test("keeps full memory in shadow mode and when no query is supplied", async () => {
   await using temp = await createTempDir("klein-memory-");
   const calls: string[][] = [];
@@ -260,26 +334,36 @@ test("keeps full memory in shadow mode and when no query is supplied", async () 
   }
 });
 
-test("keeps every fact when the relevance filter fails", async () => {
+test("keeps every fact, including non-matching ones, when the relevance filter fails", async () => {
   await using temp = await createTempDir("klein-memory-");
-  const emptyCoordinator = await createRelevanceCoordinator(temp.path, {
-    filter: {
-      async filter() {
-        return [];
+  const logs: Array<Record<string, unknown>> = [];
+  const facts = ["猫の話が好き", "猫の話は面白い", "宇宙旅行"];
+  const emptyCoordinator = await createRelevanceCoordinator(
+    temp.path,
+    {
+      filter: {
+        async filter() {
+          return { verdicts: [] };
+        },
       },
+      maxCandidates: 1,
+      mode: "on",
     },
-    maxCandidates: 8,
-    mode: "on",
-  });
-  const throwingCoordinator = await createRelevanceCoordinator(temp.path, {
-    filter: {
-      async filter() {
-        throw new Error("classifier unavailable");
+    { facts, logger: createCapturingLogger(logs) },
+  );
+  const throwingCoordinator = await createRelevanceCoordinator(
+    temp.path,
+    {
+      filter: {
+        async filter() {
+          throw new Error("classifier unavailable");
+        },
       },
+      maxCandidates: 1,
+      mode: "on",
     },
-    maxCandidates: 8,
-    mode: "on",
-  });
+    { facts, logger: createCapturingLogger(logs) },
+  );
 
   try {
     for (const coordinator of [emptyCoordinator, throwingCoordinator]) {
@@ -289,6 +373,18 @@ test("keeps every fact when the relevance filter fails", async () => {
       );
       assert.match(context ?? "", /猫の話が好き/u);
       assert.match(context ?? "", /猫の話は面白い/u);
+      assert.match(context ?? "", /宇宙旅行/u);
+    }
+
+    const events = logs.filter((entry) => entry.event === "shared_memory_relevance_decided");
+    assert.equal(events.length, 2);
+    for (const event of events) {
+      assert.equal(event.failed, true);
+      assert.equal(event.keptCount, 3);
+      assert.equal(event.droppedCount, 0);
+      assert.equal(event.noMatchCount, 0);
+      assert.deepEqual(event.facts, []);
+      assert.equal(typeof event.error, "string");
     }
   } finally {
     emptyCoordinator.dispose();
@@ -299,17 +395,21 @@ test("keeps every fact when the relevance filter fails", async () => {
 async function createRelevanceCoordinator(
   directory: string,
   relevance: NonNullable<SharedMemoryCoordinatorOptions["relevance"]>,
+  options: { readonly facts?: readonly string[]; readonly logger?: Logger } = {},
 ): Promise<SharedMemoryCoordinator> {
   const store = new MarkdownSharedMemoryStore(join(directory, "memory"));
   await store.write(
     "guild-a",
     { type: "guild" },
-    { facts: ["猫の話が好き", "猫の話は面白い"], preferences: ["猫が好き"] },
+    {
+      facts: options.facts ?? ["猫の話が好き", "猫の話は面白い"],
+      preferences: ["猫が好き"],
+    },
   );
   return new SharedMemoryCoordinator({
     store,
     idleSeconds: 60,
-    logger: pino({ level: "silent" }),
+    logger: options.logger ?? pino({ level: "silent" }),
     maxBatchAgeSeconds: 60,
     maxBatchMessages: 10,
     processor: {
@@ -320,6 +420,18 @@ async function createRelevanceCoordinator(
   });
 }
 
+function createCapturingLogger(logs: Array<Record<string, unknown>>): Logger {
+  return pino(
+    { level: "info" },
+    {
+      write(line) {
+        const parsed = parseJson(line);
+        if (isRecord(parsed)) logs.push(parsed);
+      },
+    },
+  );
+}
+
 function createRelevanceFilter(
   calls: string[][],
   keep: (text: string) => boolean,
@@ -327,11 +439,13 @@ function createRelevanceFilter(
   return {
     async filter({ candidates }) {
       calls.push(candidates.map((candidate) => candidate.text));
-      return candidates.map((candidate) => ({
-        id: candidate.id,
-        keep: keep(candidate.text),
-        probability: keep(candidate.text) ? 0.9 : 0.1,
-      }));
+      return {
+        verdicts: candidates.map((candidate) => ({
+          id: candidate.id,
+          keep: keep(candidate.text),
+          probability: keep(candidate.text) ? 0.9 : 0.1,
+        })),
+      };
     },
   };
 }

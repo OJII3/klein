@@ -15,7 +15,7 @@ test("asks one bool question per candidate and applies the threshold", async () 
     { threshold: 0.4, timeoutMs: 1_000 },
   );
 
-  const verdicts = await filter.filter({
+  const result = await filter.filter({
     query: "猫の話",
     candidates: [
       { id: "a", text: "猫の話が好き" },
@@ -23,10 +23,12 @@ test("asks one bool question per candidate and applies the threshold", async () 
     ],
   });
 
-  assert.deepEqual(verdicts, [
-    { id: "a", keep: false, probability: 0.39 },
-    { id: "b", keep: true, probability: 0.4 },
-  ]);
+  assert.deepEqual(result, {
+    verdicts: [
+      { id: "a", keep: false, probability: 0.39 },
+      { id: "b", keep: true, probability: 0.4 },
+    ],
+  });
   assert.equal(contexts.length, 1);
   assert.deepEqual(contexts[0]?.state, {
     message: "猫の話",
@@ -41,20 +43,20 @@ test("asks one bool question per candidate and applies the threshold", async () 
   }
 });
 
-test("fails open when the classifier stops with an error", async () => {
+test("returns the classifier error cause", async () => {
   const filter = new PiMemoryRelevanceFilter(
-    createRuntime([], () => createResult({ a: 0.9 }, "error")),
+    createRuntime([], () => createResult({ a: 0.9 }, "error", "missing credential")),
     createStubClassifierModel(),
     { threshold: 0.4, timeoutMs: 1_000 },
   );
 
   assert.deepEqual(
     await filter.filter({ query: "猫の話", candidates: [{ id: "a", text: "猫の話" }] }),
-    [],
+    { verdicts: [], error: "missing credential" },
   );
 });
 
-test("fails open when classification exceeds the timeout", async () => {
+test("returns the timeout cause when classification exceeds the timeout", async () => {
   const runtime: Pick<ModelRuntime, "classify"> = {
     async classify() {
       return await new Promise<ClassifierResult>(() => {});
@@ -67,8 +69,25 @@ test("fails open when classification exceeds the timeout", async () => {
 
   assert.deepEqual(
     await filter.filter({ query: "猫の話", candidates: [{ id: "a", text: "猫の話" }] }),
-    [],
+    { verdicts: [], error: "timeout" },
   );
+});
+
+test("truncates oversized facts before classification", async () => {
+  const contexts: ClassifierContext[] = [];
+  const filter = new PiMemoryRelevanceFilter(
+    createRuntime(contexts, () => createResult({ a: 0.9 })),
+    createStubClassifierModel(),
+    { threshold: 0.4, timeoutMs: 1_000 },
+  );
+  const text = "猫".repeat(500);
+
+  await filter.filter({ query: "猫の話", candidates: [{ id: "a", text }] });
+
+  assert.deepEqual(contexts[0]?.state, {
+    message: "猫の話",
+    facts: [{ id: "a", text: "猫".repeat(400) }],
+  });
 });
 
 function createRuntime(
@@ -86,6 +105,7 @@ function createRuntime(
 function createResult(
   probabilities: Readonly<Record<string, number>>,
   stopReason: ClassifierResult["stopReason"] = "stop",
+  errorMessage?: string,
 ): ClassifierResult {
   const answers: Record<string, ClassifierAnswer> = {};
   for (const [id, probability] of Object.entries(probabilities)) {
@@ -99,5 +119,6 @@ function createResult(
     provider: "test",
     stopReason,
     timestamp: 1_794_000_000_000,
+    ...(errorMessage ? { errorMessage } : {}),
   };
 }

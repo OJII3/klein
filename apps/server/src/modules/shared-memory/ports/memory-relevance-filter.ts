@@ -9,9 +9,14 @@ export interface MemoryRelevanceVerdict {
   readonly probability?: number;
 }
 
+export interface MemoryRelevanceFilterResult {
+  readonly verdicts: readonly MemoryRelevanceVerdict[];
+  readonly error?: string;
+}
+
 export interface MemoryRelevanceFilter {
   filter(input: {
     readonly query: string;
     readonly candidates: readonly MemoryRelevanceCandidate[];
-  }): Promise<readonly MemoryRelevanceVerdict[]>;
+  }): Promise<MemoryRelevanceFilterResult>;
 }

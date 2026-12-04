@@ -46,7 +46,7 @@ interface RelevanceLogFact {
   readonly score: number;
   readonly probability: number | null;
   readonly outcome: "kept" | "dropped";
-  readonly reason: "no-match" | "limit" | "classifier";
+  readonly reason: "limit" | "classifier";
   readonly preview: string;
 }
 
@@ -202,44 +202,66 @@ export class SharedMemoryCoordinator implements SharedMemoryReader {
       candidates.map(({ fact, id }) => [factKey(fact), { fact, id }] as const),
     );
 
-    let failed = false;
+    let error: string | undefined;
     let verdicts: readonly MemoryRelevanceVerdict[] = [];
     if (candidates.length > 0) {
       try {
-        verdicts = await relevance.filter.filter({
+        const result = await relevance.filter.filter({
           candidates: candidates.map(({ fact, id }) => ({ id, text: fact.text })),
           query,
         });
-        failed = verdicts.length === 0;
-      } catch {
-        failed = true;
+        verdicts = result.verdicts;
+        if (verdicts.length === 0) error = result.error ?? "no verdict";
+      } catch (caught) {
+        error = caught instanceof Error ? caught.message : String(caught);
       }
+    }
+
+    if (error !== undefined) {
+      this.logger.info(
+        {
+          droppedCount: 0,
+          durationMs: Date.now() - startedAt,
+          error,
+          event: "shared_memory_relevance_decided",
+          failed: true,
+          facts: [],
+          guildId: location.guildId,
+          keptCount: ranked.length,
+          mode: relevance.mode,
+          noMatchCount: 0,
+        },
+        "Decided shared memory relevance",
+      );
+      return renderSharedMemoryContext(states);
     }
 
     const verdictById = new Map(verdicts.map((verdict) => [verdict.id, verdict] as const));
     const projectedSelected = new Set<string>();
     const loggedFacts: RelevanceLogFact[] = [];
     let keptCount = 0;
+    let noMatchCount = 0;
 
     for (const fact of ranked) {
+      if (fact.score === 0) {
+        noMatchCount += 1;
+        continue;
+      }
+
       const key = factKey(fact);
       const candidate = candidateByKey.get(key);
       let outcome: RelevanceLogFact["outcome"] = "dropped";
-      let reason: RelevanceLogFact["reason"] = "no-match";
+      let reason: RelevanceLogFact["reason"] = "limit";
       let probability: number | null = null;
 
-      if (fact.score > 0) {
-        if (candidate === undefined) {
-          reason = "limit";
-        } else {
-          reason = "classifier";
-          const verdict = verdictById.get(candidate.id);
-          const keep = failed || verdict === undefined || verdict.keep;
-          probability = verdict?.probability ?? null;
-          if (keep) {
-            outcome = "kept";
-            projectedSelected.add(key);
-          }
+      if (candidate !== undefined) {
+        reason = "classifier";
+        const verdict = verdictById.get(candidate.id);
+        const keep = verdict === undefined || verdict.keep;
+        probability = verdict?.probability ?? null;
+        if (keep) {
+          outcome = "kept";
+          projectedSelected.add(key);
         }
       }
 
@@ -256,14 +278,15 @@ export class SharedMemoryCoordinator implements SharedMemoryReader {
 
     this.logger.info(
       {
-        droppedCount: loggedFacts.length - keptCount,
+        droppedCount: ranked.length - keptCount,
         durationMs: Date.now() - startedAt,
         event: "shared_memory_relevance_decided",
-        failed,
+        failed: false,
         facts: loggedFacts,
         guildId: location.guildId,
         keptCount,
         mode: relevance.mode,
+        noMatchCount,
       },
       "Decided shared memory relevance",
     );
