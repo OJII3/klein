@@ -70,7 +70,17 @@ export function isChannelRotationDue(state: ChannelSessionState, timestamp: numb
   );
 }
 
-export class ChannelSessionStateStore {
+export interface ChannelSessionStateStore {
+  readonly getOrCreate: (
+    conversationKey: ConversationKey,
+    rotationBucket: string,
+  ) => Promise<ChannelSessionState>;
+  readonly list: () => Promise<readonly ChannelSessionState[]>;
+  readonly listChannelNames: () => Promise<ReadonlyMap<string, string>>;
+  readonly save: (state: ChannelSessionState) => Promise<void>;
+}
+
+export class FileChannelSessionStateStore implements ChannelSessionStateStore {
   readonly getOrCreate: (
     conversationKey: ConversationKey,
     rotationBucket: string,
@@ -138,8 +148,6 @@ export class ChannelSessionStateStore {
     };
   }
 }
-
-export { ChannelSessionStateStore as FileChannelSessionStateStore };
 
 function isChannelSessionState(value: unknown): value is ChannelSessionState {
   if (!isRecord(value)) return false;

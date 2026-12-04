@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { AgentCoordinator } from "./agent-coordinator";
 import { WorkerAgentCoordinator, WORKER_SYSTEM_PROMPT } from "./worker-agent-coordinator";
 import { FileWorkerStore } from "./worker-store";
-import { ChannelSessionStateStore } from "./channel-session-state-store";
+import { FileChannelSessionStateStore } from "./channel-session-state-store";
 import { parseCliOptions } from "./cli-options";
 import { loadConfig } from "./config";
 import { ConversationInbox } from "./conversation-inbox";
@@ -153,7 +153,7 @@ export async function bootstrapApplication(): Promise<void> {
     logger,
   );
   await discordUserDirectory.load();
-  const channelSessionStateStore = new ChannelSessionStateStore(
+  const channelSessionStateStore = new FileChannelSessionStateStore(
     resolve(stateDir, "channel-sessions"),
   );
   const scheduledTaskStore = new FileScheduledTaskStore(resolve(stateDir, "schedules"));
