@@ -7,10 +7,20 @@ export function listHostTools(
   catalog: readonly HostToolEntry[] = HOST_TOOL_CATALOG,
 ): HostToolListing {
   const available: HostToolEntry[] = [];
+  const installedElsewhere: string[] = [];
   const missing: string[] = [];
   for (const entry of catalog) {
-    if (probe.isExecutable(entry.command)) available.push(entry);
-    else missing.push(entry.command);
+    switch (probe.locate(entry.command)) {
+      case "worker-path":
+        available.push(entry);
+        break;
+      case "nix-profile":
+        installedElsewhere.push(entry.command);
+        break;
+      case "missing":
+        missing.push(entry.command);
+        break;
+    }
   }
-  return { available, missing };
+  return { available, installedElsewhere, missing };
 }

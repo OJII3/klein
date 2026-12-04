@@ -675,7 +675,7 @@ test("exposes watch tools in every session with the session scope", async () => 
 });
 
 test("adds host_tools only to owner conversations with a command probe", () => {
-  const probe = { isExecutable: () => true };
+  const probe = { locate: () => "worker-path" as const };
   const toolsFor = (ownerFeaturesAllowed: boolean, hostCommandProbe = probe) =>
     createDiscordAgentTools({
       analyzeImage: async () => "",

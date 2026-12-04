@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createStubExtensionToolContext } from "@agents/testing/test-stubs";
+import type { HostCommandLocation } from "@modules/host-tooling/ports/host-command-probe";
 import { isRecord } from "@shared/type-guards";
 import { createHostTools } from "./host-tools";
 
@@ -12,9 +13,13 @@ function textOf(result: { content: readonly unknown[] }): string {
     : "";
 }
 
-test("host_tools returns the installed subset of the catalog", async () => {
+test("host_tools returns the worker-path, elsewhere, and missing groups", async () => {
   const tools = createHostTools({
-    isExecutable: (command) => command === "gog" || command === "gh",
+    locate(command): HostCommandLocation {
+      if (command === "gog" || command === "gh") return "worker-path";
+      if (command === "colab-mcp") return "nix-profile";
+      return "missing";
+    },
   });
   const tool = tools.find((candidate) => candidate.name === "host_tools");
   assert.ok(tool);
@@ -34,8 +39,10 @@ test("host_tools returns the installed subset of the catalog", async () => {
 
   assert.match(text, /^- `gog` — .+; `.+`/mu);
   assert.match(text, /^- `gh` — .+; `.+`/mu);
-  assert.match(text, /^Not found here: .+/mu);
+  assert.match(text, /^Installed outside the worker PATH .*`colab-mcp`\.$/mu);
+  assert.match(text, /^Not installed here: .+/mu);
   assert.ok(result.details.available.includes("gog"));
   assert.ok(result.details.available.includes("gh"));
-  assert.ok(result.details.missing.includes("colab-mcp"));
+  assert.deepEqual(result.details.installedElsewhere, ["colab-mcp"]);
+  assert.ok(result.details.missing.includes("ffmpeg"));
 });

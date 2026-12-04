@@ -7,6 +7,7 @@ import type { HostCommandProbe } from "@modules/host-tooling/ports/host-command-
 
 interface HostToolsDetails {
   readonly available: readonly string[];
+  readonly installedElsewhere: readonly string[];
   readonly missing: readonly string[];
 }
 
@@ -27,6 +28,7 @@ export function createHostTools(probe: HostCommandProbe) {
           content: [{ type: "text", text: renderHostToolListing(listing) }],
           details: {
             available: listing.available.map((entry) => entry.command),
+            installedElsewhere: listing.installedElsewhere,
             missing: listing.missing,
           },
         };

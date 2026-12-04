@@ -1,3 +1,5 @@
+export type HostCommandLocation = "worker-path" | "nix-profile" | "missing";
+
 export interface HostCommandProbe {
-  isExecutable(command: string): boolean;
+  locate(command: string): HostCommandLocation;
 }
