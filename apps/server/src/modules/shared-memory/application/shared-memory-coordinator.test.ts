@@ -305,7 +305,7 @@ test("logs matching facts dropped by the candidate limit", async () => {
   }
 });
 
-test("keeps full memory in shadow mode and when no query is supplied", async () => {
+test("keeps every item in shadow mode and when no query is supplied", async () => {
   await using temp = await createTempDir("klein-memory-");
   const calls: string[][] = [];
   const coordinator = await createRelevanceCoordinator(temp.path, {
@@ -389,6 +389,55 @@ test("keeps every fact, including non-matching ones, when the relevance filter f
   } finally {
     emptyCoordinator.dispose();
     throwingCoordinator.dispose();
+  }
+});
+
+test("budgets shared memory injection on shadow and relevance-failure paths", async () => {
+  await using temp = await createTempDir("klein-memory-");
+  const facts = Array.from(
+    { length: 100 },
+    (_, index) => `memory fact ${String(index + 1).padStart(3, "0")}: ${"x".repeat(80)}`,
+  );
+  const shadowCoordinator = await createRelevanceCoordinator(
+    temp.path,
+    {
+      filter: createRelevanceFilter([], () => true),
+      maxCandidates: 8,
+      mode: "shadow",
+    },
+    { facts },
+  );
+  const failingCoordinator = await createRelevanceCoordinator(
+    temp.path,
+    {
+      filter: {
+        async filter() {
+          throw new Error("classifier unavailable");
+        },
+      },
+      maxCandidates: 8,
+      mode: "on",
+    },
+    { facts },
+  );
+
+  try {
+    for (const coordinator of [shadowCoordinator, failingCoordinator]) {
+      const shadowContext = await coordinator.getContext(
+        { channelId: "channel-1", guildId: "guild-a" },
+        { query: "memory" },
+      );
+      const unfilteredContext = await coordinator.getContext({
+        channelId: "channel-1",
+        guildId: "guild-a",
+      });
+
+      assert.ok((shadowContext ?? "").length <= 1_200);
+      assert.ok((unfilteredContext ?? "").length <= 1_200);
+    }
+  } finally {
+    shadowCoordinator.dispose();
+    failingCoordinator.dispose();
   }
 });
 

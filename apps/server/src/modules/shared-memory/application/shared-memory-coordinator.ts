@@ -3,7 +3,7 @@ import type { Logger } from "pino";
 import { formatDiscordMessage, type DiscordMessage } from "@modules/discord/domain/discord-message";
 import { IdleBatchQueue } from "@app/idle-batch-queue";
 import type { TaskCoordinator } from "@app/task-coordinator";
-import { renderSharedMemoryContext } from "../domain/shared-memory-context-renderer";
+import { renderSharedMemoryContextForInjection } from "../domain/shared-memory-context-renderer";
 import {
   hasNgramTerms,
   rankSharedMemoryFacts,
@@ -119,7 +119,7 @@ export class SharedMemoryCoordinator implements SharedMemoryReader {
         query.length === 0 ||
         !hasNgramTerms(query)
       ) {
-        return renderSharedMemoryContext(states);
+        return renderSharedMemoryContextForInjection(states);
       }
       return await this.renderRelevantContext(location, states, query, relevance);
     } catch (error) {
@@ -192,7 +192,7 @@ export class SharedMemoryCoordinator implements SharedMemoryReader {
   ): Promise<string | undefined> {
     const startedAt = Date.now();
     const ranked = rankSharedMemoryFacts(query, states);
-    if (ranked.length === 0) return renderSharedMemoryContext(states);
+    if (ranked.length === 0) return renderSharedMemoryContextForInjection(states);
 
     const candidates = ranked
       .filter((fact) => fact.score > 0)
@@ -233,7 +233,7 @@ export class SharedMemoryCoordinator implements SharedMemoryReader {
         },
         "Decided shared memory relevance",
       );
-      return renderSharedMemoryContext(states);
+      return renderSharedMemoryContextForInjection(states);
     }
 
     const verdictById = new Map(verdicts.map((verdict) => [verdict.id, verdict] as const));
@@ -291,8 +291,10 @@ export class SharedMemoryCoordinator implements SharedMemoryReader {
       "Decided shared memory relevance",
     );
 
-    if (relevance.mode === "shadow") return renderSharedMemoryContext(states);
-    return renderSharedMemoryContext(selectSharedMemoryFacts(states, projectedSelected));
+    if (relevance.mode === "shadow") return renderSharedMemoryContextForInjection(states);
+    return renderSharedMemoryContextForInjection(
+      selectSharedMemoryFacts(states, projectedSelected),
+    );
   }
 
   private processGuild(guildId: string, messages: readonly DiscordMessage[]): Promise<void> {
