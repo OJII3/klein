@@ -5,7 +5,7 @@ import type { SecretSummary, SecretValues } from "../domain/secret";
 import type { SecretRequest } from "../domain/secret-request";
 import type { SecretSaveInput, SecretStore } from "../ports/secret-store";
 import type { SecretRequestStore } from "../ports/secret-request-store";
-import { SecretService } from "./secret-service";
+import { SecretService, type SecretSiteLoginIntake } from "./secret-service";
 
 class MemoryRequestStore implements SecretRequestStore {
   readonly requests = new Map<string, SecretRequest>();
@@ -62,13 +62,17 @@ const draft = {
   fields: [{ key: "token", label: "トークン", env: "GH_TOKEN" }],
 };
 
-function createHarness(now = new Date("2026-11-22T00:00:00.000Z")) {
+function createHarness(
+  now = new Date("2026-11-22T00:00:00.000Z"),
+  siteLogin?: SecretSiteLoginIntake,
+) {
   const requests = new MemoryRequestStore();
   const secrets = new MemorySecretStore();
   const resolved: { request: SecretRequest; outcome: "saved" | "cancelled" }[] = [];
   const service = new SecretService({
     secrets,
     requests,
+    ...(siteLogin ? { siteLogin } : {}),
     now: () => now,
     onResolved: async (request, outcome) => {
       resolved.push({ request, outcome });
@@ -106,6 +110,91 @@ test("requests once and saves submitted values for the linked user", async () =>
   ]);
   assert.equal(harness.requests.list().length, 0);
   assert.deepEqual(harness.resolved, [{ request: first.request, outcome: "saved" }]);
+});
+
+test("routes site login fields to the login intake instead of the shell secret store", async () => {
+  const captured: {
+    readonly userId: string;
+    readonly service: string;
+    readonly values: Readonly<Record<string, string>>;
+    readonly updatedAt: string;
+  }[] = [];
+  const siteLogin: SecretSiteLoginIntake = {
+    claims: (request) => request.fields.some((field) => field.key === "loginUrl"),
+    async save(request, values, updatedAt) {
+      captured.push({
+        userId: request.userId,
+        service: request.service,
+        values,
+        updatedAt,
+      });
+      return true;
+    },
+  };
+  const harness = createHarness(undefined, siteLogin);
+  const requested = await harness.service.createPending({
+    ...draft,
+    service: "example",
+    label: "Example login",
+    fields: [
+      { key: "loginUrl", label: "Login URL" },
+      { key: "username", label: "Username" },
+      { key: "password", label: "Password" },
+    ],
+  });
+  if (requested.kind !== "requested") assert.fail("expected a requested outcome");
+
+  const outcome = await harness.service.complete(requested.request.requestId, "123", {
+    loginUrl: "https://example.com/login",
+    username: "alice",
+    password: "correct horse battery staple",
+  });
+
+  assert.equal(outcome.kind, "saved");
+  assert.deepEqual(harness.secrets.saved, []);
+  assert.deepEqual(captured, [
+    {
+      userId: "123",
+      service: "example",
+      values: {
+        loginUrl: "https://example.com/login",
+        username: "alice",
+        password: "correct horse battery staple",
+      },
+      updatedAt: "2026-11-22T00:00:00.000Z",
+    },
+  ]);
+  assert.equal(harness.requests.list().length, 0);
+  assert.deepEqual(harness.resolved, [{ request: requested.request, outcome: "saved" }]);
+});
+
+test("keeps the request when the login intake rejects invalid fields", async () => {
+  const siteLogin: SecretSiteLoginIntake = {
+    claims: () => true,
+    async save() {
+      return false;
+    },
+  };
+  const harness = createHarness(undefined, siteLogin);
+  const requested = await harness.service.createPending({
+    ...draft,
+    fields: [
+      { key: "loginUrl", label: "Login URL" },
+      { key: "username", label: "Username" },
+      { key: "password", label: "Password" },
+    ],
+  });
+  if (requested.kind !== "requested") assert.fail("expected a requested outcome");
+
+  const outcome = await harness.service.complete(requested.request.requestId, "123", {
+    loginUrl: "not a url",
+    username: "alice",
+    password: "secret",
+  });
+
+  assert.equal(outcome.kind, "invalid");
+  assert.equal(harness.requests.list().length, 1);
+  assert.deepEqual(harness.resolved, []);
 });
 
 test("allows different workers to request the same service", async () => {

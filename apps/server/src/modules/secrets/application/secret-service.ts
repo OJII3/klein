@@ -68,9 +68,19 @@ export interface SecretRequestIntake {
   requestSecret(draft: SecretRequestDraft): Promise<SecretRequestOutcome>;
 }
 
+export interface SecretSiteLoginIntake {
+  claims(request: SecretRequest): boolean;
+  save(
+    request: SecretRequest,
+    values: Readonly<Record<string, string>>,
+    updatedAt: string,
+  ): Promise<boolean>;
+}
+
 export interface SecretServiceDependencies {
   readonly secrets: SecretStore;
   readonly requests: SecretRequestStore;
+  readonly siteLogin?: SecretSiteLoginIntake;
   readonly onResolved?: (request: SecretRequest, outcome: "saved" | "cancelled") => Promise<void>;
   readonly now?: () => Date;
   readonly logger?: Logger;
@@ -177,12 +187,31 @@ export class SecretService implements SecretRequestLifecycle, SecretQuery {
     const valueProblem = validateValues(pending.request, values);
     if (valueProblem) return { kind: "invalid", message: valueProblem };
 
+    const updatedAt = this.now().toISOString();
+    if (this.dependencies.siteLogin?.claims(pending.request)) {
+      const saved = await this.dependencies.siteLogin.save(pending.request, values, updatedAt);
+      if (!saved) {
+        return { kind: "invalid", message: "The site login fields are invalid." };
+      }
+      await this.dependencies.requests.remove(requestId);
+      await this.notify(pending.request, "saved");
+      return {
+        kind: "saved",
+        secret: {
+          service: pending.request.service,
+          label: pending.request.label,
+          fields: pending.request.fields,
+          updatedAt,
+        },
+      };
+    }
+
     const secret = await this.dependencies.secrets.save(pending.request.userId, {
       service: pending.request.service,
       label: pending.request.label,
       fields: pending.request.fields,
       values,
-      updatedAt: this.now().toISOString(),
+      updatedAt,
     });
     await this.dependencies.requests.remove(requestId);
     await this.notify(pending.request, "saved");

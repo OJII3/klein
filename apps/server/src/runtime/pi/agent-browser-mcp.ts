@@ -50,18 +50,25 @@ export function migrateLegacyAgentBrowserProfile(
   return profileDirectory;
 }
 
+export function createAgentBrowserEnvironment(
+  userId: string,
+  profileDirectory: string,
+): Readonly<Record<string, string>> {
+  return {
+    AGENT_BROWSER_SESSION: `discord-user-${userEnvironmentKey(userId)}`,
+    AGENT_BROWSER_PROFILE: profileDirectory,
+    AGENT_BROWSER_NAMESPACE,
+    AGENT_BROWSER_CONTENT_BOUNDARIES: "1",
+    AGENT_BROWSER_MAX_OUTPUT: String(MAX_PAGE_OUTPUT_CHARS),
+    AGENT_BROWSER_IDLE_TIMEOUT_MS: String(DAEMON_IDLE_TIMEOUT_MS),
+  };
+}
+
 export function createAgentBrowserMcpConfig(userId: string, profileDirectory: string) {
   return {
     command: "agent-browser",
     args: ["mcp", "--tools", "core"],
-    env: {
-      AGENT_BROWSER_SESSION: `discord-user-${userEnvironmentKey(userId)}`,
-      AGENT_BROWSER_PROFILE: profileDirectory,
-      AGENT_BROWSER_NAMESPACE,
-      AGENT_BROWSER_CONTENT_BOUNDARIES: "1",
-      AGENT_BROWSER_MAX_OUTPUT: String(MAX_PAGE_OUTPUT_CHARS),
-      AGENT_BROWSER_IDLE_TIMEOUT_MS: String(DAEMON_IDLE_TIMEOUT_MS),
-    },
+    env: createAgentBrowserEnvironment(userId, profileDirectory),
     exposure: "deferred",
     description:
       "Drive a real headless Chrome browser: open pages, read them, click, fill forms, wait for content, and take screenshots.",
