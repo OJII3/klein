@@ -1538,7 +1538,7 @@ async function createOfflineContextCapture(options: {
     refreshOnCreate: false,
   });
 
-  for (const provider of ["opencode-go", "opencode", "google", "mistral", "anthropic", "openai"]) {
+  for (const provider of ["opencode-go", "opencode", "google", "anthropic", "openai"]) {
     await modelRuntime.setRuntimeApiKey(provider, "inspect-dummy-key");
   }
 
@@ -1742,9 +1742,6 @@ function resolveSafeOfflineModel(
   } catch {
     if (provider === "google") {
       return resolveConfiguredModel("google", "gemini-2.5-flash", runtime);
-    }
-    if (provider === "mistral") {
-      return resolveConfiguredModel("mistral", "deepseek-v4-1-flash-1017", runtime);
     }
     return resolveConfiguredModel("opencode-go", "deepseek-v4.1-flash", runtime);
   }

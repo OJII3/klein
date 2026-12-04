@@ -37,23 +37,6 @@ test("reads Google spend from opencode-usage when credentials are available", ()
   assert.ok(provider instanceof OpenCodeUsageProvider);
 });
 
-test("estimates Mistral spend when opencode-usage credentials are missing", () => {
-  const provider = resolveUsageProvider(createInput({ provider: "mistral" }));
-
-  assert.ok(provider instanceof EstimatedUsageProvider);
-});
-
-test("reads Mistral spend from opencode-usage when credentials are available", () => {
-  const provider = resolveUsageProvider(
-    createInput({
-      provider: "mistral",
-      usage: USAGE_CREDENTIALS,
-    }),
-  );
-
-  assert.ok(provider instanceof OpenCodeUsageProvider);
-});
-
 test("reads OpenCode Go usage when the API key is available", () => {
   const provider = resolveUsageProvider(
     createInput({ provider: "opencode-go", openCodeGoApiKey: "opencode-api-key" }),

@@ -35,22 +35,18 @@ test("refreshes the catalog once when a configured model is missing", async () =
   const refreshes: { providers?: readonly string[]; force?: boolean }[] = [];
   const catalog = {
     getModel: (provider: string, modelId: string) =>
-      refreshed && provider === "mistral" && modelId === "deepseek-v4-1-flash-1017"
-        ? model
-        : undefined,
+      refreshed && provider === "google" && modelId === "gemini-2.5-flash" ? model : undefined,
     refresh: async (options: { providers?: readonly string[]; force?: boolean }) => {
       refreshes.push(options);
       refreshed = true;
     },
   };
 
-  await ensureConfiguredModels(catalog, [
-    { provider: "mistral", model: "deepseek-v4-1-flash-1017" },
-  ]);
+  await ensureConfiguredModels(catalog, [{ provider: "google", model: "gemini-2.5-flash" }]);
 
   assert.equal(refreshes.length, 1);
   assert.equal(refreshes[0]?.force, true);
-  assert.deepEqual(refreshes[0]?.providers, ["mistral"]);
+  assert.deepEqual(refreshes[0]?.providers, ["google"]);
 });
 
 test("fails with the models still missing after refreshing the catalog", async () => {
@@ -61,23 +57,23 @@ test("fails with the models still missing after refreshing the catalog", async (
 
   await assert.rejects(
     ensureConfiguredModels(catalog, [
-      { provider: "mistral", model: "deepseek-v4-1-flash-1017" },
-      { provider: "mistral", model: "deepseek-v4-1-flash-1017" },
+      { provider: "google", model: "gemini-2.5-flash" },
+      { provider: "google", model: "gemini-2.5-flash" },
       { provider: "opencode-go", model: "does-not-exist" },
     ]),
-    /Configured Pi model was not found after refreshing the catalog: mistral\/deepseek-v4-1-flash-1017, opencode-go\/does-not-exist$/,
+    /Configured Pi model was not found after refreshing the catalog: google\/gemini-2.5-flash, opencode-go\/does-not-exist$/,
   );
 });
 
 test("reports why the catalog refresh failed", async () => {
   const catalog = {
     getModel: () => undefined,
-    refresh: async () => ({ errors: new Map([["mistral", new Error("404 Not Found")]]) }),
+    refresh: async () => ({ errors: new Map([["google", new Error("404 Not Found")]]) }),
   };
 
   await assert.rejects(
-    ensureConfiguredModels(catalog, [{ provider: "mistral", model: "deepseek-v4-1-flash-1017" }]),
-    /catalog refresh failed: mistral: 404 Not Found/,
+    ensureConfiguredModels(catalog, [{ provider: "google", model: "gemini-2.5-flash" }]),
+    /catalog refresh failed: google: 404 Not Found/,
   );
 });
 

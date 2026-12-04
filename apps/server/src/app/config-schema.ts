@@ -46,11 +46,7 @@ const McpPermissionsSchema = Type.Object(
   { additionalProperties: false },
 );
 
-const LlmProviderSchema = Type.Union([
-  Type.Literal("opencode-go"),
-  Type.Literal("google"),
-  Type.Literal("mistral"),
-]);
+const LlmProviderSchema = Type.Union([Type.Literal("opencode-go"), Type.Literal("google")]);
 
 const LlmModelConfigurationProperties = {
   provider: LlmProviderSchema,

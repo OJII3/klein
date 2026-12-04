@@ -35,7 +35,7 @@ test("keeps configured values", () => {
         idleSeconds: 30,
         maxBatchAgeSeconds: 60,
         maxBatchMessages: 8,
-        llm: { provider: "mistral", model: "memory-model", thinkingLevel: "low" },
+        llm: { provider: "google", model: "memory-model", thinkingLevel: "low" },
       },
       minecraft: { enabled: false },
     },
@@ -47,7 +47,7 @@ test("keeps configured values", () => {
     idleSeconds: 30,
     maxBatchAgeSeconds: 60,
     maxBatchMessages: 8,
-    llm: { provider: "mistral", model: "memory-model", thinkingLevel: "low" },
+    llm: { provider: "google", model: "memory-model", thinkingLevel: "low" },
   });
 });
 

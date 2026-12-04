@@ -160,10 +160,6 @@
             {
               "type": "string",
               "const": "google"
-            },
-            {
-              "type": "string",
-              "const": "mistral"
             }
           ]
         },
@@ -231,10 +227,6 @@
                 {
                   "type": "string",
                   "const": "google"
-                },
-                {
-                  "type": "string",
-                  "const": "mistral"
                 }
               ]
             },
@@ -377,10 +369,6 @@
                     {
                       "type": "string",
                       "const": "google"
-                    },
-                    {
-                      "type": "string",
-                      "const": "mistral"
                     }
                   ]
                 },
@@ -511,10 +499,6 @@
                     {
                       "type": "string",
                       "const": "google"
-                    },
-                    {
-                      "type": "string",
-                      "const": "mistral"
                     }
                   ]
                 },
@@ -607,10 +591,6 @@
                         {
                           "type": "string",
                           "const": "google"
-                        },
-                        {
-                          "type": "string",
-                          "const": "mistral"
                         }
                       ]
                     },
@@ -898,10 +878,6 @@
                     {
                       "type": "string",
                       "const": "google"
-                    },
-                    {
-                      "type": "string",
-                      "const": "mistral"
                     }
                   ]
                 },

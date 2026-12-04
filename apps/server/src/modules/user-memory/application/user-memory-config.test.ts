@@ -27,7 +27,7 @@ test("keeps the configured directory and model", () => {
       userMemory: {
         enabled: true,
         directory: "custom/user-memory",
-        llm: { provider: "mistral", model: "user-memory-model", thinkingLevel: "low" },
+        llm: { provider: "google", model: "user-memory-model", thinkingLevel: "low" },
       },
     },
   });
@@ -35,7 +35,7 @@ test("keeps the configured directory and model", () => {
   assert.deepEqual(resolveUserMemoryConfig(config), {
     enabled: true,
     directory: "custom/user-memory",
-    llm: { provider: "mistral", model: "user-memory-model", thinkingLevel: "low" },
+    llm: { provider: "google", model: "user-memory-model", thinkingLevel: "low" },
   });
 });
 

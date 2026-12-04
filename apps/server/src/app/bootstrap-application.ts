@@ -213,9 +213,6 @@ export async function bootstrapApplication(): Promise<void> {
     : undefined;
   const modelRuntime = await createPiModelRuntime(agentDir);
   const providersInUse = new Set(modelsInUse.map((model) => model.provider));
-  if (providersInUse.has("mistral") && !(await modelRuntime.checkAuth("mistral"))) {
-    throw new Error("MISTRAL_API_KEY is required");
-  }
   if (providersInUse.has("google") && !(await modelRuntime.checkAuth("google"))) {
     throw new Error("GEMINI_API_KEY is required");
   }
