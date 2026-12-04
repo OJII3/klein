@@ -673,3 +673,30 @@ test("exposes watch tools in every session with the session scope", async () => 
   );
   assert.equal(store.created.at(-1)?.accessScope, "public");
 });
+
+test("adds host_tools only to owner conversations with a command probe", () => {
+  const probe = { locate: () => "worker-path" as const };
+  const toolsFor = (ownerFeaturesAllowed: boolean, hostCommandProbe = probe) =>
+    createDiscordAgentTools({
+      analyzeImage: async () => "",
+      channelApi: createStubDiscordChannelApi(),
+      channelId: "channel-123",
+      hostCommandProbe,
+      ownerFeaturesAllowed,
+      ownerUserId: "123",
+      watchCheckRunner: silentWatchCheckRunner,
+    });
+
+  assert.ok(toolsFor(true).some((tool) => tool.name === "host_tools"));
+  assert.ok(!toolsFor(false).some((tool) => tool.name === "host_tools"));
+  assert.ok(
+    !createDiscordAgentTools({
+      analyzeImage: async () => "",
+      channelApi: createStubDiscordChannelApi(),
+      channelId: "channel-123",
+      ownerFeaturesAllowed: true,
+      ownerUserId: "123",
+      watchCheckRunner: silentWatchCheckRunner,
+    }).some((tool) => tool.name === "host_tools"),
+  );
+});

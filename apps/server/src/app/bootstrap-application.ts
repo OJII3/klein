@@ -36,7 +36,12 @@ import { CodingBackendRegistry } from "@modules/coding/application/coding-backen
 import { createWatchFetchTool } from "@runtime/pi/watch-fetch-tool";
 import { createWatchGitHubApiTool } from "@runtime/pi/watch-github-tool";
 import { runSandboxedCommand } from "@runtime/pi/user-shell-sandbox";
-import { hostHomeDirectory, resolveWorkerShell, runHostCommand } from "@runtime/pi/worker-shell";
+import {
+  hostHomeDirectory,
+  hostShellEnvironment,
+  resolveWorkerShell,
+  runHostCommand,
+} from "@runtime/pi/worker-shell";
 import { PiSharedMemoryAgent } from "@runtime/pi/pi-shared-memory-agent";
 import { PiUserMemoryAgent } from "@runtime/pi/pi-user-memory-agent";
 import { PiVoiceTranscriptQueueSelector } from "@runtime/pi/pi-voice-transcript-queue-selector";
@@ -55,6 +60,7 @@ import { FileDiscordChannelRuleStore } from "@modules/discord/infrastructure/fil
 import { FileDiscordDmAccessRequestStore } from "@modules/discord/infrastructure/file-discord-dm-access-request-store";
 import { FileDiscordDmAccessStore } from "@modules/discord/infrastructure/file-discord-dm-access-store";
 import { FileDiscordUserStore } from "@modules/discord/infrastructure/file-discord-user-store";
+import { PathHostCommandProbe } from "@modules/host-tooling/infrastructure/path-host-command-probe";
 import { SharedMemoryCoordinator } from "@modules/shared-memory/application/shared-memory-coordinator";
 import { resolveSharedMemoryConfig } from "@modules/shared-memory/application/shared-memory-config";
 import { MarkdownSharedMemoryStore } from "@modules/shared-memory/infrastructure/markdown-shared-memory-store";
@@ -498,6 +504,9 @@ export async function bootstrapApplication(): Promise<void> {
   ) => {
     const ownerFeaturesAllowed = isOwnerAccessScope(accessScope, ownerUserId);
     const scope = parseAccessScope(accessScope);
+    const hostCommandProbe = ownerFeaturesAllowed
+      ? new PathHostCommandProbe(hostShellEnvironment(process.env, hostHomeDirectory()).PATH)
+      : undefined;
     return DiscordAgent.create(piAgentFactory, channelId, systemPrompt, {
       accessScope: scope,
       handoffContext,
@@ -511,6 +520,7 @@ export async function bootstrapApplication(): Promise<void> {
           channelApi: discordService,
           channelId,
           discordUserDirectory,
+          hostCommandProbe,
           ownerFeaturesAllowed,
           ownerUserId,
           requesterUserId: toolContext.requesterId,
