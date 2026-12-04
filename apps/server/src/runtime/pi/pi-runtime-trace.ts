@@ -8,8 +8,6 @@ import type {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 
-import type { PiUsageReporter } from "./pi-usage-reporter";
-
 const BLOCKED_SESSION_ENTRY_TYPE = "klein-provider-http-400";
 
 export interface PiTraceSession {
@@ -28,7 +26,6 @@ export interface PiTraceSession {
 
 export interface PiRuntimeTraceOptions {
   readonly now?: () => number;
-  readonly usageReporter?: Pick<PiUsageReporter, "recordAssistantMessage">;
 }
 
 /** Observe Pi without recording prompts, tool arguments, or HTTP headers. */
@@ -53,14 +50,12 @@ export class PiRuntimeTrace {
   private unsubscribe?: () => void;
   private session?: PiTraceSession;
   private readonly now: () => number;
-  private readonly usageReporter?: Pick<PiUsageReporter, "recordAssistantMessage">;
 
   constructor(
     private readonly logger: Logger,
     options: PiRuntimeTraceOptions = {},
   ) {
     this.now = options.now ?? (() => performance.now());
-    this.usageReporter = options.usageReporter;
   }
 
   readonly extension: ExtensionFactory = (pi) => {
@@ -246,9 +241,6 @@ export class PiRuntimeTrace {
       }
       case "message_end":
         if (event.message.role === "assistant") {
-          if (this.sessionId) {
-            this.usageReporter?.recordAssistantMessage(this.sessionId, event.message);
-          }
           this.log("pi_llm_completed", {
             provider: event.message.provider,
             model: event.message.model,

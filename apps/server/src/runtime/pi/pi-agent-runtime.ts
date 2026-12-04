@@ -95,7 +95,6 @@ import {
 } from "./pi-model-runtime";
 import type { PiTool } from "./pi-tool";
 import { PiRuntimeTrace } from "./pi-runtime-trace";
-import type { PiUsageReporter } from "./pi-usage-reporter";
 import { excludedSkillNamesFor } from "./skill-availability";
 import { createSkillReadTool } from "./skill-read-tool";
 import { ToolAuthorization, type ToolPermissions } from "./tool-permissions";
@@ -137,7 +136,6 @@ export interface PiAgentFactoryOptions {
   };
   readonly logger: Logger;
   readonly watchToolCatalog?: WatchToolCatalog;
-  readonly usageReporter?: PiUsageReporter;
   readonly extraExtensions?: readonly ExtensionFactory[];
   readonly onSessionCreated?: (
     session: AgentSession,
@@ -822,7 +820,6 @@ export function createPiAgentFactory({
   skillsDirectories = DEFAULT_SKILLS_DIRECTORIES,
   permissions,
   watchToolCatalog,
-  usageReporter,
   extraExtensions,
   onSessionCreated,
 }: PiAgentFactoryOptions): AgentFactory<PiTool> {
@@ -852,7 +849,6 @@ export function createPiAgentFactory({
           role: options.role.kind,
           sessionKey: options.sessionKey,
         }),
-        { usageReporter },
       );
       const linkedUserId = accessScopeUserId(parseAccessScope(options.accessScope));
       const userEnvironment = linkedUserId
