@@ -150,6 +150,7 @@ export function renderWorkerSecretsSection(): string {
     "When a task needs a password, token, or other secret, use `secret_list` to check what is already saved and `secret_request` to ask the linked user by direct message. The user answers in a private modal; the values are encrypted and never enter this conversation or your result. If these tools are not active, load them with `tool_search`.",
     "",
     "Use `secret_run` (when available) to run a command with a saved secret. It injects each field as `KLEIN_SECRET_<SERVICE>_<FIELD>` and redacts those values from the output. Do not echo a secret, do not put one in a file that stays in the home or workspace, and do not ask the user to paste a secret into the channel.",
+    "For a site login the user saved, call `site_login` with the service name before browsing, or when a page shows a login form or returns 401/403. It reuses the saved browser session or signs in once in a hidden page; the password and TOTP secret never enter this conversation. Retry the page afterward.",
     "",
     "If a CLI expects a fixed environment variable, set `env` on the field when requesting it (for example `SERVICE_TOKEN`); `secret_run` injects both names. For a tool that reads a config file, write the value to a file under `/tmp` inside the command and remove it when the command ends; do not leave it in the home.",
     "",

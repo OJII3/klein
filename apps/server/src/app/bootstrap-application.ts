@@ -26,6 +26,7 @@ import { SlackAgent } from "@agents/slack/slack-agent";
 import { SLACK_SURFACE_INSTRUCTIONS } from "@agents/slack/slack-prompt";
 import { createSlackAgentTools } from "@agents/slack/slack-tools";
 import { createSecretTools } from "@agents/tools/secrets";
+import { createSiteLoginTools } from "@agents/tools/site-login";
 import {
   createPiAgentFactory,
   createPiModelRuntime,
@@ -36,7 +37,18 @@ import { PiStandaloneSessionRunner } from "@runtime/pi/pi-standalone-session-run
 import { createPiMinimalAgentFactory } from "@runtime/pi/pi-minimal-agent-factory";
 import { resolveSkillAudienceCapabilities } from "@runtime/pi/skill-availability";
 import { createPiCodingBackend } from "@modules/coding/infrastructure/pi/pi-coding-backend";
+import {
+  SiteLoginService,
+  saveSiteLoginFromSecret,
+} from "@modules/site-login/application/site-login-service";
+import { isSiteLoginSecretFields } from "@modules/site-login/domain/site-login";
+import { CdpSiteLoginBrowser } from "@modules/site-login/infrastructure/cdp-site-login-browser";
+import { FileSiteLoginStore } from "@modules/site-login/infrastructure/file-site-login-store";
 import { CodingBackendRegistry } from "@modules/coding/application/coding-backend-registry";
+import {
+  agentBrowserProfileDirectory,
+  createAgentBrowserEnvironment,
+} from "@runtime/pi/agent-browser-mcp";
 import { createWatchFetchTool } from "@runtime/pi/watch-fetch-tool";
 import { createWatchGitHubApiTool } from "@runtime/pi/watch-github-tool";
 import { runSandboxedCommand } from "@runtime/pi/user-shell-sandbox";
@@ -355,9 +367,22 @@ export async function bootstrapApplication(): Promise<void> {
     }),
   ]);
   let workerAgentCoordinator!: WorkerAgentCoordinator;
+  const siteLoginStore = new FileSiteLoginStore(agentDir);
   const secretService = new SecretService({
     secrets: new FileSecretStore(agentDir, logger),
     requests: new FileSecretRequestStore(resolve(stateDir, "secret-requests.json")),
+    siteLogin: {
+      claims: (request) => isSiteLoginSecretFields(request.fields),
+      save: (request, values, updatedAt) =>
+        saveSiteLoginFromSecret(
+          siteLoginStore,
+          request.userId,
+          request.service,
+          values,
+          updatedAt,
+          new Date(),
+        ),
+    },
     onResolved: async (request, outcome) => {
       const scope = parseAccessScope(request.accessScope);
       if (!scope) return;
@@ -368,7 +393,9 @@ export async function bootstrapApplication(): Promise<void> {
         },
         request.workerId,
         outcome === "saved"
-          ? `Secret "${request.label}" (${request.service}) was saved. Use secret_list to confirm it and secret_run to use it.`
+          ? isSiteLoginSecretFields(request.fields)
+            ? `Login "${request.label}" (${request.service}) was saved. Use site_login to use it; the credentials stay out of shell commands and this conversation.`
+            : `Secret "${request.label}" (${request.service}) was saved. Use secret_list to confirm it and secret_run to use it.`
           : `Secret "${request.label}" (${request.service}) input was cancelled. Use secret_request to ask again if needed.`,
       );
       if (!sent) {
@@ -429,6 +456,16 @@ export async function bootstrapApplication(): Promise<void> {
         environment: workerEnvironment,
         homeDirectory: hostHomeDirectory(),
       });
+      const siteLoginService = new SiteLoginService({
+        logins: siteLoginStore,
+        browser: new CdpSiteLoginBrowser({
+          environment: createAgentBrowserEnvironment(
+            workerUserId,
+            agentBrowserProfileDirectory(workerEnvironment),
+          ),
+        }),
+        logger,
+      });
       return [
         ...workerTools,
         ...createSecretTools({
@@ -443,6 +480,7 @@ export async function bootstrapApplication(): Promise<void> {
               ? runHostCommand(workerShell.homeDirectory, command, options)
               : runSandboxedCommand(workerEnvironment, command, options),
         }),
+        ...createSiteLoginTools({ logins: siteLoginService, userId: workerUserId }),
       ];
     },
     onResult: (delivery) =>

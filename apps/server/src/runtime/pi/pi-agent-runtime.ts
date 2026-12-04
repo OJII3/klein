@@ -942,7 +942,10 @@ export function createPiAgentFactory({
       ].filter(
         (tool) =>
           authorization.allowsTool(tool.name) &&
-          (tool.name !== "secret_run" || authorization.allowsTool("bash")),
+          (tool.name !== "secret_run" || authorization.allowsTool("bash")) &&
+          (tool.name !== "site_login" ||
+            (enablesAgentBrowser(options.role, linkedUserId) &&
+              authorization.allowsServer(AGENT_BROWSER_MCP_SERVER_NAME))),
       );
       assertSurfaceToolsAllowed(options.role, customTools);
       const policy = resolveAgentPolicy(options.role);
