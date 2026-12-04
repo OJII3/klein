@@ -41,6 +41,7 @@ import { DiscordUserDirectory } from "@modules/discord/application/discord-user-
 import type { DiscordMessage } from "@modules/discord/domain/discord-message";
 import { FileDiscordUserStore } from "@modules/discord/infrastructure/file-discord-user-store";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
+import { PathHostCommandProbe } from "@modules/host-tooling/infrastructure/path-host-command-probe";
 import { FileScheduledTaskStore } from "@modules/scheduling/infrastructure/file-scheduled-task-store";
 import { QuickJsWatchCheckRunner } from "@modules/scheduling/infrastructure/quickjs-watch-check-runner";
 import { MarkdownUserMemoryStore } from "@modules/user-memory/infrastructure/markdown-user-memory-store";
@@ -53,6 +54,7 @@ import {
   resolveConfiguredModel,
 } from "./pi-agent-runtime";
 import { TURN_CONTEXT_CUSTOM_TYPE } from "./pi-turn-context";
+import { hostHomeDirectory, hostShellEnvironment } from "./worker-shell";
 import {
   buildLinearBranchBeforeEntry,
   serializeSessionEntriesToJsonl,
@@ -1424,6 +1426,9 @@ async function executeSessionSlice(
           analyzeImage: toolContext.analyzeImage,
           channelApi,
           channelId,
+          hostCommandProbe: ownerFeaturesAllowed
+            ? new PathHostCommandProbe(hostShellEnvironment(process.env, hostHomeDirectory()).PATH)
+            : undefined,
           ownerFeaturesAllowed,
           ownerUserId,
           requesterUserId: toolContext.requesterId,

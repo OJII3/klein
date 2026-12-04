@@ -66,6 +66,7 @@ export function renderWorkerDelegationSection(options: WorkerDelegationPromptOpt
   if (options.shell === "host") {
     workerOnlyCapabilities.push(
       "- An unsandboxed shell (`bash`) on this machine: run commands as Klein's user in the host home, with access to the host's repositories, dotfiles, installed CLIs, and machine settings.",
+      "- The host has many installed command-line tools whose names are not in this prompt. Before asking the owner how to do something on this machine, call `host_tools` through `codemode` to see which tools exist.",
     );
   } else if (options.shell === "sandbox") {
     workerOnlyCapabilities.push(
