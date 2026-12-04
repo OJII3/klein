@@ -24,6 +24,8 @@ import type {
   UserMemoryStore,
 } from "../ports/user-memory-store";
 
+export const USER_MEMORY_HISTORY_WRITE_LIMIT = 40;
+
 export class MarkdownUserMemoryStore
   implements UserMemoryStore, UserMemoryReader, UserMemoryEditor
 {
@@ -149,7 +151,7 @@ export class MarkdownUserMemoryStore
       impression,
       updatedAt: new Date().toISOString(),
       facts: resolveSection(patch.facts, existing?.facts, "facts"),
-      history: resolveSection(patch.history, existing?.history, "history"),
+      history: trimHistory(resolveSection(patch.history, existing?.history, "history")),
       inCommon: resolveSection(patch.inCommon, existing?.inCommon, "inCommon"),
       strengthening: resolveSection(patch.strengthening, existing?.strengthening, "strengthening"),
       recent: resolveSection(patch.recent, existing?.recent, "recent"),
@@ -177,6 +179,14 @@ export class MarkdownUserMemoryStore
     );
     return current;
   }
+}
+
+function trimHistory(history: string): string {
+  const bullets = history.split("\n").filter((line) => /^\s*[-*]\s+/u.test(line));
+  if (bullets.length <= USER_MEMORY_HISTORY_WRITE_LIMIT) return history;
+  return ["- (earlier history trimmed)", ...bullets.slice(-USER_MEMORY_HISTORY_WRITE_LIMIT)].join(
+    "\n",
+  );
 }
 
 function resolveOptionalText(

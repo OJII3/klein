@@ -49,6 +49,11 @@ Keep existing content unless the messages correct or extend it. Preserve the fro
 
 Keep Recent to at most 5 bullets of current interests and recent events. Move stale entries to History instead of keeping them in Recent, and do not duplicate facts there.
 
+Compact the file as you update it:
+- History holds at most the 15 most recent entries. When there are more, fold the older entries into at most 5 dated digest lines that each cover a date range (for example "- 2026-01-01..2026-01-31: ..."), keeping the newest 15 entries individually.
+- Merge related events from the same day into one History entry. Do not append a History line for trivial chatter.
+- Facts are deduplicated by key and updated in place; keep at most 30 lines.
+
 Use read to inspect the file. Use write for a complete rewrite or edit for a targeted replacement. Do not create or modify any other file. When nothing durable should change, leave the file untouched and reply "no change".`;
 
 export interface UserMemoryAgentSession {

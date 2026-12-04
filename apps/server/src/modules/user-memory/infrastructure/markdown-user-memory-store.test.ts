@@ -5,7 +5,10 @@ import test from "node:test";
 
 import { createTempDir } from "../../../testing/temp-dir";
 import { renderUserMemory } from "../domain/user-memory-format";
-import { MarkdownUserMemoryStore } from "./markdown-user-memory-store";
+import {
+  MarkdownUserMemoryStore,
+  USER_MEMORY_HISTORY_WRITE_LIMIT,
+} from "./markdown-user-memory-store";
 
 const userId = "123456789012345678";
 const username = "alice";
@@ -310,4 +313,23 @@ test("renders the documented section headings and front matter order", async () 
       "",
     ].join("\n"),
   );
+});
+
+test("trims History to the newest 40 bullet entries on write", async () => {
+  await using temp = await createTempDir("klein-user-memory-");
+  const store = new MarkdownUserMemoryStore(temp.path);
+  const history = Array.from(
+    { length: 45 },
+    (_, index) => `- 2026-01-01: entry ${String(index + 1).padStart(2, "0")}`,
+  ).join("\n");
+
+  const memory = await store.update(userId, identity, { history });
+  const lines = memory.history.split("\n");
+
+  assert.equal(USER_MEMORY_HISTORY_WRITE_LIMIT, 40);
+  assert.equal(lines.length, 41);
+  assert.equal(lines[0], "- (earlier history trimmed)");
+  assert.match(lines[1] ?? "", /entry 06/u);
+  assert.match(lines.at(-1) ?? "", /entry 45/u);
+  assert.doesNotMatch(memory.history, /entry 05/u);
 });

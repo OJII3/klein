@@ -5,6 +5,7 @@ import test from "node:test";
 import type { WorkerInfo, WorkerStartInput } from "@agents/core/worker-agent";
 import { DEFAULT_PROACTIVE_PREFERENCES } from "@modules/proactivity/domain/proactive-preference";
 import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
+import type { UserMemory } from "@modules/user-memory/domain/user-memory";
 import type { AccessScope } from "@shared/access";
 
 import { createTempDir } from "../../../testing/temp-dir";
@@ -13,6 +14,7 @@ import { FileInitiativeGoalStore } from "../infrastructure/file-initiative-goal-
 import { FilePlannerStateStore } from "../infrastructure/file-planner-state-store";
 import type { ResolvedInitiativeConfig } from "./initiative-config";
 import { InitiativeCoordinator, type InitiativeCoordinatorOptions } from "./initiative-coordinator";
+import type { InitiativePlannerInput } from "./initiative-planner";
 
 const NOW = Date.parse("2026-11-21T12:00:00+09:00");
 const CHANNEL_ID = "channel-1";
@@ -37,6 +39,40 @@ test("creates a goal after idle planning and does not repeat the same messages",
 
   await harness.coordinator.planDueChannels(NOW);
   assert.equal(harness.plannerCalls, 1);
+});
+
+test("passes a budgeted user memory without the full-read hint to the planner", async () => {
+  await using temp = await createTempDir("klein-initiative-");
+  const history = Array.from(
+    { length: 1_000 },
+    (_, index) => `- 2026-01-01: history entry ${String(index + 1).padStart(4, "0")}`,
+  ).join("\n");
+  const userMemory: UserMemory = {
+    discordId: "alice",
+    displayName: "Alice",
+    summary: "summary",
+    impression: 0,
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    facts: "- favorite: Bun",
+    history,
+    inCommon: "なし",
+    strengthening: "なし",
+    recent: "- TypeScriptに興味がある",
+  };
+  const harness = await createHarness(temp.path, {
+    channelState: makeChannelState(NOW - 31 * 60 * 1_000),
+    messages: [makeMessage("m1")],
+    proposals: [makeProposal()],
+    userMemory,
+  });
+
+  await harness.coordinator.planDueChannels(NOW);
+
+  const plannerInput = harness.plannerInputs[0];
+  assert.ok(plannerInput?.userMemory);
+  assert.ok(plannerInput.userMemory.length <= 2_000);
+  assert.match(plannerInput.userMemory, /earlier entries omitted/u);
+  assert.doesNotMatch(plannerInput.userMemory, /user_memory_get/u);
 });
 
 test("does not plan while the channel is still active", async () => {
@@ -347,6 +383,7 @@ interface Harness {
   readonly coordinator: InitiativeCoordinator;
   readonly goalStore: FileInitiativeGoalStore;
   readonly plannerCalls: number;
+  readonly plannerInputs: InitiativePlannerInput[];
   readonly startedWorkers: WorkerStartInput[];
   readonly runningWorkers: WorkerInfo[];
 }
@@ -359,12 +396,14 @@ async function createHarness(
     readonly proposals: readonly ReturnType<typeof makeProposal>[];
     readonly approval?: ResolvedInitiativeConfig["approval"];
     readonly startLeadMs?: number;
+    readonly userMemory?: UserMemory;
   },
 ): Promise<Harness> {
   const goalStore = new FileInitiativeGoalStore(join(directory, "goals"));
   const plannerStateStore = new FilePlannerStateStore(join(directory, "planner"));
   const startedWorkers: WorkerStartInput[] = [];
   const runningWorkers: WorkerInfo[] = [];
+  const plannerInputs: InitiativePlannerInput[] = [];
   let plannerCalls = 0;
 
   const options: InitiativeCoordinatorOptions = {
@@ -393,8 +432,9 @@ async function createHarness(
       },
     },
     planner: {
-      async plan() {
+      async plan(plannerInput) {
         plannerCalls += 1;
+        plannerInputs.push(plannerInput);
         return input.proposals;
       },
     },
@@ -432,6 +472,15 @@ async function createHarness(
       },
     },
     ownerUserId: "1",
+    ...(input.userMemory
+      ? {
+          userMemoryStore: {
+            async read() {
+              return input.userMemory;
+            },
+          },
+        }
+      : {}),
     now: () => NOW,
   };
 
@@ -441,6 +490,7 @@ async function createHarness(
     get plannerCalls() {
       return plannerCalls;
     },
+    plannerInputs,
     startedWorkers,
     runningWorkers,
   };
