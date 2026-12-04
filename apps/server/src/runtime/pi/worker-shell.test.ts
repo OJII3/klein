@@ -56,7 +56,6 @@ test("builds a host shell environment from an allowlist", () => {
       DISCORD_BOT_TOKEN: "discord-token",
       OPENCODE_API_KEY: "opencode-key",
       TUNNEL_TOKEN: "tunnel-token",
-      USAGE_TOKEN: "usage-token",
       CONFIG_PATH: "/srv/klein/config.json",
     },
     "/home/klein",
@@ -73,7 +72,6 @@ test("builds a host shell environment from an allowlist", () => {
     "DISCORD_BOT_TOKEN",
     "OPENCODE_API_KEY",
     "TUNNEL_TOKEN",
-    "USAGE_TOKEN",
     "CONFIG_PATH",
     "PI_CODING_AGENT_DIR",
   ]) {

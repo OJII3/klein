@@ -31,7 +31,6 @@ import {
 import { PiStandaloneSessionRunner } from "@runtime/pi/pi-standalone-session-runner";
 import { createPiMinimalAgentFactory } from "@runtime/pi/pi-minimal-agent-factory";
 import { resolveSkillAudienceCapabilities } from "@runtime/pi/skill-availability";
-import { createPiUsageReporterFromEnv } from "@runtime/pi/pi-usage-reporter";
 import { createPiCodingBackend } from "@modules/coding/infrastructure/pi/pi-coding-backend";
 import { CodingBackendRegistry } from "@modules/coding/application/coding-backend-registry";
 import { createWatchFetchTool } from "@runtime/pi/watch-fetch-tool";
@@ -117,7 +116,6 @@ export async function bootstrapApplication(): Promise<void> {
   const profile = await loadProfile(config.profile);
   const logDirectory = resolveLogDirectory(config);
   const logger = createLogger({ filePath: createLogFilePath(logDirectory) });
-  const piUsageReporter = createPiUsageReporterFromEnv({ logger });
   logger.info({ event: "application_starting" }, "Starting Klein");
 
   const agentDir = resolve(config.runtime.agentDir);
@@ -231,7 +229,6 @@ export async function bootstrapApplication(): Promise<void> {
     agentDir,
     logger,
     modelRuntime,
-    usageReporter: piUsageReporter,
   });
   const classifierConfiguration = voiceChatConfig?.classifier;
   const classifierModel = classifierConfiguration
@@ -287,7 +284,6 @@ export async function bootstrapApplication(): Promise<void> {
     modelRuntime,
     sessionMode,
     permissions: config.permissions,
-    usageReporter: piUsageReporter,
     watchToolCatalog,
     onSessionCreated: (session, context) =>
       context.role.kind === "conversation"
@@ -304,7 +300,6 @@ export async function bootstrapApplication(): Promise<void> {
         modelRuntime,
         sessionMode,
         permissions: config.permissions,
-        usageReporter: piUsageReporter,
       })
     : piAgentFactory;
   let discordService!: DiscordJsService;
@@ -688,7 +683,6 @@ export async function bootstrapApplication(): Promise<void> {
   const usageProvider = resolveUsageProvider({
     agentDirectory: agentDir,
     provider: config.llm.provider,
-    usage: credentials.usage,
     openCodeGoApiKey: credentials.openCodeGoApiKey,
   });
   const getMonthlyUsageLimit = usageProvider
@@ -798,7 +792,6 @@ export async function bootstrapApplication(): Promise<void> {
     await agentCoordinator.dispose();
     await evalFeedbackObserver.flush();
     await discordUserDirectory.flush();
-    await piUsageReporter?.shutdown();
     logger.info({ event: "shutdown_completed" }, "Shutdown complete");
     flushLogger(logger);
   };

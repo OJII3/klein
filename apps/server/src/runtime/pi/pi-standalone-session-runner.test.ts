@@ -66,11 +66,10 @@ test("standalone sessions reject surface tools", async () => {
   );
 });
 
-test("records a one-shot completion's usage and session header", async () => {
+test("sends the session header for a one-shot completion", async () => {
   const message = assistantMessage();
   let receivedModel: Model<Api> | undefined;
   const receivedOptions: { maxTokens?: number; sessionId?: string }[] = [];
-  const recorded: { message: AssistantMessage; sessionId: string }[] = [];
   const modelRuntime = await createTestModelRuntime();
   modelRuntime.completeSimple = async (
     model: Model<Api>,
@@ -85,11 +84,6 @@ test("records a one-shot completion's usage and session header", async () => {
     agentDir: "/tmp/klein-agent",
     logger,
     modelRuntime,
-    usageReporter: {
-      recordAssistantMessage(sessionId: string, recordedMessage: AssistantMessage) {
-        recorded.push({ message: recordedMessage, sessionId });
-      },
-    },
   });
 
   const response = await runner.createCompleter("memory-session")(
@@ -102,5 +96,4 @@ test("records a one-shot completion's usage and session header", async () => {
   assert.equal(receivedModel?.headers?.["x-opencode-session"], "memory-session");
   assert.equal(receivedOptions[0]?.maxTokens, 100);
   assert.equal(receivedOptions[0]?.sessionId, "memory-session");
-  assert.deepEqual(recorded, [{ message, sessionId: "memory-session" }]);
 });

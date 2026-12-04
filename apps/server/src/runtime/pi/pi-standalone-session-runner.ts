@@ -24,7 +24,6 @@ import { withOpenCodeSessionHeader } from "./pi-model-runtime";
 import type { PiTool } from "./pi-tool";
 import { readLastAssistantText } from "./pi-assistant-text";
 import { PiRuntimeTrace } from "./pi-runtime-trace";
-import type { PiUsageReporter } from "./pi-usage-reporter";
 
 type ThinkingLevel = NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
 
@@ -38,7 +37,6 @@ export interface PiStandaloneSessionRunnerOptions {
   readonly agentDir: string;
   readonly logger: Logger;
   readonly modelRuntime: ModelRuntime;
-  readonly usageReporter?: Pick<PiUsageReporter, "recordAssistantMessage">;
 }
 
 export interface PiSessionOptions {
@@ -134,7 +132,6 @@ export class PiStandaloneSessionRunner {
         role: "standalone",
         sessionId: options.sessionId,
       }),
-      { usageReporter: this.options.usageReporter },
     );
     trace.attach(session);
 
@@ -154,13 +151,11 @@ export class PiStandaloneSessionRunner {
     options: SimpleStreamOptions | undefined,
     sessionId: string,
   ): Promise<AssistantMessage> {
-    const response = await this.options.modelRuntime.completeSimple(
+    return this.options.modelRuntime.completeSimple(
       withOpenCodeSessionHeader(model, sessionId),
       context,
       { ...options, sessionId },
     );
-    this.options.usageReporter?.recordAssistantMessage(sessionId, response);
-    return response;
   }
 }
 

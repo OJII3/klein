@@ -11,18 +11,12 @@ test("reads the Discord bot token and the optional credentials", () => {
     environment: {
       DISCORD_BOT_TOKEN: BOT_TOKEN,
       TUNNEL_TOKEN: "tunnel-token",
-      USAGE_ENDPOINT: "https://usage.local/ingest",
-      USAGE_TOKEN: "usage-token",
     },
   });
 
   assert.equal(credentials.discordBotToken, BOT_TOKEN);
   assert.equal(credentials.tunnelToken, "tunnel-token");
   assert.equal(credentials.openCodeGoApiKey, undefined);
-  assert.deepEqual(credentials.usage, {
-    endpoint: "https://usage.local/ingest",
-    token: "usage-token",
-  });
 });
 
 test("requires the Discord bot token", () => {
@@ -60,10 +54,9 @@ test("treats empty values as missing", () => {
     modelsInUse: [],
     environment: {
       DISCORD_BOT_TOKEN: BOT_TOKEN,
-      USAGE_ENDPOINT: "https://usage.local/ingest",
-      USAGE_TOKEN: "",
+      TUNNEL_TOKEN: "",
     },
   });
 
-  assert.equal(credentials.usage, undefined);
+  assert.equal(credentials.tunnelToken, undefined);
 });
