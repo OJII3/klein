@@ -3,6 +3,11 @@ import type { Logger } from "pino";
 import type { AgentEvent } from "@agents/core/agent-event";
 import type { AgentTurnProgress } from "@agents/core/agent-runtime";
 import type { WorkerControl, WorkerResult } from "@agents/core/worker-agent";
+import {
+  DEFAULT_WORKER_RESULT_TRANSLATE_LANGUAGE,
+  shouldTranslateWorkerResultText,
+  type WorkerResultTranslator,
+} from "@agents/core/worker-result-translator";
 import type { DiscordConversationAgent } from "@agents/discord/discord-agent";
 import { formatDiscordLocationContext } from "@agents/discord/discord-message-agent-turn";
 import type {
@@ -102,6 +107,8 @@ export interface AgentCoordinatorDependencies {
   readonly inbox: ConversationInboxStore;
   readonly watchCheckRunner: WatchCheckRunner;
   readonly taskCoordinator: TaskCoordinator;
+  readonly workerResultTranslator?: WorkerResultTranslator;
+  readonly workerResultTranslateTargetLanguage?: string;
 }
 
 export class AgentCoordinator {
@@ -260,7 +267,7 @@ export class AgentCoordinator {
       return;
     }
 
-    await this.scheduledTaskDeliveryCoordinator.completeReminderForWorker(
+    const completedReminder = await this.scheduledTaskDeliveryCoordinator.completeReminderForWorker(
       conversationKey.channelId,
       accessScope,
       result.workerId,
@@ -268,11 +275,15 @@ export class AgentCoordinator {
 
     if (!(await this.isWorkerDeliveryAllowed(conversationKey, accessScope))) return;
 
+    const deliveredResult = await this.translateWorkerResult(result, {
+      isReminder: completedReminder,
+    });
+
     let delivered = false;
     await this.sessionManager.runForConversation(conversationKey, async () => {
       if (!this.dependencies.operatingState.isActive()) return;
       await this.sessionManager.runTurn(conversationKey, accessScope, async (agent) => {
-        await agent.promptEvent(createWorkerResultEvent(result));
+        await agent.promptEvent(createWorkerResultEvent(deliveredResult));
         delivered = true;
       });
     });
@@ -290,6 +301,59 @@ export class AgentCoordinator {
         },
         "Failed to mark follow-ups for a worker as done",
       );
+    }
+  }
+
+  private async translateWorkerResult(
+    result: WorkerResult,
+    options: { readonly isReminder: boolean },
+  ): Promise<WorkerResult> {
+    const translator = this.dependencies.workerResultTranslator;
+    if (
+      !translator ||
+      result.status !== "completed" ||
+      options.isReminder ||
+      result.workerId.startsWith("reminder:")
+    ) {
+      return result;
+    }
+
+    const targetLanguage =
+      this.dependencies.workerResultTranslateTargetLanguage ??
+      DEFAULT_WORKER_RESULT_TRANSLATE_LANGUAGE;
+    if (!shouldTranslateWorkerResultText(result.text, targetLanguage)) {
+      return result;
+    }
+
+    const startedAt = Date.now();
+    try {
+      const translated = await translator.translate({
+        workerId: result.workerId,
+        text: result.text,
+      });
+      this.logger.info(
+        {
+          event: "worker_result_translated",
+          workerId: result.workerId,
+          provider: translated.model.provider,
+          modelId: translated.model.modelId,
+          durationMs: Date.now() - startedAt,
+          ...(translated.usage ? { usage: translated.usage } : {}),
+        },
+        "Translated worker result",
+      );
+      return { ...result, text: translated.text };
+    } catch (error) {
+      this.logger.warn(
+        {
+          err: error,
+          event: "worker_result_translate_failed",
+          workerId: result.workerId,
+          durationMs: Date.now() - startedAt,
+        },
+        "Failed to translate worker result; delivering original text",
+      );
+      return result;
     }
   }
 

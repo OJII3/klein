@@ -3,7 +3,11 @@ import { resolveVoiceChatConfig } from "@modules/discord/domain/voice-chat-confi
 import { resolveSharedMemoryConfig } from "@modules/shared-memory/application/shared-memory-config";
 import { resolveUserMemoryConfig } from "@modules/user-memory/application/user-memory-config";
 
-export type ConfiguredModel = Pick<AppConfig["llm"], "provider" | "model" | "thinkingLevel">;
+export interface ConfiguredModel {
+  readonly provider: string;
+  readonly model: string;
+  readonly thinkingLevel?: AppConfig["llm"]["thinkingLevel"];
+}
 
 export function collectModelsInUse(config: AppConfig): ConfiguredModel[] {
   const memory = resolveSharedMemoryConfig(config);
@@ -18,6 +22,7 @@ export function collectModelsInUse(config: AppConfig): ConfiguredModel[] {
     config.llm,
     config.llm.image,
     config.llm.surfaceRewrite,
+    config.llm.workerResultTranslate,
     voiceChat?.llm,
     memory.enabled ? memory.llm : undefined,
     userMemory?.enabled ? userMemory.llm : undefined,

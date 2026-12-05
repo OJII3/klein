@@ -1,0 +1,33 @@
+{
+  "providers": {
+    "local-plamo": {
+      "baseUrl": "http://127.0.0.1:8080/v1",
+      "api": "openai-completions",
+      "apiKey": "unused",
+      "compat": {
+        "supportsStore": false,
+        "supportsDeveloperRole": false,
+        "supportsReasoningEffort": false,
+        "maxTokensField": "max_tokens"
+      },
+      "models": [
+        {
+          "id": "plamo-3-translate-8b",
+          "name": "PLaMo 3 Translate 8B (local)",
+          "reasoning": false,
+          "input": ["text"],
+          "contextWindow": 16384,
+          "maxTokens": 8192
+        },
+        {
+          "id": "plamo-3-8b-instruct",
+          "name": "PLaMo 3 8B Instruct derivative (local)",
+          "reasoning": false,
+          "input": ["text"],
+          "contextWindow": 32768,
+          "maxTokens": 4096
+        }
+      ]
+    }
+  }
+}

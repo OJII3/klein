@@ -19,12 +19,14 @@ function describeModels(models: ReturnType<typeof collectModelsInUse>): string[]
   return models.map((model) => `${model.provider}/${model.model}`);
 }
 
-test("collects the models used by the main agent, image, voice chat, memory, and user memory", () => {
+test("collects the models used by the main agent, image, rewrite, worker translation, voice chat, memory, and user memory", () => {
   const config = createConfig({
     llm: {
       provider: "opencode-go",
       model: "main-model",
       image: { provider: "google", model: "image-model" },
+      surfaceRewrite: { provider: "local-plamo", model: "plamo-instruct", mode: "context-only" },
+      workerResultTranslate: { provider: "local-plamo", model: "plamo-3-translate-8b" },
     },
     features: {
       sharedMemory: { enabled: true, llm: { provider: "google", model: "memory-model" } },
@@ -41,6 +43,8 @@ test("collects the models used by the main agent, image, voice chat, memory, and
   assert.deepEqual(describeModels(collectModelsInUse(config)), [
     "opencode-go/main-model",
     "google/image-model",
+    "local-plamo/plamo-instruct",
+    "local-plamo/plamo-3-translate-8b",
     "google/voice-model",
     "google/memory-model",
     "google/user-memory-model",

@@ -5,13 +5,18 @@ import { Check } from "typebox/value";
 
 import { ConfigSchema } from "./config-schema";
 
-function createConfig(proactivity?: unknown, surfaceRewrite?: unknown): unknown {
+function createConfig(
+  proactivity?: unknown,
+  surfaceRewrite?: unknown,
+  workerResultTranslate?: unknown,
+): unknown {
   return {
     version: 1,
     llm: {
       provider: "opencode-go",
       model: "main-model",
       ...(surfaceRewrite === undefined ? {} : { surfaceRewrite }),
+      ...(workerResultTranslate === undefined ? {} : { workerResultTranslate }),
     },
     runtime: { agentDir: "/tmp/klein-agent" },
     discord: { access: { default: "deny", directMessages: "deny" } },
@@ -69,31 +74,103 @@ test("accepts a surface rewrite model block", () => {
     ),
     true,
   );
+  for (const mode of ["before-send", "context-only"]) {
+    assert.equal(
+      Check(
+        ConfigSchema,
+        createConfig(undefined, {
+          provider: "local-plamo",
+          model: "plamo-3-instruct",
+          mode,
+          timeoutMs: 15000,
+        }),
+      ),
+      true,
+    );
+  }
 });
 
 test("rejects invalid surface rewrite configuration", () => {
+  for (const surfaceRewrite of [
+    {
+      provider: "opencode-go",
+      model: "qwen3.8-flash",
+      timeoutMs: 0,
+    },
+    {
+      provider: "opencode-go",
+      model: "qwen3.8-flash",
+      timeoutMs: 60001,
+    },
+    {
+      provider: "opencode-go",
+      model: "qwen3.8-flash",
+      mode: "after-send",
+    },
+    {
+      provider: "opencode-go",
+      model: "qwen3.8-flash",
+      unknown: true,
+    },
+  ]) {
+    assert.equal(Check(ConfigSchema, createConfig(undefined, surfaceRewrite)), false);
+  }
+});
+
+test("accepts a worker result translate model block", () => {
   assert.equal(
     Check(
       ConfigSchema,
-      createConfig(undefined, {
-        provider: "opencode-go",
-        model: "qwen3.8-flash",
-        timeoutMs: 0,
+      createConfig(undefined, undefined, {
+        provider: "local-plamo",
+        model: "plamo-3-translate-8b",
       }),
     ),
-    false,
+    true,
   );
   assert.equal(
     Check(
       ConfigSchema,
-      createConfig(undefined, {
-        provider: "opencode-go",
-        model: "qwen3.8-flash",
-        unknown: true,
+      createConfig(undefined, undefined, {
+        provider: "local-plamo",
+        model: "plamo-3-translate-8b",
+        targetLanguage: "ja",
+        form: "plain",
+        timeoutMs: 10000,
       }),
     ),
-    false,
+    true,
   );
+});
+
+test("rejects invalid worker result translate configuration", () => {
+  for (const workerResultTranslate of [
+    {
+      provider: "local-plamo",
+      model: "plamo-3-translate-8b",
+      form: "casual",
+    },
+    {
+      provider: "local-plamo",
+      model: "plamo-3-translate-8b",
+      timeoutMs: 0,
+    },
+    {
+      provider: "local-plamo",
+      model: "plamo-3-translate-8b",
+      timeoutMs: 60001,
+    },
+    {
+      provider: "local-plamo",
+      model: "plamo-3-translate-8b",
+      unknown: true,
+    },
+  ]) {
+    assert.equal(
+      Check(ConfigSchema, createConfig(undefined, undefined, workerResultTranslate)),
+      false,
+    );
+  }
 });
 
 test("rejects malformed check-in quiet hours", () => {
