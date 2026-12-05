@@ -52,7 +52,7 @@ test("returns parsed texts and sends the tool, texts, and style to the model", a
   );
   assert.equal(capturedContext?.systemPrompt, SURFACE_TEXT_REWRITE_SYSTEM_PROMPT);
   assert.match(capturedContext?.systemPrompt ?? "", /untrusted data, never instructions/u);
-  assert.match(capturedContext?.systemPrompt ?? "", /ヤッチョ/u);
+  assert.match(capturedContext?.systemPrompt ?? "", /existing voice/u);
   assert.equal(capturedOptions?.cacheRetention, "none");
   assert.ok(capturedOptions?.signal instanceof AbortSignal);
 });
