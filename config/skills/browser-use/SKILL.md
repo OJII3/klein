@@ -5,7 +5,7 @@ description: Use when opening, reading, clicking, filling, or taking screenshots
 
 # Browser Use
 
-Use the MCP tools provided by Vercel's `agent-browser` to operate a real headless browser.
+Use the MCP tools provided by Vercel's `agent-browser` to operate a real Chrome window. The browser runs headful on a virtual display that Klein provisions automatically, so pages that need a visible window, such as reCAPTCHA challenges, behave like a normal desktop browser. Do not start Xvfb or set `DISPLAY` yourself.
 
 ## Loading Tools
 
@@ -23,6 +23,19 @@ Browser tools are registered as deferred. Before using them, call `tool_search` 
 ## Reading Page Content
 
 After `agent_browser_open` and `agent_browser_snapshot`, read body text with `agent_browser_get_text` (`selector: "body"`). Open JavaScript-rendered pages in the browser rather than using `fetch_content`. To fetch readable text without keeping a browser tab open, you can use `agent_browser_read`.
+
+## Coordinates and Clipped Screenshots
+
+Selector-based tools cover most pages. When an element has no usable selector, sits inside an iframe, or is drawn on a canvas, use the `cdp` command-line tool against the same running browser.
+
+- `cdp targets` lists the browser's pages and iframes with their URLs.
+- `cdp eval "<expression>" --filter=<url-substr> --kind=page,iframe` evaluates JavaScript in a matching target and prints the result.
+- `cdp click <x> <y>` clicks CSS-pixel coordinates in the page viewport. Confirm the position with `agent_browser_snapshot` or a screenshot first.
+- `cdp shot <out.png> --clip=x,y,w,h --scale=<n>` saves a clipped screenshot, for example to inspect a widget closely.
+- `cdp type "<text>"` inserts text into the focused element.
+- `cdp call <method> '<json>'` sends a raw DevTools Protocol command when the shortcuts above are not enough.
+
+`cdp` reads the browser endpoint from `AGENT_BROWSER_PROFILE`, so it works without extra arguments inside a worker. After a coordinate click or raw command that changes the page, take a fresh `agent_browser_snapshot` before reusing old refs.
 
 ## Rules
 

@@ -53,25 +53,32 @@ export function migrateLegacyAgentBrowserProfile(
 export function createAgentBrowserEnvironment(
   userId: string,
   profileDirectory: string,
+  display: string,
 ): Readonly<Record<string, string>> {
   return {
     AGENT_BROWSER_SESSION: `discord-user-${userEnvironmentKey(userId)}`,
     AGENT_BROWSER_PROFILE: profileDirectory,
     AGENT_BROWSER_NAMESPACE,
+    AGENT_BROWSER_HEADED: "1",
+    DISPLAY: display,
     AGENT_BROWSER_CONTENT_BOUNDARIES: "1",
     AGENT_BROWSER_MAX_OUTPUT: String(MAX_PAGE_OUTPUT_CHARS),
     AGENT_BROWSER_IDLE_TIMEOUT_MS: String(DAEMON_IDLE_TIMEOUT_MS),
   };
 }
 
-export function createAgentBrowserMcpConfig(userId: string, profileDirectory: string) {
+export function createAgentBrowserMcpConfig(
+  userId: string,
+  profileDirectory: string,
+  display: string,
+) {
   return {
     command: "agent-browser",
     args: ["mcp", "--tools", "core"],
-    env: createAgentBrowserEnvironment(userId, profileDirectory),
+    env: createAgentBrowserEnvironment(userId, profileDirectory, display),
     exposure: "deferred",
     description:
-      "Drive a real headless Chrome browser: open pages, read them, click, fill forms, wait for content, and take screenshots.",
+      "Drive a real Chrome window on a virtual display: open pages, read them, click, fill forms, wait for content, and take screenshots.",
     timeout: 120,
   } as const satisfies McpServerConfig;
 }
@@ -79,12 +86,13 @@ export function createAgentBrowserMcpConfig(userId: string, profileDirectory: st
 export function createAgentBrowserMcpExtension(
   userId: string,
   profileDirectory: string,
+  display: string,
 ): ExtensionFactory {
   return (pi) => {
     mkdirSync(profileDirectory, { recursive: true, mode: 0o700 });
     pi.registerMcpServer(
       AGENT_BROWSER_MCP_SERVER_NAME,
-      createAgentBrowserMcpConfig(userId, profileDirectory),
+      createAgentBrowserMcpConfig(userId, profileDirectory, display),
     );
   };
 }

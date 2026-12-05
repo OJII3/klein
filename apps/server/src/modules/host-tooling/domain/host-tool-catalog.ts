@@ -44,8 +44,16 @@ export const HOST_TOOL_CATALOG: readonly HostToolEntry[] = [
     command: "agent-browser",
     area: "Browser and notebooks",
     purpose:
-      "Headless browser automation to open pages, read text, click, fill forms, and screenshot",
+      "Browser automation in a real Chrome window on a virtual display to open pages, read text, click, fill forms, and screenshot",
     usage: "agent-browser read <url>",
+  },
+  {
+    command: "cdp",
+    area: "Browser and notebooks",
+    purpose:
+      "Chrome DevTools Protocol client for the running browser to list targets, evaluate JavaScript, click coordinates, type, and take clipped screenshots",
+    usage: "cdp click 640 420",
+    caveat: "coordinates are CSS pixels in the page viewport",
   },
   {
     command: "colab-mcp",

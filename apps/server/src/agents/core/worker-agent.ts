@@ -55,7 +55,7 @@ export function renderWorkerDelegationSection(options: WorkerDelegationPromptOpt
   const workerOnlyCapabilities: string[] = [];
   if (options.browserAvailable) {
     workerOnlyCapabilities.push(
-      "- Real headless browser use (`agent-browser`): open JavaScript-rendered pages, click, fill forms, wait for dynamic content, and take screenshots.",
+      "- Real browser use (`agent-browser`): open JavaScript-rendered pages, click, fill forms, wait for dynamic content, and take screenshots.",
     );
   }
   if (options.codingAvailable) {

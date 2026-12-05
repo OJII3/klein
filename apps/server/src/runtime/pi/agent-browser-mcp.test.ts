@@ -14,7 +14,7 @@ import {
 } from "./agent-browser-mcp";
 
 test("registers agent-browser with the core MCP tools", () => {
-  const config = createAgentBrowserMcpConfig("123", "/tmp/profiles/123");
+  const config = createAgentBrowserMcpConfig("123", "/tmp/profiles/123", ":98");
 
   assert.equal(config.command, "agent-browser");
   assert.deepEqual(config.args, ["mcp", "--tools", "core"]);
@@ -22,13 +22,15 @@ test("registers agent-browser with the core MCP tools", () => {
 });
 
 test("names the browser session and profile after the linked user", () => {
-  const config = createAgentBrowserMcpConfig("123", "/tmp/profiles/123");
+  const config = createAgentBrowserMcpConfig("123", "/tmp/profiles/123", ":98");
 
   assert.equal(config.env.AGENT_BROWSER_SESSION, "discord-user-123");
   assert.equal(config.env.AGENT_BROWSER_PROFILE, "/tmp/profiles/123");
   assert.equal(config.env.AGENT_BROWSER_NAMESPACE, "klein");
+  assert.equal(config.env.AGENT_BROWSER_HEADED, "1");
+  assert.equal(config.env.DISPLAY, ":98");
   assert.equal(
-    createAgentBrowserMcpConfig("456", "/tmp/profiles/456").env.AGENT_BROWSER_SESSION,
+    createAgentBrowserMcpConfig("456", "/tmp/profiles/456", ":98").env.AGENT_BROWSER_SESSION,
     "discord-user-456",
   );
 });
@@ -41,7 +43,7 @@ test("keeps the profile inside the user's credentials", () => {
     "/tmp/agent/users/123/credentials/browser",
   );
   assert.equal(
-    createAgentBrowserMcpConfig("user/../456", "/tmp/profile").env.AGENT_BROWSER_SESSION,
+    createAgentBrowserMcpConfig("user/../456", "/tmp/profile", ":98").env.AGENT_BROWSER_SESSION,
     `discord-user-${userEnvironmentKey("user/../456")}`,
   );
 });
@@ -73,7 +75,7 @@ test("keeps a migrated profile instead of the legacy directory", async () => {
 });
 
 test("bounds page output and lets the daemon exit after a pause", () => {
-  const config = createAgentBrowserMcpConfig("123", "/tmp/profiles/123");
+  const config = createAgentBrowserMcpConfig("123", "/tmp/profiles/123", ":98");
 
   assert.ok(Number(config.env.AGENT_BROWSER_MAX_OUTPUT) > 0);
   assert.ok(Number(config.env.AGENT_BROWSER_IDLE_TIMEOUT_MS) > 0);

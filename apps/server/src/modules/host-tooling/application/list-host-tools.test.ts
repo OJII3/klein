@@ -105,7 +105,7 @@ test("keeps the output at 20 lines or fewer when every catalog command exists", 
   assert.ok(!output.includes("Installed outside the worker PATH"));
   assert.match(
     lines.at(-2) ?? "",
-    /Also present but not shown: `rg`, `fd`, `nix`, `home-manager`\./u,
+    /Also present but not shown: `curl`, `rg`, `fd`, `nix`, `home-manager`\./u,
   );
 });
 

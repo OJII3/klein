@@ -1792,6 +1792,7 @@ test("runs linked-user workers in the sandbox workspace and owner workers in the
     logger: pino({ level: "silent" }),
     modelRuntime,
     sessionMode: "new",
+    resolveBrowserDisplay: async () => ({ display: ":0" }),
     onSessionCreated(session, context) {
       sessionCwds.push({ sessionKey: context.sessionKey, cwd: session.sessionManager.getCwd() });
       sessionTools.push({
@@ -1899,6 +1900,7 @@ test("appends worker delegation guidance to text conversation prompts based on o
       modelRuntime,
       permissions,
       sessionMode: "new",
+      resolveBrowserDisplay: async () => ({ display: ":0" }),
       onSessionCreated(session) {
         capturedPrompts.push(session.systemPrompt);
       },

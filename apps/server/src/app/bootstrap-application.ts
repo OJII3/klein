@@ -45,6 +45,7 @@ import { isSiteLoginSecretFields } from "@modules/site-login/domain/site-login";
 import { CdpSiteLoginBrowser } from "@modules/site-login/infrastructure/cdp-site-login-browser";
 import { FileSiteLoginStore } from "@modules/site-login/infrastructure/file-site-login-store";
 import { CodingBackendRegistry } from "@modules/coding/application/coding-backend-registry";
+import { ensureBrowserDisplay } from "@runtime/browser/display";
 import {
   agentBrowserProfileDirectory,
   createAgentBrowserEnvironment,
@@ -368,6 +369,7 @@ export async function bootstrapApplication(): Promise<void> {
   ]);
   let workerAgentCoordinator!: WorkerAgentCoordinator;
   const siteLoginStore = new FileSiteLoginStore(agentDir);
+  const browserDisplay = await ensureBrowserDisplay();
   const secretService = new SecretService({
     secrets: new FileSecretStore(agentDir, logger),
     requests: new FileSecretRequestStore(resolve(stateDir, "secret-requests.json")),
@@ -462,6 +464,7 @@ export async function bootstrapApplication(): Promise<void> {
           environment: createAgentBrowserEnvironment(
             workerUserId,
             agentBrowserProfileDirectory(workerEnvironment),
+            browserDisplay.display,
           ),
         }),
         logger,
