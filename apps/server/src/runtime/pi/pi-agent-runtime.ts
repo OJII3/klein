@@ -97,6 +97,7 @@ import {
   withOpenCodeSessionHeader,
 } from "./pi-model-runtime";
 import {
+  DEFAULT_SURFACE_TEXT_REWRITE_CONTEXT_ONLY_TIMEOUT_MS,
   DEFAULT_SURFACE_TEXT_REWRITE_TIMEOUT_MS,
   PiSurfaceTextRewriter,
 } from "./pi-surface-text-rewriter";
@@ -104,7 +105,10 @@ import type { PiTool } from "./pi-tool";
 import { PiRuntimeTrace } from "./pi-runtime-trace";
 import { excludedSkillNamesFor } from "./skill-availability";
 import { createSkillReadTool } from "./skill-read-tool";
-import { createSurfaceTextRewriteExtension } from "./surface-text-rewrite-extension";
+import {
+  createSurfaceTextRewriteExtension,
+  type SurfaceTextRewriteMode,
+} from "./surface-text-rewrite-extension";
 import { ToolAuthorization, type ToolPermissions } from "./tool-permissions";
 import {
   createWorkerShellTool,
@@ -146,6 +150,7 @@ export interface PiAgentFactoryOptions {
     readonly provider: string;
     readonly model: string;
     readonly thinkingLevel?: NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
+    readonly mode?: SurfaceTextRewriteMode;
     readonly timeoutMs?: number;
   };
   readonly logger: Logger;
@@ -643,6 +648,7 @@ export function createResourceLoader(
     readonly normalizeAssistantText?: boolean;
     readonly surfaceTools?: readonly AgentTool[];
     readonly surfaceTextRewriter?: SurfaceTextRewriter;
+    readonly surfaceTextRewriteMode?: SurfaceTextRewriteMode;
     readonly backgroundCompactionLeadTokens?: number;
     readonly extraExtensions?: readonly ExtensionFactory[];
     readonly excludedSkillNames?: ReadonlySet<string>;
@@ -704,7 +710,10 @@ export function createResourceLoader(
             createSurfaceTextRewriteExtension(
               options.surfaceTools ?? [],
               options.surfaceTextRewriter,
-              { logger },
+              {
+                logger,
+                ...(options.surfaceTextRewriteMode ? { mode: options.surfaceTextRewriteMode } : {}),
+              },
             ),
           ]
         : []),
@@ -941,6 +950,7 @@ export function createPiAgentFactory({
       const imageAnalyzer = sessionImageModel
         ? new PiImageAnalyzer(modelRuntime, sessionImageModel, llm.image?.thinkingLevel)
         : undefined;
+      const surfaceTextRewriteMode = surfaceTextRewrite?.mode ?? "before-send";
       const surfaceTextRewriter = surfaceTextModel
         ? new PiSurfaceTextRewriter(
             modelRuntime,
@@ -949,7 +959,11 @@ export function createPiAgentFactory({
               ...(surfaceTextRewrite?.thinkingLevel
                 ? { thinkingLevel: surfaceTextRewrite.thinkingLevel }
                 : {}),
-              timeoutMs: surfaceTextRewrite?.timeoutMs ?? DEFAULT_SURFACE_TEXT_REWRITE_TIMEOUT_MS,
+              timeoutMs:
+                surfaceTextRewrite?.timeoutMs ??
+                (surfaceTextRewriteMode === "context-only"
+                  ? DEFAULT_SURFACE_TEXT_REWRITE_CONTEXT_ONLY_TIMEOUT_MS
+                  : DEFAULT_SURFACE_TEXT_REWRITE_TIMEOUT_MS),
             },
           )
         : undefined;
@@ -1080,6 +1094,7 @@ export function createPiAgentFactory({
           normalizeAssistantText: policy.assistantText === "none",
           surfaceTools,
           surfaceTextRewriter,
+          surfaceTextRewriteMode,
           backgroundCompactionLeadTokens: llm.compaction?.backgroundTokens,
           excludedSkillNames,
           extraExtensions: [

@@ -48,6 +48,13 @@ const McpPermissionsSchema = Type.Object(
 
 const LlmProviderSchema = Type.Union([Type.Literal("opencode-go"), Type.Literal("google")]);
 
+const SurfaceRewriteModeSchema = Type.Union([
+  Type.Literal("before-send"),
+  Type.Literal("context-only"),
+]);
+
+const WorkerResultTranslateFormSchema = Type.Union([Type.Literal("plain"), Type.Literal("polite")]);
+
 const LlmModelConfigurationProperties = {
   provider: LlmProviderSchema,
   model: Type.String({ minLength: 1 }),
@@ -72,8 +79,23 @@ const LlmConfigurationSchema = Type.Object(
     surfaceRewrite: Type.Optional(
       Type.Object(
         {
-          ...LlmModelConfigurationProperties,
-          timeoutMs: Type.Optional(Type.Integer({ minimum: 100, maximum: 10000 })),
+          provider: Type.String({ minLength: 1 }),
+          model: Type.String({ minLength: 1 }),
+          thinkingLevel: Type.Optional(ThinkingLevelSchema),
+          mode: Type.Optional(SurfaceRewriteModeSchema),
+          timeoutMs: Type.Optional(Type.Integer({ minimum: 100, maximum: 60000 })),
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    workerResultTranslate: Type.Optional(
+      Type.Object(
+        {
+          provider: Type.String({ minLength: 1 }),
+          model: Type.String({ minLength: 1 }),
+          targetLanguage: Type.Optional(Type.String({ minLength: 1 })),
+          form: Type.Optional(WorkerResultTranslateFormSchema),
+          timeoutMs: Type.Optional(Type.Integer({ minimum: 100, maximum: 60000 })),
         },
         { additionalProperties: false },
       ),

@@ -11,7 +11,10 @@ import type {
 } from "@agents/core/agent-factory";
 import type { AgentRuntime } from "@agents/core/agent-runtime";
 import {
+  buildWorkerSystemPrompt,
+  WORKER_ENGLISH_RESULT_GUIDANCE,
   WORKER_IDLE_CLOSE_MS,
+  WORKER_SYSTEM_PROMPT,
   WorkerAgentCoordinator,
   type WorkerDelivery,
   type WorkerReference,
@@ -1043,4 +1046,12 @@ test("enforces conversationKey and accessScope boundaries for restored workers",
     true,
   );
   assert.equal(store.workers.has("worker-owner"), false);
+});
+
+test("buildWorkerSystemPrompt appends English result guidance only when enabled", () => {
+  assert.equal(buildWorkerSystemPrompt(), WORKER_SYSTEM_PROMPT);
+  assert.equal(buildWorkerSystemPrompt({ preferEnglishResult: false }), WORKER_SYSTEM_PROMPT);
+  const prompt = buildWorkerSystemPrompt({ preferEnglishResult: true });
+  assert.ok(prompt.startsWith(WORKER_SYSTEM_PROMPT));
+  assert.ok(prompt.endsWith(WORKER_ENGLISH_RESULT_GUIDANCE));
 });

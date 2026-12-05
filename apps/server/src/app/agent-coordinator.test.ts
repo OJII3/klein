@@ -74,6 +74,8 @@ function createHarness(
     | "userMemoryStore"
     | "proactive"
     | "initiative"
+    | "workerResultTranslator"
+    | "workerResultTranslateTargetLanguage"
   > & {
     readonly inbox?: MemoryInbox;
     readonly operatingState?: DiscordOperatingState;
@@ -2457,6 +2459,126 @@ test("suppresses consecutive bot replies past the bot-loop cap while still deliv
       turns.at(-1)?.context.blocks?.some((block) => block.name === "conversation-pacing"),
       true,
     );
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("translates completed English worker results before prompting the conversation agent", async () => {
+  const calls: string[] = [];
+  const harness = createHarness(undefined, undefined, {
+    workerResultTranslator: {
+      async translate(request) {
+        calls.push(request.text);
+        return {
+          text: "調査した結果、設定ファイルが見つかった。",
+          model: { provider: "local-plamo", modelId: "plamo-3-translate-8b" },
+        };
+      },
+    },
+  });
+  try {
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("test-channel", "m-1", "hello"),
+    );
+    await harness.agentCoordinator.deliverWorkerResult(
+      { kind: "discord", channelId: "test-channel" },
+      "public",
+      {
+        workerId: "worker-1",
+        status: "completed",
+        text: "Checked the workspace and found the configuration file.",
+      },
+    );
+
+    assert.deepEqual(calls, ["Checked the workspace and found the configuration file."]);
+    const turns = harness.prompts.get("test-channel") ?? [];
+    assert.equal(turns.length, 2);
+    assert.equal(turns[1]?.event.type, "worker.result");
+    assert.match(eventText(turns[1]?.event), /調査した結果、設定ファイルが見つかった。/u);
+    assert.doesNotMatch(eventText(turns[1]?.event), /Checked the workspace/u);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("fails open with the original worker result when worker result translation throws", async () => {
+  const harness = createHarness(undefined, undefined, {
+    workerResultTranslator: {
+      async translate() {
+        throw new Error("translation timeout");
+      },
+    },
+  });
+  try {
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("test-channel", "m-1", "hello"),
+    );
+    await harness.agentCoordinator.deliverWorkerResult(
+      { kind: "discord", channelId: "test-channel" },
+      "public",
+      {
+        workerId: "worker-1",
+        status: "completed",
+        text: "Investigated the error and restarted the service.",
+      },
+    );
+
+    const turns = harness.prompts.get("test-channel") ?? [];
+    assert.equal(turns.length, 2);
+    assert.match(eventText(turns[1]?.event), /Investigated the error and restarted the service\./u);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("skips worker result translation for failed workers, reminders, and already-Japanese results", async () => {
+  const calls: string[] = [];
+  const harness = createHarness(undefined, undefined, {
+    workerResultTranslator: {
+      async translate(request) {
+        calls.push(request.text);
+        return {
+          text: "should not be used",
+          model: { provider: "local-plamo", modelId: "plamo-3-translate-8b" },
+        };
+      },
+    },
+  });
+  try {
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("test-channel", "m-1", "hello"),
+    );
+    await harness.agentCoordinator.deliverWorkerResult(
+      { kind: "discord", channelId: "test-channel" },
+      "public",
+      { workerId: "worker-1", status: "failed", text: "", error: "command exited 1" },
+    );
+    await harness.agentCoordinator.deliverWorkerResult(
+      { kind: "discord", channelId: "test-channel" },
+      "public",
+      {
+        workerId: "reminder:rem-1:2026-01-01T00:00:00.000Z",
+        status: "completed",
+        text: "Reminder: check the build",
+      },
+    );
+    await harness.agentCoordinator.deliverWorkerResult(
+      { kind: "discord", channelId: "test-channel" },
+      "public",
+      {
+        workerId: "worker-2",
+        status: "completed",
+        text: "`config.json` を確認したけど問題なかった。",
+      },
+    );
+
+    assert.deepEqual(calls, []);
+    const turns = harness.prompts.get("test-channel") ?? [];
+    assert.equal(turns.length, 4);
+    assert.match(eventText(turns[1]?.event), /command exited 1/u);
+    assert.match(eventText(turns[2]?.event), /Reminder: check the build/u);
+    assert.match(eventText(turns[3]?.event), /問題なかった。/u);
   } finally {
     await harness.agentCoordinator.dispose();
   }
