@@ -1,22 +1,20 @@
-export const MAX_CONSECUTIVE_SPONTANEOUS_REPLIES = 2;
 export const MAX_CONSECUTIVE_BOT_REPLIES = 2;
-export const SPONTANEOUS_COOLDOWN_MESSAGES = 3;
 export const SILENT_RESET_THRESHOLD = 1;
+export const SPONTANEOUS_PACING_WINDOW_MS = 30 * 60 * 1_000;
 
 export function formatSpontaneousReplyPacingGuidance(consecutiveCount: number): string {
   if (consecutiveCount <= 1) {
     return (
-      "You replied on the previous unaddressed message. Continue only if the latest message " +
-      "clearly responds to or engages with what you just said. Same-topic monologues, progress " +
-      "updates, or bare link posts without addressing you are not a conversation with you — " +
-      "stay silent."
+      "You replied to the previous unaddressed message without being mentioned or directly replied to. " +
+      "Stay silent unless this message is clearly directed at you or responds to what you just said. " +
+      "Do not treat same-topic monologues, status updates, chatter for others, or bare link posts as engagement with you."
     );
   }
 
   return (
-    `You have replied ${consecutiveCount} consecutive times without an explicit mention or reply. ` +
-    "Continue only if the speaker is explicitly responding to your previous message. Do NOT " +
-    "treat same-topic monologues, status updates, or bare URLs as engagement with you; stay silent."
+    `You have already replied ${consecutiveCount} consecutive times without being mentioned or directly replied to. ` +
+    "Default to staying silent: respond only if the speaker is clearly talking to you or directly responding to your previous message, " +
+    "never to monologues, status updates, chatter for others, or bare URLs."
   );
 }
 
@@ -24,13 +22,13 @@ interface PacingState {
   unacknowledgedSpontaneousCount: number;
   consecutiveBotReplies: number;
   silentSinceSpontaneous: number;
-  cooldownRemaining: number;
+  lastReplyAtMs: number;
 }
 
 export type PacingDecision =
   | { readonly action: "reply-allowed"; readonly addressed: boolean }
   | { readonly action: "allow-with-caution"; readonly consecutiveCount: number }
-  | { readonly action: "suppress"; readonly reason: "cooldown" };
+  | { readonly action: "suppress"; readonly reason: "bot-loop" };
 
 export class ConversationPacingTracker {
   private readonly channels = new Map<string, PacingState>();
@@ -38,27 +36,21 @@ export class ConversationPacingTracker {
   evaluateIncoming(
     channelId: string,
     input: { readonly addressedToSelf: boolean; readonly fromBot?: boolean },
+    nowMs = Date.now(),
   ): PacingDecision {
     if (input.addressedToSelf) {
       this.channels.delete(channelId);
       return { action: "reply-allowed", addressed: true };
     }
 
-    const state = this.channels.get(channelId);
+    const state = this.getActiveState(channelId, nowMs);
     if (!state) {
       return { action: "reply-allowed", addressed: false };
     }
 
-    if (state.cooldownRemaining > 0) {
-      state.cooldownRemaining -= 1;
-      if (state.cooldownRemaining === 0) {
-        this.channels.delete(channelId);
-      }
-      return { action: "suppress", reason: "cooldown" };
-    }
-
+    // Why: two bots replying to each other can loop indefinitely without human intervention.
     if (input.fromBot && state.consecutiveBotReplies >= MAX_CONSECUTIVE_BOT_REPLIES) {
-      return { action: "suppress", reason: "cooldown" };
+      return { action: "suppress", reason: "bot-loop" };
     }
 
     if (state.unacknowledgedSpontaneousCount >= 1) {
@@ -78,29 +70,25 @@ export class ConversationPacingTracker {
       readonly sentReply: boolean;
       readonly fromBot?: boolean;
     },
+    nowMs = Date.now(),
   ): void {
     if (input.addressedToSelf) {
       this.channels.delete(channelId);
       return;
     }
 
-    const state = this.channels.get(channelId) ?? {
+    const state = this.getActiveState(channelId, nowMs) ?? {
       unacknowledgedSpontaneousCount: 0,
       consecutiveBotReplies: 0,
       silentSinceSpontaneous: 0,
-      cooldownRemaining: 0,
+      lastReplyAtMs: nowMs,
     };
 
     if (input.sentReply) {
       state.unacknowledgedSpontaneousCount += 1;
       state.consecutiveBotReplies = input.fromBot ? state.consecutiveBotReplies + 1 : 0;
       state.silentSinceSpontaneous = 0;
-      if (
-        state.unacknowledgedSpontaneousCount >= MAX_CONSECUTIVE_SPONTANEOUS_REPLIES ||
-        (input.fromBot && state.consecutiveBotReplies >= MAX_CONSECUTIVE_BOT_REPLIES)
-      ) {
-        state.cooldownRemaining = SPONTANEOUS_COOLDOWN_MESSAGES;
-      }
+      state.lastReplyAtMs = nowMs;
       this.channels.set(channelId, state);
       return;
     }
@@ -117,5 +105,15 @@ export class ConversationPacingTracker {
 
   clear(): void {
     this.channels.clear();
+  }
+
+  private getActiveState(channelId: string, nowMs: number): PacingState | undefined {
+    const state = this.channels.get(channelId);
+    if (!state) return undefined;
+    if (nowMs - state.lastReplyAtMs >= SPONTANEOUS_PACING_WINDOW_MS) {
+      this.channels.delete(channelId);
+      return undefined;
+    }
+    return state;
   }
 }
