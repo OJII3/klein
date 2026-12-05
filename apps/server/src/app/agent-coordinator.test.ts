@@ -32,7 +32,10 @@ import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-tas
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
 import { isOwnerAccessScope, parseAccessScope } from "@shared/access";
 import { TaskCoordinator } from "./task-coordinator";
-import { MAX_CONSECUTIVE_SPONTANEOUS_REPLIES } from "./conversation-pacing";
+import {
+  MAX_CONSECUTIVE_SPONTANEOUS_REPLIES,
+  SPONTANEOUS_COOLDOWN_MESSAGES,
+} from "./conversation-pacing";
 import { AgentCoordinator, type AgentCoordinatorDependencies } from "./agent-coordinator";
 import {
   FileChannelSessionStateStore,
@@ -136,7 +139,7 @@ function createHarness(
           if (runtimeBehavior.gate) await runtimeBehavior.gate;
           if (runtimeBehavior.error) throw runtimeBehavior.error;
           channelPrompts.push(turn);
-          if (replyWithMessage) sentHooks.get(channelId)?.();
+          if (replyWithMessage) sentHooks.get(creationOptions.sessionKey)?.();
         },
         getTurnProgress(eventId) {
           const progress = runtimeBehavior.turnProgress;
@@ -193,7 +196,7 @@ function createHarness(
           ownerFeaturesAllowed: isOwnerAccessScope(accessScope, options.ownerUserId),
           ownerUserId: options.ownerUserId,
           tools: (_toolContext, hooks) => {
-            sentHooks.set(channelId, hooks.onMessageSent);
+            sentHooks.set(sessionKey, hooks.onMessageSent);
             return [];
           },
         }),
@@ -2363,6 +2366,52 @@ test("adds pacing guidance across multi-turn unaddressed replies and suppresses 
       true,
     );
     assert.deepEqual(sharedMemoryEnqueued, expectedIds);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("does not pace down owner messages that do not mention the character", async () => {
+  const harness = createHarness(
+    undefined,
+    undefined,
+    {
+      accessPolicy: createDiscordAccessPolicy(
+        { default: "owner", directMessages: "deny" },
+        "owner-123",
+      ),
+      ownerUserId: "owner-123",
+      characterName: "クライン",
+    },
+    undefined,
+    false,
+    true,
+  );
+
+  try {
+    const messageCount = MAX_CONSECUTIVE_SPONTANEOUS_REPLIES + SPONTANEOUS_COOLDOWN_MESSAGES + 1;
+    for (let i = 1; i <= messageCount; i += 1) {
+      await harness.agentCoordinator.handleDiscordMessage(
+        createMessage("channel-a", `owner-${i}`, `オーナーの発言${i}`, {
+          guildId: "guild-123",
+          author: {
+            bot: false,
+            id: "owner-123",
+            username: "owner",
+            displayName: "オーナー",
+          },
+        }),
+      );
+    }
+
+    const turns = harness.prompts.get("channel-a:owner:owner-123") ?? [];
+    assert.equal(turns.length, messageCount);
+    assert.equal(
+      turns.some((turn) =>
+        turn.context.blocks?.some((block) => block.name === "conversation-pacing"),
+      ),
+      false,
+    );
   } finally {
     await harness.agentCoordinator.dispose();
   }

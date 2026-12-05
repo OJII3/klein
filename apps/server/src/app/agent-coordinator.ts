@@ -559,10 +559,10 @@ export class AgentCoordinator {
     const startedAt = Date.now();
     logger.debug({ event: "discord_message_processing_started" }, "Processing Discord message");
     try {
-      const addressedToSelf = isDiscordMessageAddressedToCharacter(
-        message,
-        this.dependencies.characterName,
-      );
+      // Why: owner messages are directed at the bot even without a mention, so pacing must not mute them.
+      const addressedToSelf =
+        ownerFeaturesAllowed ||
+        isDiscordMessageAddressedToCharacter(message, this.dependencies.characterName);
       const pacing = this.conversationPacing.evaluateIncoming(message.channelId, {
         addressedToSelf,
         fromBot: message.author.bot,
