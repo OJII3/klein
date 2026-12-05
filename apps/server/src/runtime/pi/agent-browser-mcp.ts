@@ -53,24 +53,33 @@ export function migrateLegacyAgentBrowserProfile(
 export function createAgentBrowserEnvironment(
   userId: string,
   profileDirectory: string,
-  display: string,
+  display?: string,
 ): Readonly<Record<string, string>> {
   return {
     AGENT_BROWSER_SESSION: `discord-user-${userEnvironmentKey(userId)}`,
     AGENT_BROWSER_PROFILE: profileDirectory,
     AGENT_BROWSER_NAMESPACE,
-    AGENT_BROWSER_HEADED: "1",
-    DISPLAY: display,
+    ...(display === undefined ? {} : { AGENT_BROWSER_HEADED: "1", DISPLAY: display }),
     AGENT_BROWSER_CONTENT_BOUNDARIES: "1",
     AGENT_BROWSER_MAX_OUTPUT: String(MAX_PAGE_OUTPUT_CHARS),
     AGENT_BROWSER_IDLE_TIMEOUT_MS: String(DAEMON_IDLE_TIMEOUT_MS),
   };
 }
 
+export function createAgentBrowserShellEnvironment(
+  profileDirectory: string,
+  display?: string,
+): Readonly<Record<string, string>> {
+  return {
+    AGENT_BROWSER_PROFILE: profileDirectory,
+    ...(display === undefined ? {} : { DISPLAY: display }),
+  };
+}
+
 export function createAgentBrowserMcpConfig(
   userId: string,
   profileDirectory: string,
-  display: string,
+  display?: string,
 ) {
   return {
     command: "agent-browser",
@@ -86,7 +95,7 @@ export function createAgentBrowserMcpConfig(
 export function createAgentBrowserMcpExtension(
   userId: string,
   profileDirectory: string,
-  display: string,
+  display?: string,
 ): ExtensionFactory {
   return (pi) => {
     mkdirSync(profileDirectory, { recursive: true, mode: 0o700 });

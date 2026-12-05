@@ -104,7 +104,9 @@ async function createBrowserOptions(
   directory: string,
   userId: string,
 ): Promise<ConstructorParameters<typeof CdpSiteLoginBrowser>[0]> {
-  const { display } = await ensureBrowserDisplay();
+  const { display } = await ensureBrowserDisplay({
+    logFile: join(directory, "browser-display.log"),
+  });
   return {
     environment: createAgentBrowserEnvironment(userId, join(directory, "browser-profile"), display),
   };
@@ -314,8 +316,6 @@ async function readBody(request: IncomingMessage): Promise<string> {
 }
 
 function detectBrowser(): boolean {
-  const xvfb = spawnSync("Xvfb", ["-help"], { encoding: "utf8", timeout: 5_000 });
-  if (xvfb.error) return false;
   const version = spawnSync("agent-browser", ["--version"], { encoding: "utf8" });
   if (version.status !== 0) return false;
   const doctor = spawnSync("agent-browser", ["doctor"], { encoding: "utf8", timeout: 30_000 });

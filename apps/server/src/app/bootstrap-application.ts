@@ -369,7 +369,13 @@ export async function bootstrapApplication(): Promise<void> {
   ]);
   let workerAgentCoordinator!: WorkerAgentCoordinator;
   const siteLoginStore = new FileSiteLoginStore(agentDir);
-  const browserDisplay = await ensureBrowserDisplay();
+  const browserDisplay = await ensureBrowserDisplay().catch((error: unknown) => {
+    logger.warn(
+      { err: error, event: "browser_display_unavailable" },
+      "The headful browser display is unavailable; browser sessions will run headless. Install Xvfb and restart Klein to enable headful browsing.",
+    );
+    return undefined;
+  });
   const secretService = new SecretService({
     secrets: new FileSecretStore(agentDir, logger),
     requests: new FileSecretRequestStore(resolve(stateDir, "secret-requests.json")),
@@ -464,7 +470,7 @@ export async function bootstrapApplication(): Promise<void> {
           environment: createAgentBrowserEnvironment(
             workerUserId,
             agentBrowserProfileDirectory(workerEnvironment),
-            browserDisplay.display,
+            browserDisplay?.display,
           ),
         }),
         logger,

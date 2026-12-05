@@ -79,6 +79,21 @@ test("builds a host shell environment from an allowlist", () => {
   }
 });
 
+test("adds the browser profile and display to the host shell environment", () => {
+  const environment = hostShellEnvironment(
+    { PATH: "/usr/bin:/bin" },
+    "/home/klein",
+    {},
+    {
+      AGENT_BROWSER_PROFILE: "/home/klein/.klein/browser",
+      DISPLAY: ":98",
+    },
+  );
+
+  assert.equal(environment.AGENT_BROWSER_PROFILE, "/home/klein/.klein/browser");
+  assert.equal(environment.DISPLAY, ":98");
+});
+
 test("runs host commands in the home with only allowed variables", async () => {
   await using temp = await createTempDir("klein-host-shell-");
   const previousToken = process.env.DISCORD_BOT_TOKEN;

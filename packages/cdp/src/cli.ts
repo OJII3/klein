@@ -5,12 +5,16 @@ import { CdpConnection } from "./connection";
 import { listTargets, resolveDevToolsPort } from "./endpoint";
 import {
   createClickEvents,
+  FOCUSED_EDITABLE_CHECK_EXPRESSION,
   isRecord,
   parseClip,
   parseJson,
   parseKinds,
   parseScale,
+  parseSerializedResult,
   selectTarget,
+  SERIALIZE_RESULT_FUNCTION,
+  UNPRINTABLE_RESULT_HINT,
   type ScreenshotClip,
 } from "./helpers";
 
@@ -52,7 +56,7 @@ async function main(): Promise<void> {
       await call(parsed);
       return;
     default:
-      throw new Error(`Unknown command: ${command}. Run \`cdp --help\` for usage.`);
+      throw new Error(`Unknown command: ${command}. Run \`klein-cdp --help\` for usage.`);
   }
 }
 
@@ -75,7 +79,6 @@ async function evaluate(parsed: ParsedArguments): Promise<void> {
   await withTarget(parsed, async (connection) => {
     const response = await connection.send("Runtime.evaluate", {
       expression,
-      returnByValue: true,
       awaitPromise: true,
     });
     if (!isRecord(response)) throw new Error("The browser returned an unexpected result.");
@@ -83,7 +86,27 @@ async function evaluate(parsed: ParsedArguments): Promise<void> {
       throw new Error(formatException(response.exceptionDetails));
     }
     const remote = response.result;
-    console.log(formatValue(isRecord(remote) ? remote.value : undefined));
+    if (!isRecord(remote)) throw new Error(UNPRINTABLE_RESULT_HINT);
+    if (Object.hasOwn(remote, "value")) {
+      console.log(formatValue(remote.value));
+      return;
+    }
+    const objectId = typeof remote.objectId === "string" ? remote.objectId : undefined;
+    if (objectId === undefined) throw new Error(UNPRINTABLE_RESULT_HINT);
+
+    const serialized = await connection.send("Runtime.callFunctionOn", {
+      objectId,
+      functionDeclaration: SERIALIZE_RESULT_FUNCTION,
+      returnByValue: true,
+    });
+    if (!isRecord(serialized)) throw new Error("The browser returned an unexpected result.");
+    if (isRecord(serialized.exceptionDetails)) {
+      throw new Error(formatException(serialized.exceptionDetails));
+    }
+    const serializedValue = isRecord(serialized.result) ? serialized.result.value : undefined;
+    const result = parseSerializedResult(serializedValue);
+    if (result.reason !== undefined) throw new Error(result.reason);
+    console.log(formatValue(result.value));
   });
 }
 
@@ -132,6 +155,17 @@ async function typeText(parsed: ParsedArguments): Promise<void> {
   if (text.length === 0) throw new Error("Missing text to type.");
 
   await withTarget(parsed, async (connection) => {
+    const focus = await connection.send("Runtime.evaluate", {
+      expression: FOCUSED_EDITABLE_CHECK_EXPRESSION,
+      returnByValue: true,
+    });
+    if (!isRecord(focus)) throw new Error("The browser returned an unexpected result.");
+    if (isRecord(focus.exceptionDetails)) {
+      throw new Error(formatException(focus.exceptionDetails));
+    }
+    const reason = isRecord(focus.result) ? focus.result.value : undefined;
+    if (typeof reason === "string" && reason.length > 0) throw new Error(reason);
+
     await connection.send("Input.insertText", { text });
     console.log(`Typed ${text.length} characters.`);
   });
@@ -159,7 +193,9 @@ async function withTarget(
   const kinds = parseKinds(parsed.options.get("kind"));
   const target = selectTarget(targets, { kinds, ...(filter === undefined ? {} : { filter }) });
   if (!target) {
-    throw new Error(`No ${kinds.join("/")} target matched. Run \`cdp targets\` to list targets.`);
+    throw new Error(
+      `No ${kinds.join("/")} target matched. Run \`klein-cdp targets\` to list targets.`,
+    );
   }
   if (!target.webSocketDebuggerUrl) {
     throw new Error(`Target ${target.id} has no WebSocket debugger URL.`);
@@ -254,15 +290,15 @@ function formatException(details: Record<string, unknown>): string {
 }
 
 function printHelp(): void {
-  console.log(`cdp — Chrome DevTools Protocol helper for the running agent-browser browser
+  console.log(`klein-cdp — Chrome DevTools Protocol helper for the running agent-browser browser
 
 Usage:
-  cdp targets
-  cdp eval <expr> [--filter=<url-substr>] [--kind=page,iframe]
-  cdp shot <out.png> [--clip=x,y,w,h] [--scale=n]
-  cdp click <x> <y>
-  cdp type <text>
-  cdp call <method> [json]
+  klein-cdp targets
+  klein-cdp eval <expr> [--filter=<url-substr>] [--kind=page,iframe]
+  klein-cdp shot <out.png> [--clip=x,y,w,h] [--scale=n]
+  klein-cdp click <x> <y>
+  klein-cdp type <text>
+  klein-cdp call <method> [json]
 
 Options:
   --profile <dir>    Profile holding DevToolsActivePort (default: AGENT_BROWSER_PROFILE)
@@ -277,10 +313,12 @@ Environment:
   CDP_PORT               Connect to this local DevTools port instead
 
 Examples:
-  cdp targets
-  cdp eval "document.title"
-  cdp click 420 310
-  cdp shot login.png --clip=0,0,800,600 --scale=2`);
+  klein-cdp targets
+  klein-cdp eval "document.title"
+  klein-cdp click 420 310
+  klein-cdp type "hello"
+  klein-cdp shot login.png --clip=0,0,800,600 --scale=2
+  klein-cdp targets --profile ~/.config/agent-browser/profile`);
 }
 
 main().catch((error: unknown) => {

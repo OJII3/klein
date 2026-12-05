@@ -48,11 +48,11 @@ export const HOST_TOOL_CATALOG: readonly HostToolEntry[] = [
     usage: "agent-browser read <url>",
   },
   {
-    command: "cdp",
+    command: "klein-cdp",
     area: "Browser and notebooks",
     purpose:
       "Chrome DevTools Protocol client for the running browser to list targets, evaluate JavaScript, click coordinates, type, and take clipped screenshots",
-    usage: "cdp click 640 420",
+    usage: "klein-cdp click 640 420",
     caveat: "coordinates are CSS pixels in the page viewport",
   },
   {

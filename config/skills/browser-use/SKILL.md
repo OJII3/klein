@@ -26,16 +26,16 @@ After `agent_browser_open` and `agent_browser_snapshot`, read body text with `ag
 
 ## Coordinates and Clipped Screenshots
 
-Selector-based tools cover most pages. When an element has no usable selector, sits inside an iframe, or is drawn on a canvas, use the `cdp` command-line tool against the same running browser.
+Selector-based tools cover most pages. When an element has no usable selector, sits inside an iframe, or is drawn on a canvas, use the `klein-cdp` command-line tool against the same running browser.
 
-- `cdp targets` lists the browser's pages and iframes with their URLs.
-- `cdp eval "<expression>" --filter=<url-substr> --kind=page,iframe` evaluates JavaScript in a matching target and prints the result.
-- `cdp click <x> <y>` clicks CSS-pixel coordinates in the page viewport. Confirm the position with `agent_browser_snapshot` or a screenshot first.
-- `cdp shot <out.png> --clip=x,y,w,h --scale=<n>` saves a clipped screenshot, for example to inspect a widget closely.
-- `cdp type "<text>"` inserts text into the focused element.
-- `cdp call <method> '<json>'` sends a raw DevTools Protocol command when the shortcuts above are not enough.
+- `klein-cdp targets` lists the browser's pages and iframes with their URLs.
+- `klein-cdp eval "<expression>" --filter=<url-substr> --kind=page,iframe` evaluates JavaScript in a matching target and prints the result. Return a JSON-safe value such as `document.body.innerText`; DOM nodes and `undefined` fail instead of printing `{}`.
+- `klein-cdp click <x> <y>` clicks CSS-pixel coordinates in the page viewport. Confirm the position with `agent_browser_snapshot` or a screenshot first.
+- `klein-cdp shot <out.png> --clip=x,y,w,h --scale=<n>` saves a clipped screenshot, for example to inspect a widget closely.
+- `klein-cdp type "<text>"` inserts text into a focused input, textarea, or contenteditable field and fails if the focused element is not editable.
+- `klein-cdp call <method> '<json>'` sends a raw DevTools Protocol command when the shortcuts above are not enough.
 
-`cdp` reads the browser endpoint from `AGENT_BROWSER_PROFILE`, so it works without extra arguments inside a worker. After a coordinate click or raw command that changes the page, take a fresh `agent_browser_snapshot` before reusing old refs.
+`klein-cdp` reads the browser endpoint from `AGENT_BROWSER_PROFILE`, so it works without extra arguments inside a worker. If that variable is missing, pass the profile directory explicitly, for example `klein-cdp targets --profile ~/.config/agent-browser/profile`. After a coordinate click or raw command that changes the page, take a fresh `agent_browser_snapshot` before reusing old refs.
 
 ## Rules
 

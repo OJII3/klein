@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "bin": {
-    "cdp": "./src/cli.ts"
+    "klein-cdp": "./src/cli.ts"
   },
   "scripts": {
     "typecheck": "bun check"

@@ -3,11 +3,17 @@ import test from "node:test";
 
 import {
   createClickEvents,
+  FOCUSED_EDITABLE_CHECK_EXPRESSION,
   parseClip,
   parseDevToolsActivePort,
   parseKinds,
   parseScale,
+  parseSerializedResult,
   selectTarget,
+  SERIALIZED_RESULT_KEY,
+  SERIALIZE_RESULT_FUNCTION,
+  UNPRINTABLE_RESULT_HINT,
+  UNPRINTABLE_RESULT_KEY,
   type CdpTarget,
 } from "./helpers";
 
@@ -66,6 +72,25 @@ test("parses screenshot clips and scales", () => {
   assert.throws(() => parseClip("10,20,0,400"), /Width and height must be positive/u);
   assert.throws(() => parseClip("10,20,300"), /Invalid clip/u);
   assert.throws(() => parseScale("0"), /Invalid scale/u);
+});
+
+test("parses serialized evaluation results and rejects unserialisable ones", () => {
+  assert.deepEqual(parseSerializedResult({ [SERIALIZED_RESULT_KEY]: "hello" }), {
+    value: "hello",
+  });
+  assert.deepEqual(parseSerializedResult({ [UNPRINTABLE_RESULT_KEY]: "a DOM node" }), {
+    reason: `${UNPRINTABLE_RESULT_HINT} The result was a DOM node.`,
+  });
+  assert.deepEqual(parseSerializedResult({}), { reason: UNPRINTABLE_RESULT_HINT });
+  assert.match(SERIALIZE_RESULT_FUNCTION, /instanceof Node/u);
+  assert.match(SERIALIZE_RESULT_FUNCTION, /a circular reference/u);
+});
+
+test("checks that typing targets an editable focused element", () => {
+  assert.match(FOCUSED_EDITABLE_CHECK_EXPRESSION, /document\.activeElement/u);
+  assert.match(FOCUSED_EDITABLE_CHECK_EXPRESSION, /isContentEditable/u);
+  assert.match(FOCUSED_EDITABLE_CHECK_EXPRESSION, /readOnly/u);
+  assert.match(FOCUSED_EDITABLE_CHECK_EXPRESSION, /disabled/u);
 });
 
 test("builds move, press, and release events for a coordinate click", () => {
