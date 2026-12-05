@@ -28,9 +28,11 @@
               pkgs.bun
               pkgs.cloudflared
               pkgs.passt
+              pkgs.xvfb
             ];
             shellHook = ''
               bun --version > .bun-version
+              export PATH="$PWD/node_modules/.bin:$PATH"
             '';
           };
         };

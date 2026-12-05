@@ -28,6 +28,13 @@ jobs:
       - name: Typecheck (bun check)
         run: bun run typecheck
 
+      - name: Install headful browser test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          npm install -g agent-browser
+          agent-browser install --with-deps
+
       - name: Test (Bun test)
         run: bun test
 

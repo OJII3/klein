@@ -6,6 +6,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { join } from "node:path";
 import test from "node:test";
 
+import { ensureBrowserDisplay } from "../../runtime/browser/display";
+import { createAgentBrowserEnvironment } from "../../runtime/pi/agent-browser-mcp";
 import { createTempDir } from "../../testing/temp-dir";
 import { generateTotp } from "./domain/site-login";
 import { SiteLoginService, saveSiteLoginFromSecret } from "./application/site-login-service";
@@ -22,13 +24,7 @@ const e2eOptions = { skip: !browserAvailable };
 test("signs in, reuses the saved session, and recovers after expiry", e2eOptions, async () => {
   await using temp = await createTempDir("klein-site-login-");
   const site = await startMockSite({ now: () => new Date() });
-  const browserOptions = {
-    environment: {
-      AGENT_BROWSER_SESSION: `kl-${randomUUID().slice(0, 8)}`,
-      AGENT_BROWSER_PROFILE: join(temp.path, "browser-profile"),
-      AGENT_BROWSER_NAMESPACE: "klein-site-login-test",
-    },
-  };
+  const browserOptions = await createBrowserOptions(temp.path, "900000000000000001");
   try {
     const service = await createService(temp.path, browserOptions);
     await saveLogin(temp.path, site.origin, new Date(), {
@@ -77,13 +73,7 @@ test("generates the TOTP code without exposing the secret", e2eOptions, async ()
   await using temp = await createTempDir("klein-site-login-totp-");
   const now = new Date("2026-01-01T00:00:00.000Z");
   const site = await startMockSite({ now: () => now, totpSecret: TOTP_SECRET });
-  const browserOptions = {
-    environment: {
-      AGENT_BROWSER_SESSION: `kt-${randomUUID().slice(0, 8)}`,
-      AGENT_BROWSER_PROFILE: join(temp.path, "browser-profile"),
-      AGENT_BROWSER_NAMESPACE: "klein-site-login-test",
-    },
-  };
+  const browserOptions = await createBrowserOptions(temp.path, "900000000000000002");
   try {
     const service = await createService(temp.path, browserOptions, now);
     await saveLogin(temp.path, site.origin, now, {
@@ -109,6 +99,18 @@ test("generates the TOTP code without exposing the secret", e2eOptions, async ()
     closeBrowser(browserOptions);
   }
 });
+
+async function createBrowserOptions(
+  directory: string,
+  userId: string,
+): Promise<ConstructorParameters<typeof CdpSiteLoginBrowser>[0]> {
+  const { display } = await ensureBrowserDisplay({
+    logFile: join(directory, "browser-display.log"),
+  });
+  return {
+    environment: createAgentBrowserEnvironment(userId, join(directory, "browser-profile"), display),
+  };
+}
 
 async function createService(
   agentDir: string,

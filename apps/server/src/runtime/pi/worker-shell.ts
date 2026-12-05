@@ -94,19 +94,25 @@ export function workerShellCwd(shell: WorkerShell | undefined): string {
   return shell.kind === "host" ? shell.homeDirectory : shell.environment.workspaceDirectory;
 }
 
-export function createWorkerShellTool(shell: WorkerShell): PiTool {
+export function createWorkerShellTool(
+  shell: WorkerShell,
+  hostEnvironment: Readonly<Record<string, string>> = {},
+): PiTool {
   return shell.kind === "host"
-    ? createHostShellTool(shell.homeDirectory)
+    ? createHostShellTool(shell.homeDirectory, hostEnvironment)
     : createUserShellTool(shell.environment);
 }
 
-function createHostShellTool(homeDirectory: string): PiTool {
+function createHostShellTool(
+  homeDirectory: string,
+  hostEnvironment: Readonly<Record<string, string>>,
+): PiTool {
   return createBashTool(homeDirectory, {
     spawnHook: (context: BashSpawnContext) => ({
       ...context,
       // context.env carries the PI_SESSION_* values the tool added; rebuilding
       // from process.env would drop them.
-      env: hostShellEnvironment(context.env, homeDirectory),
+      env: hostShellEnvironment(context.env, homeDirectory, {}, hostEnvironment),
     }),
   });
 }
@@ -119,6 +125,7 @@ export function hostShellEnvironment(
   environment: NodeJS.ProcessEnv,
   homeDirectory: string,
   secretEnvironment: Readonly<Record<string, string>> = {},
+  workerEnvironment: Readonly<Record<string, string>> = {},
 ): NodeJS.ProcessEnv {
   const result: NodeJS.ProcessEnv = {};
   for (const name of [...HOST_ENVIRONMENT_VARIABLES, ...PI_SESSION_ENVIRONMENT_VARIABLES]) {
@@ -136,7 +143,7 @@ export function hostShellEnvironment(
 
   // Secret aliases are validated not to replace PATH, HOME, or the other
   // variables above, so they are the last values applied.
-  return { ...result, ...secretEnvironment };
+  return { ...result, ...workerEnvironment, ...secretEnvironment };
 }
 
 function hostShellPath(path: string | undefined, homeDirectory: string): string {

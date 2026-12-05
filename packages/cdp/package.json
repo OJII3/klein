@@ -1,0 +1,11 @@
+{
+  "name": "@klein/cdp",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "klein-cdp": "./src/cli.ts"
+  },
+  "scripts": {
+    "typecheck": "bun check"
+  }
+}

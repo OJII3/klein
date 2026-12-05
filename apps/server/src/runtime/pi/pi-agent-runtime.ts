@@ -52,6 +52,7 @@ import {
 } from "@agents/core/worker-agent";
 import type { SessionMode } from "@app/cli-options";
 import { renderWatchToolSection } from "@modules/scheduling/application/watch-tool";
+import { ensureBrowserDisplay, type BrowserDisplay } from "@runtime/browser/display";
 import { accessScopeUserId, parseAccessScope } from "@shared/access";
 import { isRecord } from "@shared/type-guards";
 import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/user-environment";
@@ -59,6 +60,7 @@ import type { WatchToolCatalog } from "@modules/scheduling/ports/watch-tool";
 import {
   AGENT_BROWSER_MCP_SERVER_NAME,
   createAgentBrowserMcpExtension,
+  createAgentBrowserShellEnvironment,
   enablesAgentBrowser,
   migrateLegacyAgentBrowserProfile,
 } from "./agent-browser-mcp";
@@ -136,6 +138,7 @@ export interface PiAgentFactoryOptions {
   };
   readonly logger: Logger;
   readonly watchToolCatalog?: WatchToolCatalog;
+  readonly resolveBrowserDisplay?: () => Promise<BrowserDisplay>;
   readonly extraExtensions?: readonly ExtensionFactory[];
   readonly onSessionCreated?: (
     session: AgentSession,
@@ -820,6 +823,7 @@ export function createPiAgentFactory({
   skillsDirectories = DEFAULT_SKILLS_DIRECTORIES,
   permissions,
   watchToolCatalog,
+  resolveBrowserDisplay = ensureBrowserDisplay,
   extraExtensions,
   onSessionCreated,
 }: PiAgentFactoryOptions): AgentFactory<PiTool> {
@@ -860,7 +864,6 @@ export function createPiAgentFactory({
         environment: userEnvironment,
         homeDirectory: hostHomeDirectory(),
       });
-      const workerShellTool = workerShell ? createWorkerShellTool(workerShell) : undefined;
       const sessionCwd = workerShellCwd(workerShell);
       let sessionManager: SessionManager;
       if (options.inheritContextFromSessionFile && options.resumeSession !== true) {
@@ -935,6 +938,30 @@ export function createPiAgentFactory({
         skillReadTool ? new Set([skillReadTool.name]) : undefined,
         linkedUserId ? { [AGENT_BROWSER_MCP_SERVER_NAME]: "user" } : undefined,
       );
+      const sessionBrowserAvailable =
+        enablesAgentBrowser(options.role, linkedUserId) &&
+        authorization.allowsServer(AGENT_BROWSER_MCP_SERVER_NAME);
+      const browserDisplay = sessionBrowserAvailable
+        ? await resolveBrowserDisplay().catch((error: unknown) => {
+            logger.warn(
+              { err: error, event: "browser_display_unavailable" },
+              "The headful browser display is unavailable; browser sessions will run headless. Install Xvfb and restart Klein to enable headful browsing.",
+            );
+            return undefined;
+          })
+        : undefined;
+      const browserProfileDirectory =
+        sessionBrowserAvailable && userEnvironment
+          ? migrateLegacyAgentBrowserProfile(agentDir, userEnvironment)
+          : undefined;
+      const workerShellTool = workerShell
+        ? createWorkerShellTool(
+            workerShell,
+            browserProfileDirectory
+              ? createAgentBrowserShellEnvironment(browserProfileDirectory, browserDisplay?.display)
+              : {},
+          )
+        : undefined;
       const customTools: PiTool[] = [
         ...createTools(toolContext),
         ...(skillReadTool ? [skillReadTool] : []),
@@ -960,9 +987,6 @@ export function createPiAgentFactory({
       const workerCodingAvailable =
         options.ownerFeaturesAllowed === true && authorization.allowsTool("coding_session_start");
       const workerSecretsAvailable = linkedUserId !== undefined;
-      const sessionBrowserAvailable =
-        enablesAgentBrowser(options.role, linkedUserId) &&
-        authorization.allowsServer(AGENT_BROWSER_MCP_SERVER_NAME);
       const sessionCodingAvailable =
         options.role.kind === "worker" &&
         customTools.some((tool) => tool.name === "coding_session_start");
@@ -1021,11 +1045,12 @@ export function createPiAgentFactory({
           excludedSkillNames,
           extraExtensions: [
             ...(extraExtensions ?? []),
-            ...(sessionBrowserAvailable && userEnvironment
+            ...(sessionBrowserAvailable && userEnvironment && browserProfileDirectory
               ? [
                   createAgentBrowserMcpExtension(
                     userEnvironment.userId,
-                    migrateLegacyAgentBrowserProfile(agentDir, userEnvironment),
+                    browserProfileDirectory,
+                    browserDisplay?.display,
                   ),
                 ]
               : []),
