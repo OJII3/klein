@@ -559,22 +559,27 @@ export class AgentCoordinator {
     const startedAt = Date.now();
     logger.debug({ event: "discord_message_processing_started" }, "Processing Discord message");
     try {
-      // Why: owner messages are directed at the bot even without a mention, so pacing must not mute them.
-      const addressedToSelf =
-        ownerFeaturesAllowed ||
-        isDiscordMessageAddressedToCharacter(message, this.dependencies.characterName);
-      const pacing = this.conversationPacing.evaluateIncoming(message.channelId, {
-        addressedToSelf,
-        fromBot: message.author.bot,
-      });
+      const messageTimestampMs = parseTimestampMs(message.occurredAt);
+      const addressedToSelf = isDiscordMessageAddressedToCharacter(
+        message,
+        this.dependencies.characterName,
+      );
+      const pacing = this.conversationPacing.evaluateIncoming(
+        message.channelId,
+        {
+          addressedToSelf,
+          fromBot: message.author.bot,
+        },
+        messageTimestampMs,
+      );
       if (pacing.action === "suppress") {
         logger.debug(
           {
-            event: "conversation_spontaneous_reply_suppressed",
+            event: "conversation_bot_reply_suppressed",
             channelId: message.channelId,
             messageId: message.id,
           },
-          "Skipped unaddressed Discord message during spontaneous reply cooldown",
+          "Skipped Discord bot message after consecutive bot replies",
         );
         return "done";
       }
@@ -644,12 +649,16 @@ export class AgentCoordinator {
               : {}),
           });
           const sentAfter = agent.getSentMessageCount?.();
-          this.conversationPacing.recordOutcome(message.channelId, {
-            addressedToSelf,
-            sentReply:
-              sentBefore !== undefined && sentAfter !== undefined && sentAfter > sentBefore,
-            fromBot: message.author.bot,
-          });
+          this.conversationPacing.recordOutcome(
+            message.channelId,
+            {
+              addressedToSelf,
+              sentReply:
+                sentBefore !== undefined && sentAfter !== undefined && sentAfter > sentBefore,
+              fromBot: message.author.bot,
+            },
+            messageTimestampMs,
+          );
           await this.surfacePendingSignalsAfterReply(
             message.channelId,
             agent,
@@ -864,6 +873,11 @@ function discordConversationKey(message: DiscordMessage): ConversationKey {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function parseTimestampMs(value: string): number {
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : Date.now();
 }
 
 function assertNever(value: never): never {

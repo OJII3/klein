@@ -32,10 +32,7 @@ import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-tas
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
 import { isOwnerAccessScope, parseAccessScope } from "@shared/access";
 import { TaskCoordinator } from "./task-coordinator";
-import {
-  MAX_CONSECUTIVE_SPONTANEOUS_REPLIES,
-  SPONTANEOUS_COOLDOWN_MESSAGES,
-} from "./conversation-pacing";
+import { MAX_CONSECUTIVE_BOT_REPLIES } from "./conversation-pacing";
 import { AgentCoordinator, type AgentCoordinatorDependencies } from "./agent-coordinator";
 import {
   FileChannelSessionStateStore,
@@ -2305,7 +2302,7 @@ test("keeps bots and denied messages out of owner-channel message processing", a
   }
 });
 
-test("adds pacing guidance across multi-turn unaddressed replies and suppresses only past the ceiling", async () => {
+test("adds pacing guidance across multi-turn unaddressed human replies without dropping them", async () => {
   const sharedMemoryEnqueued: string[] = [];
   const harness = createHarness(
     undefined,
@@ -2327,8 +2324,9 @@ test("adds pacing guidance across multi-turn unaddressed replies and suppresses 
   );
 
   try {
+    const unaddressedCount = 5;
     const expectedIds: string[] = [];
-    for (let i = 1; i <= MAX_CONSECUTIVE_SPONTANEOUS_REPLIES + 1; i += 1) {
+    for (let i = 1; i <= unaddressedCount; i += 1) {
       const id = `m-${i}`;
       expectedIds.push(id);
       await harness.agentCoordinator.handleDiscordMessage(
@@ -2344,12 +2342,12 @@ test("adds pacing guidance across multi-turn unaddressed replies and suppresses 
     );
 
     const turns = harness.prompts.get("channel-a") ?? [];
-    assert.equal(turns.length, MAX_CONSECUTIVE_SPONTANEOUS_REPLIES + 1);
+    assert.equal(turns.length, unaddressedCount + 1);
     assert.equal(
       turns[0]?.context.blocks?.some((block) => block.name === "conversation-pacing"),
       false,
     );
-    for (let i = 1; i < MAX_CONSECUTIVE_SPONTANEOUS_REPLIES; i += 1) {
+    for (let i = 1; i < unaddressedCount; i += 1) {
       assert.equal(
         turns[i]?.context.blocks?.some((block) => block.name === "conversation-pacing"),
         true,
@@ -2371,7 +2369,7 @@ test("adds pacing guidance across multi-turn unaddressed replies and suppresses 
   }
 });
 
-test("does not pace down owner messages that do not mention the character", async () => {
+test("applies the same pacing guidance to unaddressed owner messages without suppressing them", async () => {
   const harness = createHarness(
     undefined,
     undefined,
@@ -2389,7 +2387,7 @@ test("does not pace down owner messages that do not mention the character", asyn
   );
 
   try {
-    const messageCount = MAX_CONSECUTIVE_SPONTANEOUS_REPLIES + SPONTANEOUS_COOLDOWN_MESSAGES + 1;
+    const messageCount = 5;
     for (let i = 1; i <= messageCount; i += 1) {
       await harness.agentCoordinator.handleDiscordMessage(
         createMessage("channel-a", `owner-${i}`, `オーナーの発言${i}`, {
@@ -2407,10 +2405,57 @@ test("does not pace down owner messages that do not mention the character", asyn
     const turns = harness.prompts.get("channel-a:owner:owner-123") ?? [];
     assert.equal(turns.length, messageCount);
     assert.equal(
-      turns.some((turn) =>
-        turn.context.blocks?.some((block) => block.name === "conversation-pacing"),
-      ),
+      turns[0]?.context.blocks?.some((block) => block.name === "conversation-pacing"),
       false,
+    );
+    for (let i = 1; i < messageCount; i += 1) {
+      assert.equal(
+        turns[i]?.context.blocks?.some((block) => block.name === "conversation-pacing"),
+        true,
+      );
+    }
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("suppresses consecutive bot replies past the bot-loop cap while still delivering human messages", async () => {
+  const harness = createHarness(
+    undefined,
+    undefined,
+    {
+      characterName: "クライン",
+    },
+    undefined,
+    false,
+    true,
+  );
+
+  try {
+    for (let i = 1; i <= MAX_CONSECUTIVE_BOT_REPLIES + 1; i += 1) {
+      await harness.agentCoordinator.handleDiscordMessage(
+        createMessage("channel-a", `bot-${i}`, `bot message ${i}`, {
+          guildId: "guild-123",
+          author: {
+            bot: true,
+            id: "bot-999",
+            username: "other-bot",
+            displayName: "OtherBot",
+          },
+        }),
+      );
+    }
+
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("channel-a", "human-1", "人間からの発言", { guildId: "guild-123" }),
+    );
+
+    const turns = harness.prompts.get("channel-a") ?? [];
+    assert.equal(turns.length, MAX_CONSECUTIVE_BOT_REPLIES + 1);
+    assert.equal(turns.at(-1)?.event.id, "human-1");
+    assert.equal(
+      turns.at(-1)?.context.blocks?.some((block) => block.name === "conversation-pacing"),
+      true,
     );
   } finally {
     await harness.agentCoordinator.dispose();
