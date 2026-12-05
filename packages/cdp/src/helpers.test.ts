@@ -34,11 +34,8 @@ const targets: readonly CdpTarget[] = [
   },
 ];
 
-test("reads the port and browser path from DevToolsActivePort", () => {
-  assert.deepEqual(parseDevToolsActivePort("9222\n/devtools/browser/abc\n"), {
-    port: 9222,
-    browserPath: "/devtools/browser/abc",
-  });
+test("reads the port from DevToolsActivePort", () => {
+  assert.deepEqual(parseDevToolsActivePort("9222\n/devtools/browser/abc\n"), { port: 9222 });
   assert.deepEqual(parseDevToolsActivePort("9223"), { port: 9223 });
 });
 

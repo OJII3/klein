@@ -57,7 +57,7 @@
     "packages/cdp": {
       "name": "@klein/cdp",
       "bin": {
-        "cdp": "./src/cli.ts",
+        "klein-cdp": "./src/cli.ts",
       },
     },
     "packages/webui-api": {

@@ -8,7 +8,6 @@ export interface CdpTarget {
 
 export interface DevToolsPort {
   readonly port: number;
-  readonly browserPath?: string;
 }
 
 export interface TargetSelection {
@@ -87,14 +86,11 @@ export function parseSerializedResult(value: unknown): {
 }
 
 export function parseDevToolsActivePort(content: string): DevToolsPort | undefined {
-  const [portLine, browserPath] = content.split(/\r?\n/u);
+  const [portLine] = content.split(/\r?\n/u);
   if (!portLine || !/^\d+$/u.test(portLine)) return undefined;
   const port = Number.parseInt(portLine, 10);
   if (port <= 0 || port > 65_535) return undefined;
-  return {
-    port,
-    ...(browserPath?.startsWith("/devtools/") ? { browserPath } : {}),
-  };
+  return { port };
 }
 
 export function selectTarget(
