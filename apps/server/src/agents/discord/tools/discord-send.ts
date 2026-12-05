@@ -2,6 +2,7 @@ import { Type } from "typebox";
 
 import { normalizeEscapedNewlines } from "@modules/discord/domain/discord-text";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
+import { singleTextField } from "../../core/surface-text-adapter";
 import { PROMISE_BLOCK_ERROR, type PromiseGuard } from "../../tools/promise-guard";
 import { defineSurfaceTool } from "./surface-tool";
 
@@ -41,10 +42,14 @@ export function createDiscordSendTool(
               text: `The message was sent to Discord.\nSent content:\n${content}`,
             },
           ],
-          details: messageIds.length > 0 ? { messageIds } : {},
+          details: { content, ...(messageIds.length > 0 ? { messageIds } : {}) },
         };
       },
     },
-    { primary: true, outcome: "Sent a message to Discord." },
+    {
+      primary: true,
+      outcome: "Sent a message to Discord.",
+      rewriteText: singleTextField("content"),
+    },
   );
 }

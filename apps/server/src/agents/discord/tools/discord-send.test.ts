@@ -94,7 +94,10 @@ test("records returned Discord message IDs in details", async () => {
     await createStubExtensionToolContext(),
   );
 
-  assert.deepEqual(result.details, { messageIds: ["msg-101", "msg-102"] });
+  assert.deepEqual(result.details, {
+    messageIds: ["msg-101", "msg-102"],
+    content: "分割メッセージ",
+  });
 });
 
 test("does not send a blocked promise", async () => {

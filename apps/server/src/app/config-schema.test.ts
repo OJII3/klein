@@ -5,10 +5,14 @@ import { Check } from "typebox/value";
 
 import { ConfigSchema } from "./config-schema";
 
-function createConfig(proactivity?: unknown): unknown {
+function createConfig(proactivity?: unknown, surfaceRewrite?: unknown): unknown {
   return {
     version: 1,
-    llm: { provider: "opencode-go", model: "main-model" },
+    llm: {
+      provider: "opencode-go",
+      model: "main-model",
+      ...(surfaceRewrite === undefined ? {} : { surfaceRewrite }),
+    },
     runtime: { agentDir: "/tmp/klein-agent" },
     discord: { access: { default: "deny", directMessages: "deny" } },
     features: {
@@ -50,6 +54,46 @@ test("rejects check-in times outside a valid 24-hour clock", () => {
       false,
     );
   }
+});
+
+test("accepts a surface rewrite model block", () => {
+  assert.equal(
+    Check(
+      ConfigSchema,
+      createConfig(undefined, {
+        provider: "opencode-go",
+        model: "qwen3.8-flash",
+        thinkingLevel: "off",
+        timeoutMs: 2500,
+      }),
+    ),
+    true,
+  );
+});
+
+test("rejects invalid surface rewrite configuration", () => {
+  assert.equal(
+    Check(
+      ConfigSchema,
+      createConfig(undefined, {
+        provider: "opencode-go",
+        model: "qwen3.8-flash",
+        timeoutMs: 0,
+      }),
+    ),
+    false,
+  );
+  assert.equal(
+    Check(
+      ConfigSchema,
+      createConfig(undefined, {
+        provider: "opencode-go",
+        model: "qwen3.8-flash",
+        unknown: true,
+      }),
+    ),
+    false,
+  );
 });
 
 test("rejects malformed check-in quiet hours", () => {

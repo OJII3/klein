@@ -4,6 +4,7 @@ import { basename, extname, isAbsolute } from "node:path";
 import { Type } from "typebox";
 
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
+import { optionalSingleTextField } from "../../core/surface-text-adapter";
 import { PROMISE_BLOCK_ERROR, type PromiseGuard } from "../../tools/promise-guard";
 import { defineSurfaceTool } from "./surface-tool";
 
@@ -76,7 +77,10 @@ export function createDiscordSendImageTool(
         };
       },
     },
-    { outcome: "Sent an image to Discord." },
+    {
+      outcome: "Sent an image to Discord.",
+      rewriteText: optionalSingleTextField("caption"),
+    },
   );
 }
 

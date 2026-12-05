@@ -130,7 +130,7 @@ function createSampleEntries(): FileEntry[] {
             type: "toolCall",
             id: "call-send-1",
             name: "discord_send",
-            arguments: { content: "問題の返信メッセージ" },
+            arguments: { content: "問題の返信メッセージ（原文）" },
           },
         ],
         api: "openai-completions",
@@ -158,7 +158,7 @@ function createSampleEntries(): FileEntry[] {
         toolCallId: "call-send-1",
         toolName: "discord_send",
         content: [{ type: "text", text: "Sent message." }],
-        details: { messageIds: ["discord-msg-999"] },
+        details: { messageIds: ["discord-msg-999"], content: "問題の返信メッセージ" },
         isError: false,
         timestamp: 6,
       },
@@ -252,7 +252,7 @@ test("findTurnBoundsForAssistantEntry resolves turnStartEntryId, turnContextEntr
   assert.equal(bounds.turnStartEntryId, "u1");
   assert.equal(bounds.turnContextEntryId, "tc1");
   assert.equal(bounds.assistantTextBeforeCall, "送信する");
-  assert.equal(bounds.discordSendContent, "問題の返信メッセージ");
+  assert.equal(bounds.discordSendContent, "問題の返信メッセージ（原文）");
 });
 
 test("SessionEvalCaseStore snapshots session up to pre-message boundary on negative emoji and deduplicates", async () => {
@@ -479,6 +479,7 @@ test("createEvalFeedbackObserver observes turn_end discord_send calls, flushes i
   assert.ok(indexed);
   assert.equal(indexed.ownerFeaturesAllowed, true);
   assert.equal(indexed.content, "問題の返信メッセージ");
+  assert.equal(indexed.originalContent, "問題の返信メッセージ（原文）");
 
   await observer.handleReaction({
     emoji: "👎",
