@@ -5,16 +5,16 @@ export const SPONTANEOUS_PACING_WINDOW_MS = 30 * 60 * 1_000;
 export function formatSpontaneousReplyPacingGuidance(consecutiveCount: number): string {
   if (consecutiveCount <= 1) {
     return (
-      "Note: you replied to the previous unaddressed message without being mentioned or directly replied to. " +
-      "Reply again only if this message is directed at you or engages with what you said; " +
-      "stay silent for monologues, status updates, chatter for others, or bare link posts."
+      "You replied to the previous unaddressed message without being mentioned or directly replied to. " +
+      "Stay silent unless this message is clearly directed at you or responds to what you just said. " +
+      "Do not treat same-topic monologues, status updates, chatter for others, or bare link posts as engagement with you."
     );
   }
 
   return (
-    `Note: your last ${consecutiveCount} replies in this channel were to messages that did not mention or directly reply to you. ` +
-    "Keep replying if you are in an active conversation directed at you, " +
-    "but stay silent if the speaker is posting monologues, status updates, chatter for others, or bare URLs."
+    `You have already replied ${consecutiveCount} consecutive times without being mentioned or directly replied to. ` +
+    "Default to staying silent: respond only if the speaker is clearly talking to you or directly responding to your previous message, " +
+    "never to monologues, status updates, chatter for others, or bare URLs."
   );
 }
 

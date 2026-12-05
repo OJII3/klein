@@ -135,11 +135,11 @@ test("clears pacing state immediately when a human addresses the character", () 
 test("formats natural pacing guidance with the consecutive unaddressed reply count", () => {
   const firstGuidance = formatSpontaneousReplyPacingGuidance(1);
   assert.match(firstGuidance, /previous unaddressed message/);
-  assert.match(firstGuidance, /monologues/);
+  assert.match(firstGuidance, /Stay silent unless/);
   assert.match(firstGuidance, /bare link posts/);
 
   const laterGuidance = formatSpontaneousReplyPacingGuidance(3);
-  assert.match(laterGuidance, /last 3 replies/);
-  assert.match(laterGuidance, /active conversation directed at you/);
+  assert.match(laterGuidance, /3 consecutive times/);
+  assert.match(laterGuidance, /Default to staying silent/);
   assert.match(laterGuidance, /bare URLs/);
 });
