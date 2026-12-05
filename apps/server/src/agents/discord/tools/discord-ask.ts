@@ -1,7 +1,28 @@
 import { Type } from "typebox";
 
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
+import type { SurfaceTextAdapter } from "../../core/surface-text-adapter";
 import { defineSurfaceTool } from "./surface-tool";
+
+export const DISCORD_ASK_TEXT_ADAPTER: SurfaceTextAdapter = {
+  extract(input) {
+    const { question, options } = input;
+    if (typeof question !== "string" || !isStringArray(options)) return [];
+    return [question, ...options];
+  },
+  replace(input, texts) {
+    const { question, options } = input;
+    if (typeof question !== "string" || !isStringArray(options)) return input;
+    if (texts.length !== options.length + 1) return input;
+    const [nextQuestion, ...nextOptions] = texts;
+    if (nextQuestion === undefined) return input;
+    return { ...input, question: nextQuestion, options: nextOptions };
+  },
+};
+
+function isStringArray(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
 
 export function createDiscordAskTool(
   channelApi: Pick<DiscordChannelApi, "sendChoices">,
@@ -52,6 +73,9 @@ export function createDiscordAskTool(
         };
       },
     },
-    { outcome: "Asked a question in Discord." },
+    {
+      outcome: "Asked a question in Discord.",
+      rewriteText: DISCORD_ASK_TEXT_ADAPTER,
+    },
   );
 }

@@ -17,6 +17,7 @@ export function collectModelsInUse(config: AppConfig): ConfiguredModel[] {
   const models: (ConfiguredModel | undefined)[] = [
     config.llm,
     config.llm.image,
+    config.llm.surfaceRewrite,
     voiceChat?.llm,
     memory.enabled ? memory.llm : undefined,
     userMemory?.enabled ? userMemory.llm : undefined,

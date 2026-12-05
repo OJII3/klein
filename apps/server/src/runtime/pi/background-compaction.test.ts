@@ -24,16 +24,16 @@ import {
   loadTestExtension,
 } from "./pi-test-helpers";
 
-test("defers edited messages to standard compaction before summarizing", async () => {
+test("summarizes edited messages through the session projection", async () => {
   const sessionManager = createTestSession();
   const firstEntry = sessionManager.getBranch()[0];
   assert.ok(firstEntry);
   sessionManager.appendContextEdit(firstEntry.id, { content: "replacement" });
-  let summarizeCalls = 0;
+  let preparation: BackgroundCompactionPreparation | undefined;
   const ext = await loadTestExtension(
     createBackgroundCompactionExtension(createTestSettings(), {
-      summarize: async () => {
-        summarizeCalls += 1;
+      summarize: async (nextPreparation) => {
+        preparation = nextPreparation;
         return undefined;
       },
     }),
@@ -42,8 +42,17 @@ test("defers edited messages to standard compaction before summarizing", async (
   const turnEnd = ext.handlers.get("turn_end")?.[0];
   assert.ok(turnEnd);
   await turnEnd(createStubTurnEndEvent(), createTestContext(sessionManager));
+  await new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
 
-  assert.equal(summarizeCalls, 0);
+  assert.ok(preparation);
+  assert.equal(
+    preparation.messagesToSummarize.some(
+      (message) => message.role === "user" && message.content === "replacement",
+    ),
+    true,
+  );
 });
 
 test("discards a background summary when a summarized message is omitted", async () => {
@@ -92,9 +101,11 @@ test("discards a background summary when a summarized message is omitted", async
 test("cancels background work after an edit even below the compaction threshold", async () => {
   const sessionManager = createTestSession();
   let backgroundSignal: AbortSignal | undefined;
+  let summarizeCalls = 0;
   const ext = await loadTestExtension(
     createBackgroundCompactionExtension(createTestSettings(), {
       summarize: async (_preparation, _context, signal) => {
+        summarizeCalls += 1;
         backgroundSignal = signal;
         return undefined;
       },
@@ -108,11 +119,71 @@ test("cancels background work after an edit even below the compaction threshold"
   const firstEntry = sessionManager.getBranch()[0];
   assert.ok(firstEntry);
   sessionManager.appendContextEdit(firstEntry.id, null);
-  context.getContextUsage = () => ({ tokens: 0, contextWindow: 1000, percent: 0 });
+  context.getContextUsage = () => ({ tokens: 0, contextWindow: 100_000, percent: 0 });
 
   void turnEnd(createStubTurnEndEvent(), context);
 
   assert.equal(backgroundSignal?.aborted, true);
+  assert.equal(summarizeCalls, 1);
+});
+
+test("keeps a pending summary when an edit targets an entry past the cut", async () => {
+  const sessionManager = createTestSession();
+  let preparation: BackgroundCompactionPreparation | undefined;
+  let backgroundSignal: AbortSignal | undefined;
+  const ext = await loadTestExtension(
+    createBackgroundCompactionExtension(createTestSettings(), {
+      summarize: async (nextPreparation, _context, signal) => {
+        preparation = nextPreparation;
+        backgroundSignal = signal;
+        return {
+          summary: "fresh summary",
+          firstKeptEntryId: nextPreparation.firstKeptEntryId,
+          tokensBefore: nextPreparation.tokensBefore,
+        };
+      },
+    }),
+  );
+  const context = createTestContext(sessionManager);
+  const turnEnd = ext.handlers.get("turn_end")?.[0];
+  assert.ok(turnEnd);
+  await turnEnd(createStubTurnEndEvent(), context);
+  await new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
+  assert.ok(preparation);
+  assert.equal(backgroundSignal?.aborted, false);
+
+  sessionManager.appendMessage({
+    role: "assistant",
+    content: [{ type: "text", text: "newer message" }],
+    api: "openai-completions",
+    provider: "opencode-go",
+    model: "deepseek-v4.1-flash",
+    usage: createStubUsage(),
+    stopReason: "stop",
+    timestamp: Date.now(),
+  });
+  const branch = sessionManager.getBranch();
+  const cutIndex = branch.findIndex((entry) => entry.id === preparation?.firstKeptEntryId);
+  const afterCut = cutIndex >= 0 ? branch[cutIndex + 1] : undefined;
+  assert.ok(afterCut);
+  sessionManager.appendContextEdit(afterCut.id, { content: "edited after the cut" });
+  context.getContextUsage = () => ({ tokens: 0, contextWindow: 1000, percent: 0 });
+
+  await turnEnd(createStubTurnEndEvent(), context);
+
+  assert.equal(backgroundSignal?.aborted, false);
+  const beforeCompact = ext.handlers.get("session_before_compact")?.[0];
+  assert.ok(beforeCompact);
+  const result = await beforeCompact(
+    createStubSessionBeforeCompactEvent({
+      preparation,
+      branchEntries: sessionManager.getBranch(),
+    }),
+    context,
+  );
+  assert.ok(isRecord(result) && isRecord(result.compaction));
 });
 
 test("uses characterName in handoff compaction prompt and summary", async () => {

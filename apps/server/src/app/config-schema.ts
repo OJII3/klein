@@ -69,6 +69,15 @@ const LlmConfigurationSchema = Type.Object(
       ),
     ),
     image: Type.Optional(LlmModelConfigurationSchema),
+    surfaceRewrite: Type.Optional(
+      Type.Object(
+        {
+          ...LlmModelConfigurationProperties,
+          timeoutMs: Type.Optional(Type.Integer({ minimum: 100, maximum: 10000 })),
+        },
+        { additionalProperties: false },
+      ),
+    ),
   },
   { additionalProperties: false },
 );

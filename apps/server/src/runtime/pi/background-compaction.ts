@@ -1,4 +1,5 @@
 import {
+  buildSessionProjection,
   compact,
   convertToLlm,
   findCutPoint,
@@ -61,6 +62,7 @@ interface PendingCompaction {
   readonly controller: AbortController;
   readonly firstKeptEntryId: string;
   readonly summarizedEntryIds: readonly string[];
+  readonly summarizedEdits: ReadonlyMap<string, string>;
   result?: CompactionResult;
 }
 
@@ -88,11 +90,15 @@ export function createBackgroundCompactionExtension(
   return (pi) => {
     pi.on("turn_end", (_event, context) => {
       const branchEntries = context.sessionManager.getBranch();
-      // Pi's standard compaction projects context edits before summarizing.
-      // This raw-entry preparation must defer to it when edits are present.
-      if (branchEntries.some((entry) => entry.type === "context_edit")) {
-        if (state.pending) cancelPending(state, state.pending);
-        return;
+      const editBaseline = state.pending;
+      if (
+        editBaseline &&
+        !editMapsEqual(
+          latestContextEditIds(branchEntries, editBaseline.summarizedEntryIds),
+          editBaseline.summarizedEdits,
+        )
+      ) {
+        cancelPending(state, editBaseline);
       }
       const compactionSettings = settingsManager.getCompactionSettings();
       const contextUsage = context.getContextUsage();
@@ -122,10 +128,12 @@ export function createBackgroundCompactionExtension(
       if (pending) cancelPending(state, pending);
 
       const controller = new AbortController();
+      const summarizedEntryIds = entryIdsBefore(branchEntries, preparation.firstKeptEntryId);
       const nextPending: PendingCompaction = {
         controller,
         firstKeptEntryId: preparation.firstKeptEntryId,
-        summarizedEntryIds: entryIdsBefore(branchEntries, preparation.firstKeptEntryId),
+        summarizedEntryIds,
+        summarizedEdits: latestContextEditIds(branchEntries, summarizedEntryIds),
       };
       state.pending = nextPending;
 
@@ -182,7 +190,6 @@ export function createBackgroundCompactionExtension(
       if (!pending) return undefined;
 
       if (
-        event.branchEntries.some((entry) => entry.type === "context_edit") ||
         event.customInstructions !== undefined ||
         !pending.result ||
         !isCompatible(pending, event.preparation, event.branchEntries)
@@ -276,7 +283,7 @@ export function shouldStartBackgroundCompaction(
 function isCompatible(
   pending: PendingCompaction,
   preparation: BackgroundCompactionPreparation,
-  branchEntries: readonly { id: string }[],
+  branchEntries: readonly SessionEntry[],
 ): boolean {
   if (pending.firstKeptEntryId !== preparation.firstKeptEntryId) return false;
 
@@ -287,7 +294,38 @@ function isCompatible(
 
   const currentSummarizedIds = branchEntries.slice(0, firstKeptIndex).map((entry) => entry.id);
   if (currentSummarizedIds.length !== pending.summarizedEntryIds.length) return false;
-  return currentSummarizedIds.every((id, index) => id === pending.summarizedEntryIds[index]);
+  if (!currentSummarizedIds.every((id, index) => id === pending.summarizedEntryIds[index])) {
+    return false;
+  }
+  return editMapsEqual(
+    latestContextEditIds(branchEntries, pending.summarizedEntryIds),
+    pending.summarizedEdits,
+  );
+}
+
+function latestContextEditIds(
+  branchEntries: readonly SessionEntry[],
+  summarizedEntryIds: readonly string[],
+): ReadonlyMap<string, string> {
+  const targets = new Set(summarizedEntryIds);
+  const latest = new Map<string, string>();
+  for (const entry of branchEntries) {
+    if (entry.type === "context_edit" && targets.has(entry.targetId)) {
+      latest.set(entry.targetId, entry.id);
+    }
+  }
+  return latest;
+}
+
+function editMapsEqual(
+  left: ReadonlyMap<string, string>,
+  right: ReadonlyMap<string, string>,
+): boolean {
+  if (left.size !== right.size) return false;
+  for (const [targetId, editId] of left) {
+    if (right.get(targetId) !== editId) return false;
+  }
+  return true;
 }
 
 function entryIdsBefore(
@@ -363,9 +401,17 @@ function prepareBackgroundCompaction(
   const firstKeptEntry = branchEntries[cutPoint.firstKeptEntryIndex];
   if (!firstKeptEntry || cutPoint.isSplitTurn) return undefined;
 
+  const projectedMessagesByEntryId = new Map(
+    buildSessionProjection(branchEntries).entries.map((entry) => [
+      entry.sourceEntry.id,
+      entry.messages,
+    ]),
+  );
   const messagesToSummarize = branchEntries
     .slice(boundaryStart, cutPoint.firstKeptEntryIndex)
-    .flatMap((entry) => sessionEntryToContextMessages(entry));
+    .flatMap(
+      (entry) => projectedMessagesByEntryId.get(entry.id) ?? sessionEntryToContextMessages(entry),
+    );
   if (messagesToSummarize.length === 0) return undefined;
 
   return {

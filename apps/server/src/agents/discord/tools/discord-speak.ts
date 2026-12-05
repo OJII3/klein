@@ -1,5 +1,6 @@
 import { Type } from "typebox";
 
+import { singleTextField } from "../../core/surface-text-adapter";
 import { defineSurfaceTool } from "./surface-tool";
 
 export function createDiscordSpeakTool(
@@ -22,6 +23,10 @@ export function createDiscordSpeakTool(
         };
       },
     },
-    { primary: true, outcome: "Spoke in the Discord voice channel." },
+    {
+      primary: true,
+      outcome: "Spoke in the Discord voice channel.",
+      rewriteText: singleTextField("text"),
+    },
   );
 }

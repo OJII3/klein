@@ -44,6 +44,7 @@ import {
   type AgentTurn,
   type AgentTurnContext,
 } from "@agents/core/agent-turn";
+import type { SurfaceTextRewriter } from "@agents/core/surface-text-rewriter";
 import type { AgentPrompt, AgentRuntime, AgentTurnProgress } from "@agents/core/agent-runtime";
 import { toImageAnalysisFailure } from "@agents/core/image-analysis";
 import {
@@ -95,10 +96,15 @@ import {
   toApiModel,
   withOpenCodeSessionHeader,
 } from "./pi-model-runtime";
+import {
+  DEFAULT_SURFACE_TEXT_REWRITE_TIMEOUT_MS,
+  PiSurfaceTextRewriter,
+} from "./pi-surface-text-rewriter";
 import type { PiTool } from "./pi-tool";
 import { PiRuntimeTrace } from "./pi-runtime-trace";
 import { excludedSkillNamesFor } from "./skill-availability";
 import { createSkillReadTool } from "./skill-read-tool";
+import { createSurfaceTextRewriteExtension } from "./surface-text-rewrite-extension";
 import { ToolAuthorization, type ToolPermissions } from "./tool-permissions";
 import {
   createWorkerShellTool,
@@ -135,6 +141,12 @@ export interface PiAgentFactoryOptions {
       readonly model: string;
       readonly thinkingLevel?: NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
     };
+  };
+  readonly surfaceTextRewrite?: {
+    readonly provider: string;
+    readonly model: string;
+    readonly thinkingLevel?: NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
+    readonly timeoutMs?: number;
   };
   readonly logger: Logger;
   readonly watchToolCatalog?: WatchToolCatalog;
@@ -630,6 +642,7 @@ export function createResourceLoader(
     readonly characterName?: string;
     readonly normalizeAssistantText?: boolean;
     readonly surfaceTools?: readonly AgentTool[];
+    readonly surfaceTextRewriter?: SurfaceTextRewriter;
     readonly backgroundCompactionLeadTokens?: number;
     readonly extraExtensions?: readonly ExtensionFactory[];
     readonly excludedSkillNames?: ReadonlySet<string>;
@@ -686,6 +699,15 @@ export function createResourceLoader(
       createFxtwitterFetchExtension(),
       ...(trace ? [trace.extension] : []),
       ...(authorization ? [authorization.extension] : []),
+      ...(options?.surfaceTextRewriter
+        ? [
+            createSurfaceTextRewriteExtension(
+              options.surfaceTools ?? [],
+              options.surfaceTextRewriter,
+              { logger },
+            ),
+          ]
+        : []),
       ...(options?.extraExtensions ?? []),
     ],
     settingsManager,
@@ -822,6 +844,7 @@ export function createPiAgentFactory({
   sessionMode,
   skillsDirectories = DEFAULT_SKILLS_DIRECTORIES,
   permissions,
+  surfaceTextRewrite,
   watchToolCatalog,
   resolveBrowserDisplay = ensureBrowserDisplay,
   extraExtensions,
@@ -837,6 +860,9 @@ export function createPiAgentFactory({
 
   const imageModel = llm.image
     ? resolveConfiguredImageModel(llm.image.provider, llm.image.model, modelRuntime)
+    : undefined;
+  const surfaceTextModel = surfaceTextRewrite
+    ? resolveConfiguredModel(surfaceTextRewrite.provider, surfaceTextRewrite.model, modelRuntime)
     : undefined;
   const skillReadTool =
     skillsDirectories.length > 0 ? createSkillReadTool(skillsDirectories) : undefined;
@@ -914,6 +940,18 @@ export function createPiAgentFactory({
         : undefined;
       const imageAnalyzer = sessionImageModel
         ? new PiImageAnalyzer(modelRuntime, sessionImageModel, llm.image?.thinkingLevel)
+        : undefined;
+      const surfaceTextRewriter = surfaceTextModel
+        ? new PiSurfaceTextRewriter(
+            modelRuntime,
+            withOpenCodeSessionHeader(surfaceTextModel, sessionId),
+            {
+              ...(surfaceTextRewrite?.thinkingLevel
+                ? { thinkingLevel: surfaceTextRewrite.thinkingLevel }
+                : {}),
+              timeoutMs: surfaceTextRewrite?.timeoutMs ?? DEFAULT_SURFACE_TEXT_REWRITE_TIMEOUT_MS,
+            },
+          )
         : undefined;
       const turnState: PiTurnState = {};
       let agentSession: AgentSession | undefined;
@@ -1041,6 +1079,7 @@ export function createPiAgentFactory({
           characterName: resolvedCharacterName,
           normalizeAssistantText: policy.assistantText === "none",
           surfaceTools,
+          surfaceTextRewriter,
           backgroundCompactionLeadTokens: llm.compaction?.backgroundTokens,
           excludedSkillNames,
           extraExtensions: [

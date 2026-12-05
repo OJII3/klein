@@ -34,6 +34,7 @@ export interface SentDiscordMessageRecord {
   readonly toolCallId: string;
   readonly sentAt: string;
   readonly content: string;
+  readonly originalContent?: string;
   readonly ownerFeaturesAllowed: boolean;
 }
 
@@ -603,7 +604,7 @@ function recordTurnEndDiscordMessages(
 
     let cursorId = toolResultEntry.parentId;
     let assistantEntryId: string | undefined;
-    let sentContent = "";
+    let originalContent = "";
     while (cursorId) {
       const candidate = byId.get(cursorId);
       if (!candidate) break;
@@ -614,7 +615,7 @@ function recordTurnEndDiscordMessages(
         if (call && call.type === "toolCall") {
           assistantEntryId = candidate.id;
           if (typeof call.arguments?.content === "string") {
-            sentContent = call.arguments.content;
+            originalContent = call.arguments.content;
           }
           break;
         }
@@ -623,6 +624,7 @@ function recordTurnEndDiscordMessages(
     }
     if (!assistantEntryId) continue;
 
+    const sentContent = extractSentContent(toolResult.details) ?? originalContent;
     for (const discordMessageId of messageIds) {
       records.push({
         discordMessageId,
@@ -635,6 +637,7 @@ function recordTurnEndDiscordMessages(
         toolCallId: toolResult.toolCallId,
         sentAt: toolResultEntry.timestamp,
         content: sentContent,
+        ...(sentContent !== originalContent ? { originalContent } : {}),
         ownerFeaturesAllowed: context.ownerFeaturesAllowed === true,
       });
     }
@@ -763,6 +766,10 @@ function extractMessageIds(details: unknown): string[] {
   return details.messageIds.filter((id): id is string => typeof id === "string" && id.length > 0);
 }
 
+function extractSentContent(details: unknown): string | undefined {
+  return isRecord(details) && typeof details.content === "string" ? details.content : undefined;
+}
+
 function isSentDiscordMessageRecord(value: unknown): value is SentDiscordMessageRecord {
   if (!isRecord(value)) return false;
   return (
@@ -776,6 +783,7 @@ function isSentDiscordMessageRecord(value: unknown): value is SentDiscordMessage
     typeof value.toolCallId === "string" &&
     typeof value.sentAt === "string" &&
     typeof value.content === "string" &&
+    (value.originalContent === undefined || typeof value.originalContent === "string") &&
     typeof value.ownerFeaturesAllowed === "boolean"
   );
 }
