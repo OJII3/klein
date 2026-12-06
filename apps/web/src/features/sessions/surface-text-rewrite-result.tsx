@@ -9,15 +9,10 @@ export function SurfaceTextRewriteResult({ rewrite }: { rewrite: SurfaceTextRewr
           {rewrite.toolName} · {rewrite.model.provider}/{rewrite.model.modelId}
         </span>
       </div>
-      <div className="space-y-2 p-3">
-        {rewrite.rewrittenTexts.map((text) => (
-          <p
-            className="text-[0.82rem] leading-6 break-words whitespace-pre-wrap text-ink-soft"
-            key={text}
-          >
-            {text}
-          </p>
-        ))}
+      <div className="p-3">
+        <p className="text-[0.82rem] leading-6 break-words whitespace-pre-wrap text-ink-soft">
+          {rewrite.rewrittenTexts.join("\n\n")}
+        </p>
       </div>
     </div>
   );
