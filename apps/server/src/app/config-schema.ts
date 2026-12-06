@@ -53,6 +53,11 @@ const SurfaceRewriteModeSchema = Type.Union([
   Type.Literal("context-only"),
 ]);
 
+const SurfaceRewriteFormatSchema = Type.Union([
+  Type.Literal("json"),
+  Type.Literal("plamo-rewrite"),
+]);
+
 const WorkerResultTranslateFormSchema = Type.Union([Type.Literal("plain"), Type.Literal("polite")]);
 
 const LlmModelConfigurationProperties = {
@@ -83,6 +88,7 @@ const LlmConfigurationSchema = Type.Object(
           model: Type.String({ minLength: 1 }),
           thinkingLevel: Type.Optional(ThinkingLevelSchema),
           mode: Type.Optional(SurfaceRewriteModeSchema),
+          format: Type.Optional(SurfaceRewriteFormatSchema),
           timeoutMs: Type.Optional(Type.Integer({ minimum: 100, maximum: 60000 })),
         },
         { additionalProperties: false },

@@ -325,6 +325,18 @@
                 }
               ]
             },
+            "format": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "json"
+                },
+                {
+                  "type": "string",
+                  "const": "plamo-rewrite"
+                }
+              ]
+            },
             "timeoutMs": {
               "type": "integer",
               "minimum": 100,

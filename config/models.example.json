@@ -28,6 +28,27 @@
           "maxTokens": 4096
         }
       ]
+    },
+    "local-plamo-rewrite": {
+      "baseUrl": "http://127.0.0.1:8081/v1",
+      "api": "openai-completions",
+      "apiKey": "unused",
+      "compat": {
+        "supportsStore": false,
+        "supportsDeveloperRole": false,
+        "supportsReasoningEffort": false,
+        "maxTokensField": "max_tokens"
+      },
+      "models": [
+        {
+          "id": "plamo-3-rewrite-0.8b",
+          "name": "PLaMo 3 Rewrite 0.8B (local)",
+          "reasoning": false,
+          "input": ["text"],
+          "contextWindow": 4096,
+          "maxTokens": 2048
+        }
+      ]
     }
   }
 }

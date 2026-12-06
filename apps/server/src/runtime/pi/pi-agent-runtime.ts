@@ -100,6 +100,7 @@ import {
   toApiModel,
   withOpenCodeSessionHeader,
 } from "./pi-model-runtime";
+import { PiPlamoSurfaceTextRewriter } from "./pi-plamo-surface-text-rewriter";
 import {
   DEFAULT_SURFACE_TEXT_REWRITE_CONTEXT_ONLY_TIMEOUT_MS,
   DEFAULT_SURFACE_TEXT_REWRITE_TIMEOUT_MS,
@@ -155,6 +156,7 @@ export interface PiAgentFactoryOptions {
     readonly model: string;
     readonly thinkingLevel?: NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
     readonly mode?: SurfaceTextRewriteMode;
+    readonly format?: "json" | "plamo-rewrite";
     readonly timeoutMs?: number;
   };
   readonly logger: Logger;
@@ -964,21 +966,28 @@ export function createPiAgentFactory({
         ? new PiImageAnalyzer(modelRuntime, sessionImageModel, llm.image?.thinkingLevel)
         : undefined;
       const surfaceTextRewriteMode = surfaceTextRewrite?.mode ?? "before-send";
+      const surfaceTextRewriteTimeoutMs =
+        surfaceTextRewrite?.timeoutMs ??
+        (surfaceTextRewriteMode === "context-only"
+          ? DEFAULT_SURFACE_TEXT_REWRITE_CONTEXT_ONLY_TIMEOUT_MS
+          : DEFAULT_SURFACE_TEXT_REWRITE_TIMEOUT_MS);
       const surfaceTextRewriter = surfaceTextModel
-        ? new PiSurfaceTextRewriter(
-            modelRuntime,
-            withOpenCodeSessionHeader(surfaceTextModel, sessionId),
-            {
-              ...(surfaceTextRewrite?.thinkingLevel
-                ? { thinkingLevel: surfaceTextRewrite.thinkingLevel }
-                : {}),
-              timeoutMs:
-                surfaceTextRewrite?.timeoutMs ??
-                (surfaceTextRewriteMode === "context-only"
-                  ? DEFAULT_SURFACE_TEXT_REWRITE_CONTEXT_ONLY_TIMEOUT_MS
-                  : DEFAULT_SURFACE_TEXT_REWRITE_TIMEOUT_MS),
-            },
-          )
+        ? surfaceTextRewrite?.format === "plamo-rewrite"
+          ? new PiPlamoSurfaceTextRewriter(
+              modelRuntime,
+              withOpenCodeSessionHeader(surfaceTextModel, sessionId),
+              { timeoutMs: surfaceTextRewriteTimeoutMs },
+            )
+          : new PiSurfaceTextRewriter(
+              modelRuntime,
+              withOpenCodeSessionHeader(surfaceTextModel, sessionId),
+              {
+                ...(surfaceTextRewrite?.thinkingLevel
+                  ? { thinkingLevel: surfaceTextRewrite.thinkingLevel }
+                  : {}),
+                timeoutMs: surfaceTextRewriteTimeoutMs,
+              },
+            )
         : undefined;
       const turnState: PiTurnState = {};
       let agentSession: AgentSession | undefined;
