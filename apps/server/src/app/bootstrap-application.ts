@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 
 import { AgentCoordinator } from "./agent-coordinator";
-import { WorkerAgentCoordinator, WORKER_SYSTEM_PROMPT } from "./worker-agent-coordinator";
+import { buildWorkerSystemPrompt, WorkerAgentCoordinator } from "./worker-agent-coordinator";
 import { FileWorkerStore } from "./worker-store";
 import { FileChannelSessionStateStore } from "./channel-session-state-store";
 import { parseCliOptions } from "./cli-options";
@@ -63,6 +63,7 @@ import { PiSharedMemoryAgent } from "@runtime/pi/pi-shared-memory-agent";
 import { PiUserMemoryAgent } from "@runtime/pi/pi-user-memory-agent";
 import { PiVoiceTranscriptQueueSelector } from "@runtime/pi/pi-voice-transcript-queue-selector";
 import { PiMemoryRelevanceFilter } from "@runtime/pi/pi-memory-relevance-filter";
+import { PiWorkerResultTranslator } from "@runtime/pi/pi-worker-result-translator";
 import { createEvalFeedbackObserver } from "@runtime/pi/session-eval-store";
 import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
@@ -242,6 +243,30 @@ export async function bootstrapApplication(): Promise<void> {
     throw new Error("GEMINI_API_KEY is required");
   }
   await ensureConfiguredModels(modelRuntime, modelsInUse);
+  for (const provider of providersInUse) {
+    if (provider === "opencode-go" || provider === "google") continue;
+    if (!(await modelRuntime.checkAuth(provider))) {
+      throw new Error(
+        `Configured Pi provider "${provider}" is missing credentials. Set "apiKey" (for example, "unused" for a local OpenAI-compatible server) in models.json or configure auth.json.`,
+      );
+    }
+  }
+  const workerResultTranslateConfig = config.llm.workerResultTranslate;
+  const workerResultTranslator = workerResultTranslateConfig
+    ? new PiWorkerResultTranslator(
+        modelRuntime,
+        resolveConfiguredModel(
+          workerResultTranslateConfig.provider,
+          workerResultTranslateConfig.model,
+          modelRuntime,
+        ),
+        {
+          targetLanguage: workerResultTranslateConfig.targetLanguage,
+          form: workerResultTranslateConfig.form,
+          timeoutMs: workerResultTranslateConfig.timeoutMs,
+        },
+      )
+    : undefined;
   const initiativeModel = initiativeConfig.enabled
     ? resolveConfiguredModel(
         initiativeConfig.llm.provider,
@@ -424,7 +449,9 @@ export async function bootstrapApplication(): Promise<void> {
   await secretService.load();
   workerAgentCoordinator = new WorkerAgentCoordinator({
     factory: piAgentFactory,
-    systemPrompt: WORKER_SYSTEM_PROMPT,
+    systemPrompt: buildWorkerSystemPrompt({
+      preferEnglishResult: workerResultTranslateConfig !== undefined,
+    }),
     logger,
     store: new FileWorkerStore(resolve(stateDir, "workers")),
     taskCoordinator,
@@ -757,6 +784,10 @@ export async function bootstrapApplication(): Promise<void> {
     inbox: conversationInbox,
     watchCheckRunner,
     taskCoordinator,
+    ...(workerResultTranslator ? { workerResultTranslator } : {}),
+    ...(workerResultTranslateConfig?.targetLanguage
+      ? { workerResultTranslateTargetLanguage: workerResultTranslateConfig.targetLanguage }
+      : {}),
   });
   const proactiveCheckInCoordinator =
     proactivityConfig.checkIns.enabled && ownerUserId

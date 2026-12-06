@@ -246,13 +246,13 @@ export class ScheduledTaskDeliveryCoordinator {
     channelId: string,
     accessScope: ScheduledTaskAccessScope,
     workerId: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const store = this.dependencies.scheduledTaskStore;
-    if (!store) return;
+    if (!store) return false;
     const reminder = (await store.listForScope("reminder", channelId, accessScope)).find(
       (candidate) => candidate.runningWorkerId === workerId,
     );
-    if (!reminder) return;
+    if (!reminder) return false;
     await this.completeReminder(reminder);
     this.dependencies.logger.info(
       {
@@ -263,6 +263,7 @@ export class ScheduledTaskDeliveryCoordinator {
       },
       "Completed a scheduled reminder after its worker recorded a result",
     );
+    return true;
   }
 
   /** Leaves a reminder due for another attempt after its worker closed without a result. */

@@ -274,16 +274,8 @@
           "required": ["provider", "model"],
           "properties": {
             "provider": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "const": "opencode-go"
-                },
-                {
-                  "type": "string",
-                  "const": "google"
-                }
-              ]
+              "type": "string",
+              "minLength": 1
             },
             "model": {
               "type": "string",
@@ -321,10 +313,58 @@
                 }
               ]
             },
+            "mode": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "before-send"
+                },
+                {
+                  "type": "string",
+                  "const": "context-only"
+                }
+              ]
+            },
             "timeoutMs": {
               "type": "integer",
               "minimum": 100,
-              "maximum": 10000
+              "maximum": 60000
+            }
+          },
+          "additionalProperties": false
+        },
+        "workerResultTranslate": {
+          "type": "object",
+          "required": ["provider", "model"],
+          "properties": {
+            "provider": {
+              "type": "string",
+              "minLength": 1
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1
+            },
+            "targetLanguage": {
+              "type": "string",
+              "minLength": 1
+            },
+            "form": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "plain"
+                },
+                {
+                  "type": "string",
+                  "const": "polite"
+                }
+              ]
+            },
+            "timeoutMs": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 60000
             }
           },
           "additionalProperties": false

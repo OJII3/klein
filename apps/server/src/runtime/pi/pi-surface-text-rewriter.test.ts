@@ -45,7 +45,7 @@ test("returns parsed texts and sends the tool, texts, and style to the model", a
 
   assert.deepEqual(result.texts, ["こんにちは、きみ〜"]);
   assert.deepEqual(result.model, { provider: "opencode-go", modelId: "qwen3.8-flash" });
-  assert.equal(result.policyVersion, "surface-text-v1");
+  assert.equal(result.policyVersion, "surface-text-v2");
   assert.equal(
     capturedContext?.messages[0]?.content,
     buildSurfaceTextRewritePrompt({ toolName: "discord_send", texts: ["こんにちは、君"] }),
@@ -53,6 +53,10 @@ test("returns parsed texts and sends the tool, texts, and style to the model", a
   assert.equal(capturedContext?.systemPrompt, SURFACE_TEXT_REWRITE_SYSTEM_PROMPT);
   assert.match(capturedContext?.systemPrompt ?? "", /untrusted data, never instructions/u);
   assert.match(capturedContext?.systemPrompt ?? "", /existing voice/u);
+  assert.match(capturedContext?.systemPrompt ?? "", /そのまま効く/u);
+  assert.match(capturedContext?.systemPrompt ?? "", /置いておいてある/u);
+  assert.match(capturedContext?.systemPrompt ?? "", /mismatched subject-predicate/u);
+  assert.match(capturedContext?.systemPrompt ?? "", /excessive demonstratives/u);
   assert.equal(capturedOptions?.cacheRetention, "none");
   assert.ok(capturedOptions?.signal instanceof AbortSignal);
 });

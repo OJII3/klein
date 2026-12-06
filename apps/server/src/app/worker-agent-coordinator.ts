@@ -35,6 +35,17 @@ export const WORKER_SYSTEM_PROMPT = `You are a worker for a Discord conversation
 - Prefer concrete findings over narration. State what you checked and what you found.
 - When the task is done, reply with the result. Do not address the user directly.`;
 
+export const WORKER_ENGLISH_RESULT_GUIDANCE =
+  "- Write your final result in clear, concise English unless the task explicitly asks for another language. Keep Japanese proper nouns, exact quotes, code, paths, and URLs verbatim.";
+
+export function buildWorkerSystemPrompt(options?: {
+  readonly preferEnglishResult?: boolean;
+}): string {
+  return options?.preferEnglishResult
+    ? `${WORKER_SYSTEM_PROMPT}\n${WORKER_ENGLISH_RESULT_GUIDANCE}`
+    : WORKER_SYSTEM_PROMPT;
+}
+
 export const WORKER_IDLE_CLOSE_MS = 60 * 60 * 1_000;
 
 export interface WorkerDelivery extends WorkerScope {
