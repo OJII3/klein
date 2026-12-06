@@ -1,11 +1,13 @@
 import type { SessionEntry, SessionInfo } from "@earendil-works/pi-coding-agent";
 
 import { TURN_MARKER_CUSTOM_TYPE } from "@agents/core/agent-turn";
+import { SURFACE_TEXT_REWRITE_CUSTOM_TYPE } from "@agents/core/surface-text-rewriter";
 import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@agents/core/worker-result-translation";
 import { parseDiscordChannelId } from "@shared/discord-channel-session-key";
 import { isRecord } from "@shared/type-guards";
 import type {
   PiViewerEvent,
+  SurfaceTextRewriteView,
   ViewerSessionAgentRole,
   ViewerSessionSummary,
   WorkerResultTranslationView,
@@ -105,11 +107,16 @@ export function toViewerEvent(entry: SessionEntry, sessionId: string): PiViewerE
         entry.customType === WORKER_RESULT_TRANSLATION_CUSTOM_TYPE
           ? toWorkerResultTranslationView(entry.data)
           : undefined;
+      const surfaceRewrite =
+        entry.customType === SURFACE_TEXT_REWRITE_CUSTOM_TYPE
+          ? toSurfaceTextRewriteView(entry.data)
+          : undefined;
       return {
         ...base,
         summary: entry.customType,
         content: { customType: entry.customType, data: sanitizeContent(entry.data) },
         ...(translation ? { workerResultTranslation: translation } : {}),
+        ...(surfaceRewrite ? { surfaceTextRewrite: surfaceRewrite } : {}),
       };
     }
     case "custom_message":
@@ -183,6 +190,30 @@ function toWorkerResultTranslationView(data: unknown): WorkerResultTranslationVi
     originalText,
     translatedText,
     model: { provider: model.provider, modelId: model.modelId },
+  };
+}
+
+function toSurfaceTextRewriteView(data: unknown): SurfaceTextRewriteView | undefined {
+  if (!isRecord(data)) return undefined;
+  const { toolName, model, rewrittenTexts } = data;
+  if (
+    typeof toolName !== "string" ||
+    !isRecord(model) ||
+    typeof model.provider !== "string" ||
+    typeof model.modelId !== "string" ||
+    !Array.isArray(rewrittenTexts)
+  ) {
+    return undefined;
+  }
+  const texts: string[] = [];
+  for (const text of rewrittenTexts) {
+    if (typeof text !== "string") return undefined;
+    texts.push(text);
+  }
+  return {
+    toolName,
+    model: { provider: model.provider, modelId: model.modelId },
+    rewrittenTexts: texts,
   };
 }
 
