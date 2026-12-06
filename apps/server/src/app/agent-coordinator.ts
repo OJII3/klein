@@ -3,6 +3,7 @@ import type { Logger } from "pino";
 import type { AgentEvent } from "@agents/core/agent-event";
 import type { AgentTurnProgress } from "@agents/core/agent-runtime";
 import type { WorkerControl, WorkerResult } from "@agents/core/worker-agent";
+import type { WorkerResultTranslation } from "@agents/core/worker-result-translation";
 import {
   DEFAULT_WORKER_RESULT_TRANSLATE_LANGUAGE,
   shouldTranslateWorkerResultText,
@@ -275,7 +276,7 @@ export class AgentCoordinator {
 
     if (!(await this.isWorkerDeliveryAllowed(conversationKey, accessScope))) return;
 
-    const deliveredResult = await this.translateWorkerResult(result, {
+    const { result: deliveredResult, translation } = await this.translateWorkerResult(result, {
       isReminder: completedReminder,
     });
 
@@ -283,7 +284,7 @@ export class AgentCoordinator {
     await this.sessionManager.runForConversation(conversationKey, async () => {
       if (!this.dependencies.operatingState.isActive()) return;
       await this.sessionManager.runTurn(conversationKey, accessScope, async (agent) => {
-        await agent.promptEvent(createWorkerResultEvent(deliveredResult));
+        await agent.promptEvent(createWorkerResultEvent(deliveredResult, translation));
         delivered = true;
       });
     });
@@ -307,7 +308,7 @@ export class AgentCoordinator {
   private async translateWorkerResult(
     result: WorkerResult,
     options: { readonly isReminder: boolean },
-  ): Promise<WorkerResult> {
+  ): Promise<{ readonly result: WorkerResult; readonly translation?: WorkerResultTranslation }> {
     const translator = this.dependencies.workerResultTranslator;
     if (
       !translator ||
@@ -315,14 +316,14 @@ export class AgentCoordinator {
       options.isReminder ||
       result.workerId.startsWith("reminder:")
     ) {
-      return result;
+      return { result };
     }
 
     const targetLanguage =
       this.dependencies.workerResultTranslateTargetLanguage ??
       DEFAULT_WORKER_RESULT_TRANSLATE_LANGUAGE;
     if (!shouldTranslateWorkerResultText(result.text, targetLanguage)) {
-      return result;
+      return { result };
     }
 
     const startedAt = Date.now();
@@ -342,7 +343,15 @@ export class AgentCoordinator {
         },
         "Translated worker result",
       );
-      return { ...result, text: translated.text };
+      return {
+        result: { ...result, text: translated.text },
+        translation: {
+          workerId: result.workerId,
+          originalText: result.text,
+          translatedText: translated.text,
+          model: translated.model,
+        },
+      };
     } catch (error) {
       this.logger.warn(
         {
@@ -353,7 +362,7 @@ export class AgentCoordinator {
         },
         "Failed to translate worker result; delivering original text",
       );
-      return result;
+      return { result };
     }
   }
 
@@ -1000,7 +1009,10 @@ function formatJapanTimestamp(value: string): string {
   }).format(new Date(value));
 }
 
-function createWorkerResultEvent(result: WorkerResult): AgentEvent {
+function createWorkerResultEvent(
+  result: WorkerResult,
+  translation?: WorkerResultTranslation,
+): AgentEvent {
   const body =
     result.status === "completed"
       ? `Result: ${JSON.stringify(result.text)}\n` +
@@ -1023,5 +1035,6 @@ function createWorkerResultEvent(result: WorkerResult): AgentEvent {
           body,
       },
     ],
+    ...(translation ? { workerResultTranslation: translation } : {}),
   };
 }

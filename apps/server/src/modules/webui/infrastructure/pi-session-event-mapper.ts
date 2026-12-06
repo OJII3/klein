@@ -1,9 +1,15 @@
 import type { SessionEntry, SessionInfo } from "@earendil-works/pi-coding-agent";
 
 import { TURN_MARKER_CUSTOM_TYPE } from "@agents/core/agent-turn";
+import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@agents/core/worker-result-translation";
 import { parseDiscordChannelId } from "@shared/discord-channel-session-key";
 import { isRecord } from "@shared/type-guards";
-import type { PiViewerEvent, ViewerSessionAgentRole, ViewerSessionSummary } from "@klein/webui-api";
+import type {
+  PiViewerEvent,
+  ViewerSessionAgentRole,
+  ViewerSessionSummary,
+  WorkerResultTranslationView,
+} from "@klein/webui-api";
 
 const FIRST_MESSAGE_MAX_LENGTH = 240;
 const EVENT_SUMMARY_MAX_LENGTH = 500;
@@ -94,12 +100,18 @@ export function toViewerEvent(entry: SessionEntry, sessionId: string): PiViewerE
         summary: truncate(entry.summary, EVENT_SUMMARY_MAX_LENGTH),
         content: entry.summary,
       };
-    case "custom":
+    case "custom": {
+      const translation =
+        entry.customType === WORKER_RESULT_TRANSLATION_CUSTOM_TYPE
+          ? toWorkerResultTranslationView(entry.data)
+          : undefined;
       return {
         ...base,
         summary: entry.customType,
         content: { customType: entry.customType, data: sanitizeContent(entry.data) },
+        ...(translation ? { workerResultTranslation: translation } : {}),
       };
+    }
     case "custom_message":
       return {
         ...base,
@@ -151,6 +163,27 @@ function sanitizeContent(content: unknown): unknown {
   return Object.fromEntries(
     Object.entries(content).map(([key, value]) => [key, sanitizeContent(value)]),
   );
+}
+
+function toWorkerResultTranslationView(data: unknown): WorkerResultTranslationView | undefined {
+  if (!isRecord(data)) return undefined;
+  const { workerId, originalText, translatedText, model } = data;
+  if (
+    typeof workerId !== "string" ||
+    typeof originalText !== "string" ||
+    typeof translatedText !== "string" ||
+    !isRecord(model) ||
+    typeof model.provider !== "string" ||
+    typeof model.modelId !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    workerId,
+    originalText,
+    translatedText,
+    model: { provider: model.provider, modelId: model.modelId },
+  };
 }
 
 function truncate(value: string, maxLength: number): string {

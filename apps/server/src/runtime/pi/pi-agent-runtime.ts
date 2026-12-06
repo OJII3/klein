@@ -51,6 +51,10 @@ import {
   renderWorkerSecretsSection,
   renderWorkerDelegationSection,
 } from "@agents/core/worker-agent";
+import {
+  WORKER_RESULT_TRANSLATION_CUSTOM_TYPE,
+  type WorkerResultTranslation,
+} from "@agents/core/worker-result-translation";
 import type { SessionMode } from "@app/cli-options";
 import { renderWatchToolSection } from "@modules/scheduling/application/watch-tool";
 import { ensureBrowserDisplay, type BrowserDisplay } from "@runtime/browser/display";
@@ -306,6 +310,7 @@ export class PiAgentRuntime implements AgentRuntime {
       try {
         this.recordTurnMarker(traceId, "started");
         this.recordTurnContext(turn.context);
+        this.recordWorkerResultTranslation(turn.event.workerResultTranslation);
         await this.runPrompt(prompt);
         this.recordTurnMarker(traceId, "completed");
         return this.assistantText === "caller" ? readLastAssistantText(this.session) : undefined;
@@ -508,6 +513,14 @@ export class PiAgentRuntime implements AgentRuntime {
     this.session.sessionManager.appendCustomEntry(TURN_CONTEXT_CUSTOM_TYPE, {
       content: renderTurnContext(context),
     });
+  }
+
+  private recordWorkerResultTranslation(translation: WorkerResultTranslation | undefined): void {
+    if (!translation) return;
+    this.session.sessionManager.appendCustomEntry(
+      WORKER_RESULT_TRANSLATION_CUSTOM_TYPE,
+      translation,
+    );
   }
 
   private async attachImageAnalysis(prompt: AgentPrompt): Promise<void> {

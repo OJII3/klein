@@ -25,6 +25,7 @@ import { Type } from "typebox";
 import type { AgentEvent } from "@agents/core/agent-event";
 import type { AgentTurnProgress } from "@agents/core/agent-runtime";
 import { TURN_MARKER_CUSTOM_TYPE } from "@agents/core/agent-turn";
+import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@agents/core/worker-result-translation";
 import { ImageAnalysisError } from "@agents/core/image-analysis";
 import { resolveProfile } from "@app/profile";
 import { isRecord, parseJson } from "@shared/type-guards";
@@ -565,6 +566,40 @@ test("records started and completed turn markers around a prompt", async () => {
 
   assert.deepEqual(observedDuringPrompt, ["started"]);
   assert.equal(runtime.getTurnProgress("marker-event"), "completed");
+  runtime.dispose();
+});
+
+test("records a worker result translation for the session viewer", async () => {
+  const sessionManager = SessionManager.inMemory();
+  const runtime = new PiAgentRuntime(createStubPiRuntimeSession({ sessionManager }));
+  const translation = {
+    workerId: "worker-1",
+    originalText: "Checked the workspace and found the configuration file.",
+    translatedText: "ワークスペースを確認し、設定ファイルを見つけました。",
+    model: { provider: "local-plamo", modelId: "plamo-3-translate-8b" },
+  };
+
+  await runtime.prompt({
+    event: {
+      id: "worker:worker-1",
+      type: "worker.result",
+      source: "worker",
+      occurredAt: "2026-12-06T01:00:00.000Z",
+      content: [{ type: "text", text: "Result: translated" }],
+      workerResultTranslation: translation,
+    },
+    context: {},
+  });
+
+  const entry = sessionManager
+    .getBranch()
+    .find(
+      (candidate) =>
+        candidate.type === "custom" &&
+        candidate.customType === WORKER_RESULT_TRANSLATION_CUSTOM_TYPE,
+    );
+  assert.ok(entry && entry.type === "custom");
+  assert.deepEqual(entry.data, translation);
   runtime.dispose();
 });
 
