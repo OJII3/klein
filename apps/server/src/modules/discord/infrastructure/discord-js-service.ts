@@ -176,6 +176,13 @@ export type DiscordServiceReaction =
   | DiscordServiceResolvedReaction
   | { readonly partial: true; fetch(): Promise<DiscordServiceResolvedReaction> };
 
+export interface DiscordServiceDeletedMessage {
+  readonly id: string;
+  readonly channelId: string;
+  readonly guildId?: string | null;
+  readonly author: { readonly id: string } | null;
+}
+
 export type DiscordServiceButtonInteraction = DiscordChoiceButtonInteraction &
   DiscordChannelAccessButtonInteraction & {
     isButton?(): boolean;
@@ -234,6 +241,10 @@ export interface DiscordServiceClient
     event: Events.InteractionCreate,
     listener: (interaction: DiscordServiceInteraction) => void,
   ): unknown;
+  on(
+    event: Events.MessageDelete,
+    listener: (message: DiscordServiceDeletedMessage) => void,
+  ): unknown;
   off(event: Events.MessageCreate, listener: (message: DiscordServiceMessage) => void): unknown;
   off(
     event: Events.MessageReactionAdd,
@@ -242,6 +253,10 @@ export interface DiscordServiceClient
   off(
     event: Events.InteractionCreate,
     listener: (interaction: DiscordServiceInteraction) => void,
+  ): unknown;
+  off(
+    event: Events.MessageDelete,
+    listener: (message: DiscordServiceDeletedMessage) => void,
   ): unknown;
   login(token: string): Promise<unknown>;
   destroy(): Promise<unknown>;
@@ -341,6 +356,7 @@ export class DiscordJsService
   private messageListener?: (message: DiscordServiceMessage) => void;
   private reactionListener?: (reaction: DiscordServiceReaction, user: DiscordServiceUser) => void;
   private interactionListener?: (interaction: DiscordServiceInteraction) => void;
+  private messageDeleteListener?: (message: DiscordServiceDeletedMessage) => void;
   private acceptingMessages = false;
   private readonly logger?: Logger;
 
@@ -528,6 +544,10 @@ export class DiscordJsService
       );
     };
     this.client.on(Events.InteractionCreate, this.interactionListener);
+    this.messageDeleteListener = (message) => {
+      this.handleMessageDelete(message);
+    };
+    this.client.on(Events.MessageDelete, this.messageDeleteListener);
     await this.client.login(this.token);
   }
 
@@ -751,6 +771,11 @@ export class DiscordJsService
       this.client.off(Events.InteractionCreate, this.interactionListener);
       this.interactionListener = undefined;
     }
+
+    if (this.messageDeleteListener) {
+      this.client.off(Events.MessageDelete, this.messageDeleteListener);
+      this.messageDeleteListener = undefined;
+    }
   }
 
   async stop(): Promise<void> {
@@ -880,6 +905,22 @@ export class DiscordJsService
       userId: resolvedUser.id,
       userIsBot: resolvedUser.bot,
     });
+  }
+
+  private handleMessageDelete(message: DiscordServiceDeletedMessage): void {
+    const authorId = message.author?.id;
+    if (!authorId || authorId !== this.client.user?.id) return;
+
+    this.logger?.info(
+      {
+        event: "discord_message_deleted",
+        channelId: message.channelId,
+        guildId: message.guildId ?? null,
+        messageId: message.id,
+        authorId,
+      },
+      "Deleted a Discord message authored by this bot",
+    );
   }
 
   private canAcceptMessages(): boolean {
