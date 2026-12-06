@@ -1,5 +1,7 @@
 import type { Usage } from "@earendil-works/pi-ai";
 
+export const SURFACE_TEXT_REWRITE_CUSTOM_TYPE = "klein-surface-text-rewrite";
+
 export interface SurfaceTextRewriteRequest {
   readonly toolName: string;
   readonly texts: readonly string[];

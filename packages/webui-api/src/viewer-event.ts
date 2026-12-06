@@ -39,6 +39,13 @@ export interface PiViewerEvent {
   readonly errorMessage?: string;
   readonly content?: unknown;
   readonly workerResultTranslation?: WorkerResultTranslationView;
+  readonly surfaceTextRewrite?: SurfaceTextRewriteView;
+}
+
+export interface SurfaceTextRewriteView {
+  readonly toolName: string;
+  readonly model: { readonly provider: string; readonly modelId: string };
+  readonly rewrittenTexts: readonly string[];
 }
 
 export interface WorkerResultTranslationView {

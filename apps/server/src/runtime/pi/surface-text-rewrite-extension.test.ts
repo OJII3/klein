@@ -9,15 +9,13 @@ import { isRecord } from "@shared/type-guards";
 import type { AgentTool } from "@agents/core/agent-tool";
 import { DISCORD_ASK_TEXT_ADAPTER } from "@agents/discord/tools/discord-ask";
 import { singleTextField } from "@agents/core/surface-text-adapter";
-import type {
-  SurfaceTextRewriteRequest,
-  SurfaceTextRewriteResult,
-  SurfaceTextRewriter,
-} from "@agents/core/surface-text-rewriter";
 import {
-  createSurfaceTextRewriteExtension,
   SURFACE_TEXT_REWRITE_CUSTOM_TYPE,
-} from "./surface-text-rewrite-extension";
+  type SurfaceTextRewriteRequest,
+  type SurfaceTextRewriteResult,
+  type SurfaceTextRewriter,
+} from "@agents/core/surface-text-rewriter";
+import { createSurfaceTextRewriteExtension } from "./surface-text-rewrite-extension";
 import {
   createStubAssistantMessage,
   createStubExtensionContext,

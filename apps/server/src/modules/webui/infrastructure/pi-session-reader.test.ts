@@ -5,6 +5,7 @@ import test from "node:test";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 
 import { TURN_MARKER_CUSTOM_TYPE } from "@agents/core/agent-turn";
+import { SURFACE_TEXT_REWRITE_CUSTOM_TYPE } from "@agents/core/surface-text-rewriter";
 import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@agents/core/worker-result-translation";
 import { createPiSessionManager } from "@runtime/pi/pi-agent-runtime";
 import { PiSessionReader } from "./pi-session-reader";
@@ -256,6 +257,48 @@ test("exposes worker result translations to the viewer", async () => {
   const translationEvent = detail.items.find((item) => item.workerResultTranslation);
   assert.equal(translationEvent?.kind, "custom");
   assert.deepEqual(translationEvent?.workerResultTranslation, translation);
+});
+
+test("exposes surface text rewrites to the viewer", async () => {
+  await using temp = await createTempDir("klein-pi-reader-");
+  const agentDirectory = temp.path;
+
+  const sessionManager = createPiSessionManager(
+    agentDirectory,
+    "discord-channel:123",
+    "new",
+    process.cwd(),
+  );
+  const rewrite = {
+    version: 1,
+    mode: "before-send",
+    policyVersion: "plamo-rewrite-v1",
+    toolCallId: "call-1",
+    toolName: "discord_send",
+    model: { provider: "local-plamo-rewrite", modelId: "plamo-3-rewrite-0.8b" },
+    originalTexts: ["hello there", "second message"],
+    rewrittenTexts: ["Hi there!", "Second message\nwith a line break"],
+    usage: {
+      input: 12,
+      output: 8,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 20,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+  };
+  sessionManager.appendMessage({ role: "user", content: "hello", timestamp: Date.now() });
+  sessionManager.appendCustomEntry(SURFACE_TEXT_REWRITE_CUSTOM_TYPE, rewrite);
+
+  const detail = await new PiSessionReader(agentDirectory).get(sessionManager.getSessionId());
+  assert.ok(detail);
+  const rewriteEvent = detail.items.find((item) => item.surfaceTextRewrite);
+  assert.equal(rewriteEvent?.kind, "custom");
+  assert.deepEqual(rewriteEvent?.surfaceTextRewrite, {
+    toolName: "discord_send",
+    model: { provider: "local-plamo-rewrite", modelId: "plamo-3-rewrite-0.8b" },
+    rewrittenTexts: ["Hi there!", "Second message\nwith a line break"],
+  });
 });
 
 function createAssistantTextMessage(text: string): AssistantMessage {

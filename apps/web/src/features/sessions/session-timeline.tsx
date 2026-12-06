@@ -7,6 +7,7 @@ import {
   formatTimestamp,
   sessionLabel,
 } from "../../lib/format";
+import { SurfaceTextRewriteResult } from "./surface-text-rewrite-result";
 import { WorkerResultTranslationComparison } from "./worker-result-translation-comparison";
 
 interface SessionTimelineProps {
@@ -114,6 +115,8 @@ export function SessionTimeline({
                 )}
                 {event.workerResultTranslation ? (
                   <WorkerResultTranslationComparison translation={event.workerResultTranslation} />
+                ) : event.surfaceTextRewrite ? (
+                  <SurfaceTextRewriteResult rewrite={event.surfaceTextRewrite} />
                 ) : (
                   event.content !== undefined &&
                   (!Array.isArray(event.content) || event.content.length > 0) && (

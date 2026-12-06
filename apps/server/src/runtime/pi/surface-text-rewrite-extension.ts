@@ -10,12 +10,11 @@ import type { Logger } from "pino";
 
 import type { AgentTool } from "@agents/core/agent-tool";
 import type { SurfaceTextAdapter } from "@agents/core/surface-text-adapter";
-import type {
-  SurfaceTextRewriteResult,
-  SurfaceTextRewriter,
+import {
+  SURFACE_TEXT_REWRITE_CUSTOM_TYPE,
+  type SurfaceTextRewriteResult,
+  type SurfaceTextRewriter,
 } from "@agents/core/surface-text-rewriter";
-
-export const SURFACE_TEXT_REWRITE_CUSTOM_TYPE = "klein-surface-text-rewrite";
 
 export type SurfaceTextRewriteMode = "before-send" | "context-only";
 
