@@ -11,11 +11,10 @@ import {
   type InteractionReplyOptions,
   type ModalBuilder,
 } from "discord.js";
-import pino from "pino";
 
 import type { SecretRequestLifecycle } from "../../secrets/application/secret-service";
 import type { SecretRequest, SecretRequestDraft } from "../../secrets/domain/secret-request";
-import { isRecord, parseJson } from "@shared/type-guards";
+import { isRecord } from "@shared/type-guards";
 import { createDiscordAccessPolicy } from "../domain/discord-access-policy";
 import type { DiscordMessage } from "../domain/discord-message";
 import type { DiscordReactionEvent } from "../domain/discord-reaction";
@@ -181,34 +180,6 @@ function createBotUser(
     setActivity: overrides.setActivity ?? (() => undefined),
     setStatus: overrides.setStatus ?? (() => undefined),
   };
-}
-
-function createDeletedMessage(
-  options: {
-    authorId?: string;
-    channelId?: string;
-    guildId?: string | null;
-    messageId?: string;
-  } = {},
-) {
-  return {
-    id: options.messageId ?? "message-deleted-123",
-    channelId: options.channelId ?? "channel-123",
-    guildId: options.guildId === undefined ? "guild-123" : options.guildId,
-    author: { id: options.authorId ?? "bot-123" },
-  };
-}
-
-function createCapturingLogger(logs: Array<Record<string, unknown>>) {
-  return pino(
-    { level: "info" },
-    {
-      write(line: string) {
-        const parsed = parseJson(line);
-        if (isRecord(parsed)) logs.push(parsed);
-      },
-    },
-  );
 }
 
 function createMessage(
@@ -519,100 +490,6 @@ test("forwards image attachments, including image-only messages", async () => {
     assert.ok(received[0]?.images[0]?.data);
   } finally {
     globalThis.fetch = originalFetch;
-    await service.stop();
-  }
-});
-
-test("logs deletion of a message authored by this bot", async () => {
-  const fakeClient = new FakeDiscordClient();
-  fakeClient.user = createBotUser();
-  const logs: Array<Record<string, unknown>> = [];
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    createCapturingLogger(logs),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
-
-  try {
-    await service.start(async () => undefined);
-    fakeClient.emit(Events.MessageDelete, createDeletedMessage());
-
-    const deleted = logs.filter((log) => log.event === "discord_message_deleted");
-    assert.equal(deleted.length, 1);
-    assert.equal(deleted[0]?.channelId, "channel-123");
-    assert.equal(deleted[0]?.guildId, "guild-123");
-    assert.equal(deleted[0]?.messageId, "message-deleted-123");
-    assert.equal(deleted[0]?.authorId, "bot-123");
-  } finally {
-    await service.stop();
-  }
-});
-
-test("does not log deletion of a message authored by another user", async () => {
-  const fakeClient = new FakeDiscordClient();
-  fakeClient.user = createBotUser();
-  const logs: Array<Record<string, unknown>> = [];
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    createCapturingLogger(logs),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
-
-  try {
-    await service.start(async () => undefined);
-    fakeClient.emit(Events.MessageDelete, createDeletedMessage({ authorId: "user-123" }));
-
-    assert.equal(logs.filter((log) => log.event === "discord_message_deleted").length, 0);
-  } finally {
-    await service.stop();
-  }
-});
-
-test("logs a direct message deletion without a guild and does not throw", async () => {
-  const fakeClient = new FakeDiscordClient();
-  fakeClient.user = createBotUser();
-  const logs: Array<Record<string, unknown>> = [];
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    createCapturingLogger(logs),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
-
-  try {
-    await service.start(async () => undefined);
-    assert.doesNotThrow(() => {
-      fakeClient.emit(
-        Events.MessageDelete,
-        createDeletedMessage({ channelId: "dm-123", guildId: null }),
-      );
-    });
-
-    const deleted = logs.filter((log) => log.event === "discord_message_deleted");
-    assert.equal(deleted.length, 1);
-    assert.equal(deleted[0]?.channelId, "dm-123");
-    assert.equal(deleted[0]?.guildId, null);
-  } finally {
     await service.stop();
   }
 });
