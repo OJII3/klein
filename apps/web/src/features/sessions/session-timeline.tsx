@@ -7,6 +7,7 @@ import {
   formatTimestamp,
   sessionLabel,
 } from "../../lib/format";
+import { WorkerResultTranslationComparison } from "./worker-result-translation-comparison";
 
 interface SessionTimelineProps {
   events: PiSessionEvent[];
@@ -111,10 +112,14 @@ export function SessionTimeline({
                     {event.errorMessage}
                   </div>
                 )}
-                {event.content !== undefined &&
+                {event.workerResultTranslation ? (
+                  <WorkerResultTranslationComparison translation={event.workerResultTranslation} />
+                ) : (
+                  event.content !== undefined &&
                   (!Array.isArray(event.content) || event.content.length > 0) && (
                     <EventContent value={event.content} />
-                  )}
+                  )
+                )}
                 {event.parentId && (
                   <p className="mt-1.5 font-mono text-[0.62rem] text-ink-faint">
                     parent {event.parentId}

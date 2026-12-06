@@ -2497,6 +2497,12 @@ test("translates completed English worker results before prompting the conversat
     assert.equal(turns[1]?.event.type, "worker.result");
     assert.match(eventText(turns[1]?.event), /調査した結果、設定ファイルが見つかった。/u);
     assert.doesNotMatch(eventText(turns[1]?.event), /Checked the workspace/u);
+    assert.deepEqual(turns[1]?.event.workerResultTranslation, {
+      workerId: "worker-1",
+      originalText: "Checked the workspace and found the configuration file.",
+      translatedText: "調査した結果、設定ファイルが見つかった。",
+      model: { provider: "local-plamo", modelId: "plamo-3-translate-8b" },
+    });
   } finally {
     await harness.agentCoordinator.dispose();
   }
@@ -2527,6 +2533,7 @@ test("fails open with the original worker result when worker result translation 
     const turns = harness.prompts.get("test-channel") ?? [];
     assert.equal(turns.length, 2);
     assert.match(eventText(turns[1]?.event), /Investigated the error and restarted the service\./u);
+    assert.equal(turns[1]?.event.workerResultTranslation, undefined);
   } finally {
     await harness.agentCoordinator.dispose();
   }
@@ -2579,6 +2586,9 @@ test("skips worker result translation for failed workers, reminders, and already
     assert.match(eventText(turns[1]?.event), /command exited 1/u);
     assert.match(eventText(turns[2]?.event), /Reminder: check the build/u);
     assert.match(eventText(turns[3]?.event), /問題なかった。/u);
+    assert.equal(turns[1]?.event.workerResultTranslation, undefined);
+    assert.equal(turns[2]?.event.workerResultTranslation, undefined);
+    assert.equal(turns[3]?.event.workerResultTranslation, undefined);
   } finally {
     await harness.agentCoordinator.dispose();
   }

@@ -5,6 +5,7 @@ import test from "node:test";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 
 import { TURN_MARKER_CUSTOM_TYPE } from "@agents/core/agent-turn";
+import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@agents/core/worker-result-translation";
 import { createPiSessionManager } from "@runtime/pi/pi-agent-runtime";
 import { PiSessionReader } from "./pi-session-reader";
 import { createTempDir } from "../../../testing/temp-dir";
@@ -229,6 +230,32 @@ test("reads usage and context edits without exposing replacement image data", as
     replacement: { content: [{ type: "image", mimeType: "image/png", omitted: true }] },
   });
   assert.deepEqual(detail.items[4]?.content, { targetId, replacement: null });
+});
+
+test("exposes worker result translations to the viewer", async () => {
+  await using temp = await createTempDir("klein-pi-reader-");
+  const agentDirectory = temp.path;
+
+  const sessionManager = createPiSessionManager(
+    agentDirectory,
+    "discord-channel:123",
+    "new",
+    process.cwd(),
+  );
+  const translation = {
+    workerId: "worker-1",
+    originalText: "Checked the workspace and found the configuration file.",
+    translatedText: "ワークスペースを確認し、設定ファイルを見つけました。",
+    model: { provider: "local-plamo", modelId: "plamo-3-translate-8b" },
+  };
+  sessionManager.appendMessage({ role: "user", content: "hello", timestamp: Date.now() });
+  sessionManager.appendCustomEntry(WORKER_RESULT_TRANSLATION_CUSTOM_TYPE, translation);
+
+  const detail = await new PiSessionReader(agentDirectory).get(sessionManager.getSessionId());
+  assert.ok(detail);
+  const translationEvent = detail.items.find((item) => item.workerResultTranslation);
+  assert.equal(translationEvent?.kind, "custom");
+  assert.deepEqual(translationEvent?.workerResultTranslation, translation);
 });
 
 function createAssistantTextMessage(text: string): AssistantMessage {

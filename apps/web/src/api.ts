@@ -46,6 +46,7 @@ import type {
   ViewerSessionQuery,
   ViewerSessionSummary,
   WebUiApp,
+  WorkerResultTranslationView,
 } from "@klein/webui-api";
 
 export type {
@@ -86,6 +87,7 @@ export type {
   UserMemorySectionKey,
   UserMemorySummary,
   ViewerSessionAgentRole,
+  WorkerResultTranslationView,
 };
 
 export type PinoLog = PinoViewerEvent;

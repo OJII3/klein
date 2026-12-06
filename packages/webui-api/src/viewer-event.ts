@@ -38,6 +38,14 @@ export interface PiViewerEvent {
   readonly summary?: string;
   readonly errorMessage?: string;
   readonly content?: unknown;
+  readonly workerResultTranslation?: WorkerResultTranslationView;
+}
+
+export interface WorkerResultTranslationView {
+  readonly workerId: string;
+  readonly originalText: string;
+  readonly translatedText: string;
+  readonly model: { readonly provider: string; readonly modelId: string };
 }
 
 export type ViewerEvent = PinoViewerEvent | PiViewerEvent;
