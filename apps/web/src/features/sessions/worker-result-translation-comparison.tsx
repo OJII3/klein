@@ -1,4 +1,5 @@
 import type { WorkerResultTranslationView } from "../../api";
+import { TextComparison } from "./text-comparison";
 
 export function WorkerResultTranslationComparison({
   translation,
@@ -13,24 +14,12 @@ export function WorkerResultTranslationComparison({
           {translation.workerId} · {translation.model.provider}/{translation.model.modelId}
         </span>
       </div>
-      <div className="grid divide-y divide-line md:grid-cols-2 md:divide-x md:divide-y-0">
-        <section className="min-w-0 p-3">
-          <h4 className="text-[0.66rem] font-medium tracking-wide text-ink-faint uppercase">
-            Original
-          </h4>
-          <p className="mt-1.5 text-[0.82rem] leading-6 break-words whitespace-pre-wrap text-ink-soft">
-            {translation.originalText}
-          </p>
-        </section>
-        <section className="min-w-0 p-3">
-          <h4 className="text-[0.66rem] font-medium tracking-wide text-ink-faint uppercase">
-            Translated
-          </h4>
-          <p className="mt-1.5 text-[0.82rem] leading-6 break-words whitespace-pre-wrap text-ink-soft">
-            {translation.translatedText}
-          </p>
-        </section>
-      </div>
+      <TextComparison
+        original={translation.originalText}
+        originalLabel="Original"
+        revised={translation.translatedText}
+        revisedLabel="Translated"
+      />
     </div>
   );
 }
