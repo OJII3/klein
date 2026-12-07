@@ -195,26 +195,36 @@ function toWorkerResultTranslationView(data: unknown): WorkerResultTranslationVi
 
 function toSurfaceTextRewriteView(data: unknown): SurfaceTextRewriteView | undefined {
   if (!isRecord(data)) return undefined;
-  const { toolName, model, rewrittenTexts } = data;
+  const { toolName, model, originalTexts, rewrittenTexts } = data;
   if (
     typeof toolName !== "string" ||
     !isRecord(model) ||
     typeof model.provider !== "string" ||
-    typeof model.modelId !== "string" ||
-    !Array.isArray(rewrittenTexts)
+    typeof model.modelId !== "string"
   ) {
     return undefined;
   }
-  const texts: string[] = [];
-  for (const text of rewrittenTexts) {
-    if (typeof text !== "string") return undefined;
-    texts.push(text);
+  const originals = toTextArray(originalTexts);
+  const rewrites = toTextArray(rewrittenTexts);
+  if (!originals || !rewrites || originals.length !== rewrites.length) {
+    return undefined;
   }
   return {
     toolName,
     model: { provider: model.provider, modelId: model.modelId },
-    rewrittenTexts: texts,
+    originalTexts: originals,
+    rewrittenTexts: rewrites,
   };
+}
+
+function toTextArray(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const texts: string[] = [];
+  for (const text of value) {
+    if (typeof text !== "string") return undefined;
+    texts.push(text);
+  }
+  return texts;
 }
 
 function truncate(value: string, maxLength: number): string {

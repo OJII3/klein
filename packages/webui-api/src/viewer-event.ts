@@ -45,6 +45,7 @@ export interface PiViewerEvent {
 export interface SurfaceTextRewriteView {
   readonly toolName: string;
   readonly model: { readonly provider: string; readonly modelId: string };
+  readonly originalTexts: readonly string[];
   readonly rewrittenTexts: readonly string[];
 }
 
