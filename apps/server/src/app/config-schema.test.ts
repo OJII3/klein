@@ -69,6 +69,7 @@ test("accepts a surface rewrite model block", () => {
         provider: "opencode-go",
         model: "qwen3.8-flash",
         thinkingLevel: "off",
+        prefilter: "wordlist",
         timeoutMs: 2500,
       }),
     ),
@@ -76,19 +77,22 @@ test("accepts a surface rewrite model block", () => {
   );
   for (const mode of ["before-send", "context-only"]) {
     for (const format of ["json", "plamo-rewrite"]) {
-      assert.equal(
-        Check(
-          ConfigSchema,
-          createConfig(undefined, {
-            provider: "local-plamo",
-            model: "plamo-3-instruct",
-            mode,
-            format,
-            timeoutMs: 15000,
-          }),
-        ),
-        true,
-      );
+      for (const prefilter of ["wordlist", "off"]) {
+        assert.equal(
+          Check(
+            ConfigSchema,
+            createConfig(undefined, {
+              provider: "local-plamo",
+              model: "plamo-3-instruct",
+              mode,
+              format,
+              prefilter,
+              timeoutMs: 15000,
+            }),
+          ),
+          true,
+        );
+      }
     }
   }
 });
@@ -114,6 +118,11 @@ test("rejects invalid surface rewrite configuration", () => {
       provider: "local-plamo-rewrite",
       model: "plamo-3-rewrite-0.8b",
       format: "pfml2",
+    },
+    {
+      provider: "local-plamo-rewrite",
+      model: "plamo-3-rewrite-0.8b",
+      prefilter: "on",
     },
     {
       provider: "opencode-go",

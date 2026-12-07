@@ -88,7 +88,7 @@ test("PiPlamoSurfaceTextRewriter sends [plamo-rewrite] prompts, forces reasoning
       reasoning: true,
       maxTokens: 8_192,
     }),
-    { timeoutMs: 5_000 },
+    { timeoutMs: 5_000, prefilter: "off" },
   );
 
   const result = await rewriter.rewrite({
@@ -131,7 +131,7 @@ test("PiPlamoSurfaceTextRewriter passes texts containing reserved PFML tokens th
       },
     },
     createStubModel({ provider: "local-plamo-rewrite", id: "plamo-3-rewrite-0.8b" }),
-    { timeoutMs: 2_500 },
+    { timeoutMs: 2_500, prefilter: "off" },
   );
 
   const raw = "トークン `<|plamo:tag|>` の説明";
@@ -147,7 +147,7 @@ test("PiPlamoSurfaceTextRewriter rejects non-stop responses, blank output, and m
     const rewriter = new PiPlamoSurfaceTextRewriter(
       { completeSimple: async () => createResponse("失敗", { stopReason }) },
       createStubModel({ provider: "local-plamo-rewrite", id: "plamo-3-rewrite-0.8b" }),
-      { timeoutMs: 2_500 },
+      { timeoutMs: 2_500, prefilter: "off" },
     );
     await assert.rejects(
       rewriter.rewrite({ toolName: "discord_send", texts: ["設定が効かない"] }),
@@ -158,7 +158,7 @@ test("PiPlamoSurfaceTextRewriter rejects non-stop responses, blank output, and m
   const blankRewriter = new PiPlamoSurfaceTextRewriter(
     { completeSimple: async () => createResponse("   ") },
     createStubModel({ provider: "local-plamo-rewrite", id: "plamo-3-rewrite-0.8b" }),
-    { timeoutMs: 2_500 },
+    { timeoutMs: 2_500, prefilter: "off" },
   );
   await assert.rejects(
     blankRewriter.rewrite({ toolName: "discord_send", texts: ["設定が効かない"] }),
@@ -174,7 +174,7 @@ test("PiPlamoSurfaceTextRewriter rejects non-stop responses, blank output, and m
       },
     },
     createStubModel({ provider: "local-plamo-rewrite", id: "plamo-3-rewrite-0.8b" }),
-    { timeoutMs: 2_500 },
+    { timeoutMs: 2_500, prefilter: "off" },
   );
   await assert.rejects(
     multilineLabelRewriter.rewrite({
@@ -183,4 +183,50 @@ test("PiPlamoSurfaceTextRewriter rejects non-stop responses, blank output, and m
     }),
     /multiline label/u,
   );
+});
+
+test("PiPlamoSurfaceTextRewriter skips clean texts and keeps their original index", async () => {
+  const calls: unknown[] = [];
+  const rewriter = new PiPlamoSurfaceTextRewriter(
+    {
+      completeSimple: async (_model, context) => {
+        calls.push(context.messages[0]?.content);
+        return createResponse("この設定はそのまま反映されるよ");
+      },
+    },
+    createStubModel({ provider: "local-plamo-rewrite", id: "plamo-3-rewrite-0.8b" }),
+    { timeoutMs: 2_500 },
+  );
+
+  const result = await rewriter.rewrite({
+    toolName: "discord_ask",
+    texts: ["この設定はそのまま効くよ", "読んだ"],
+  });
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0], "この設定はそのまま効くよ");
+  assert.deepEqual(result.texts, ["この設定はそのまま反映されるよ", "読んだ"]);
+});
+
+test("PiPlamoSurfaceTextRewriter rewrites every text when the prefilter is off", async () => {
+  const calls: unknown[] = [];
+  const responses = ["読んだよ", "その設定は残しておくよ"];
+  const rewriter = new PiPlamoSurfaceTextRewriter(
+    {
+      completeSimple: async (_model, context) => {
+        calls.push(context.messages[0]?.content);
+        return createResponse(responses.shift() ?? "");
+      },
+    },
+    createStubModel({ provider: "local-plamo-rewrite", id: "plamo-3-rewrite-0.8b" }),
+    { timeoutMs: 2_500, prefilter: "off" },
+  );
+
+  const result = await rewriter.rewrite({
+    toolName: "discord_send",
+    texts: ["読んだ", "その設定は残しておくよ"],
+  });
+
+  assert.equal(calls.length, 2);
+  assert.deepEqual(result.texts, ["読んだよ", "その設定は残しておくよ"]);
 });

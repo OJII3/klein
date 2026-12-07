@@ -20,13 +20,18 @@ function createResponse(text: string, overrides: Partial<AssistantMessage> = {})
 
 function createRewriter(
   completeSimple: Pick<ModelRuntime, "completeSimple">["completeSimple"],
-  options: { thinkingLevel?: "off" | "low"; timeoutMs?: number } = {},
+  options: {
+    thinkingLevel?: "off" | "low";
+    timeoutMs?: number;
+    prefilter?: "wordlist" | "off";
+  } = {},
 ): PiSurfaceTextRewriter {
   return new PiSurfaceTextRewriter(
     { completeSimple },
     createStubModel({ provider: "opencode-go", id: "qwen3.8-flash" }),
     {
       timeoutMs: options.timeoutMs ?? 2500,
+      prefilter: options.prefilter ?? "off",
       ...(options.thinkingLevel ? { thinkingLevel: options.thinkingLevel } : {}),
     },
   );
@@ -118,4 +123,47 @@ test("propagates a timeout rejection", async () => {
     rewriter.rewrite({ toolName: "discord_send", texts: ["こんにちは"] }),
     timeout,
   );
+});
+
+test("returns all-clean texts unchanged without calling the model", async () => {
+  let calls = 0;
+  const rewriter = new PiSurfaceTextRewriter(
+    {
+      completeSimple: async () => {
+        calls += 1;
+        return createResponse('{"texts":["unused"]}');
+      },
+    },
+    createStubModel({ provider: "opencode-go", id: "qwen3.8-flash" }),
+    { timeoutMs: 2500 },
+  );
+
+  const result = await rewriter.rewrite({
+    toolName: "discord_send",
+    texts: ["読んだ", "その設定は残しておくよ"],
+  });
+
+  assert.equal(calls, 0);
+  assert.deepEqual(result.texts, ["読んだ", "その設定は残しておくよ"]);
+  assert.equal(result.usage, undefined);
+  assert.equal(result.policyVersion, "surface-text-v2");
+});
+
+test("still calls the model when a text shows slop signals", async () => {
+  let calls = 0;
+  const rewriter = createRewriter(
+    async () => {
+      calls += 1;
+      return createResponse('{"texts":["この設定はそのまま反映されるよ"]}');
+    },
+    { prefilter: "wordlist" },
+  );
+
+  const result = await rewriter.rewrite({
+    toolName: "discord_send",
+    texts: ["この設定はそのまま効くよ"],
+  });
+
+  assert.equal(calls, 1);
+  assert.deepEqual(result.texts, ["この設定はそのまま反映されるよ"]);
 });

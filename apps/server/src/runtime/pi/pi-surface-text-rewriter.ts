@@ -6,6 +6,10 @@ import type {
   SurfaceTextRewriteResult,
   SurfaceTextRewriter,
 } from "@agents/core/surface-text-rewriter";
+import {
+  shouldRewriteSurfaceText,
+  type SurfaceTextRewritePrefilter,
+} from "@agents/core/surface-text-rewrite-prefilter";
 
 export const SURFACE_TEXT_REWRITE_POLICY_VERSION = "surface-text-v2";
 export const DEFAULT_SURFACE_TEXT_REWRITE_TIMEOUT_MS = 2_500;
@@ -66,10 +70,23 @@ export class PiSurfaceTextRewriter implements SurfaceTextRewriter {
   constructor(
     private readonly modelRuntime: Pick<ModelRuntime, "completeSimple">,
     private readonly model: Model<Api>,
-    private readonly options: { thinkingLevel?: ThinkingLevel; timeoutMs: number },
+    private readonly options: {
+      thinkingLevel?: ThinkingLevel;
+      timeoutMs: number;
+      prefilter?: SurfaceTextRewritePrefilter;
+    },
   ) {}
 
   async rewrite(request: SurfaceTextRewriteRequest): Promise<SurfaceTextRewriteResult> {
+    const prefilter = this.options.prefilter ?? "wordlist";
+    if (!request.texts.some((text) => shouldRewriteSurfaceText(text, prefilter))) {
+      return {
+        texts: request.texts,
+        model: { provider: this.model.provider, modelId: this.model.id },
+        policyVersion: SURFACE_TEXT_REWRITE_POLICY_VERSION,
+      };
+    }
+
     const response = await this.modelRuntime.completeSimple(
       this.model,
       {

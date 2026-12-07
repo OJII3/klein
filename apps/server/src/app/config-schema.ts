@@ -58,6 +58,8 @@ const SurfaceRewriteFormatSchema = Type.Union([
   Type.Literal("plamo-rewrite"),
 ]);
 
+const SurfaceRewritePrefilterSchema = Type.Union([Type.Literal("wordlist"), Type.Literal("off")]);
+
 const WorkerResultTranslateFormSchema = Type.Union([Type.Literal("plain"), Type.Literal("polite")]);
 
 const LlmModelConfigurationProperties = {
@@ -89,6 +91,7 @@ const LlmConfigurationSchema = Type.Object(
           thinkingLevel: Type.Optional(ThinkingLevelSchema),
           mode: Type.Optional(SurfaceRewriteModeSchema),
           format: Type.Optional(SurfaceRewriteFormatSchema),
+          prefilter: Type.Optional(SurfaceRewritePrefilterSchema),
           timeoutMs: Type.Optional(Type.Integer({ minimum: 100, maximum: 60000 })),
         },
         { additionalProperties: false },
