@@ -6,6 +6,10 @@ import type {
   SurfaceTextRewriteResult,
   SurfaceTextRewriter,
 } from "@agents/core/surface-text-rewriter";
+import {
+  shouldRewriteSurfaceText,
+  type SurfaceTextRewritePrefilter,
+} from "@agents/core/surface-text-rewrite-prefilter";
 import { MAX_SURFACE_TEXT_REWRITE_TOKENS } from "./pi-surface-text-rewriter";
 
 export type PlamoRewriteSurface = "chat" | "speech" | "label";
@@ -31,7 +35,10 @@ export class PiPlamoSurfaceTextRewriter implements SurfaceTextRewriter {
   constructor(
     private readonly modelRuntime: Pick<ModelRuntime, "completeSimple">,
     private readonly model: Model<Api>,
-    private readonly options: { readonly timeoutMs: number },
+    private readonly options: {
+      readonly timeoutMs: number;
+      readonly prefilter?: SurfaceTextRewritePrefilter;
+    },
   ) {}
 
   async rewrite(request: SurfaceTextRewriteRequest): Promise<SurfaceTextRewriteResult> {
@@ -44,6 +51,7 @@ export class PiPlamoSurfaceTextRewriter implements SurfaceTextRewriter {
         ? Math.min(model.maxTokens, MAX_SURFACE_TEXT_REWRITE_TOKENS)
         : MAX_SURFACE_TEXT_REWRITE_TOKENS;
     const deadline = Date.now() + this.options.timeoutMs;
+    const prefilter = this.options.prefilter ?? "wordlist";
 
     const rewrittenTexts: string[] = [];
     let totalUsage: Usage | undefined;
@@ -51,6 +59,11 @@ export class PiPlamoSurfaceTextRewriter implements SurfaceTextRewriter {
     for (const [index, text] of request.texts.entries()) {
       /** Security: Pass texts containing reserved PFML3 tokens straight through so untrusted text cannot inject control tags or trigger template rejection. */
       if (text.includes(PLAMO_RESERVED_TOKEN_PREFIX)) {
+        rewrittenTexts.push(text);
+        continue;
+      }
+
+      if (!shouldRewriteSurfaceText(text, prefilter)) {
         rewrittenTexts.push(text);
         continue;
       }

@@ -45,6 +45,7 @@ import {
   type AgentTurnContext,
 } from "@agents/core/agent-turn";
 import type { SurfaceTextRewriter } from "@agents/core/surface-text-rewriter";
+import type { SurfaceTextRewritePrefilter } from "@agents/core/surface-text-rewrite-prefilter";
 import type { AgentPrompt, AgentRuntime, AgentTurnProgress } from "@agents/core/agent-runtime";
 import { toImageAnalysisFailure } from "@agents/core/image-analysis";
 import {
@@ -157,6 +158,7 @@ export interface PiAgentFactoryOptions {
     readonly thinkingLevel?: NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
     readonly mode?: SurfaceTextRewriteMode;
     readonly format?: "json" | "plamo-rewrite";
+    readonly prefilter?: SurfaceTextRewritePrefilter;
     readonly timeoutMs?: number;
   };
   readonly logger: Logger;
@@ -966,6 +968,7 @@ export function createPiAgentFactory({
         ? new PiImageAnalyzer(modelRuntime, sessionImageModel, llm.image?.thinkingLevel)
         : undefined;
       const surfaceTextRewriteMode = surfaceTextRewrite?.mode ?? "before-send";
+      const surfaceTextRewritePrefilter = surfaceTextRewrite?.prefilter ?? "wordlist";
       const surfaceTextRewriteTimeoutMs =
         surfaceTextRewrite?.timeoutMs ??
         (surfaceTextRewriteMode === "context-only"
@@ -976,7 +979,7 @@ export function createPiAgentFactory({
           ? new PiPlamoSurfaceTextRewriter(
               modelRuntime,
               withOpenCodeSessionHeader(surfaceTextModel, sessionId),
-              { timeoutMs: surfaceTextRewriteTimeoutMs },
+              { timeoutMs: surfaceTextRewriteTimeoutMs, prefilter: surfaceTextRewritePrefilter },
             )
           : new PiSurfaceTextRewriter(
               modelRuntime,
@@ -986,6 +989,7 @@ export function createPiAgentFactory({
                   ? { thinkingLevel: surfaceTextRewrite.thinkingLevel }
                   : {}),
                 timeoutMs: surfaceTextRewriteTimeoutMs,
+                prefilter: surfaceTextRewritePrefilter,
               },
             )
         : undefined;
