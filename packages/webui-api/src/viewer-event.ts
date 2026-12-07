@@ -54,6 +54,7 @@ export interface WorkerResultTranslationView {
   readonly originalText: string;
   readonly translatedText: string;
   readonly model: { readonly provider: string; readonly modelId: string };
+  readonly source?: "initiative";
 }
 
 export type ViewerEvent = PinoViewerEvent | PiViewerEvent;

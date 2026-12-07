@@ -309,9 +309,8 @@ export class AgentCoordinator {
     result: WorkerResult,
     options: { readonly isReminder: boolean },
   ): Promise<{ readonly result: WorkerResult; readonly translation?: WorkerResultTranslation }> {
-    const translator = this.dependencies.workerResultTranslator;
     if (
-      !translator ||
+      !this.dependencies.workerResultTranslator ||
       result.status !== "completed" ||
       options.isReminder ||
       result.workerId.startsWith("reminder:")
@@ -319,62 +318,106 @@ export class AgentCoordinator {
       return { result };
     }
 
-    const targetLanguage =
-      this.dependencies.workerResultTranslateTargetLanguage ??
-      DEFAULT_WORKER_RESULT_TRANSLATE_LANGUAGE;
-    if (!shouldTranslateWorkerResultText(result.text, targetLanguage)) {
+    const translated = await this.translateResultText(result.workerId, result.text, "worker");
+    if (!translated.translation) {
+      return { result };
+    }
+    return {
+      result: { ...result, text: translated.text },
+      translation: translated.translation,
+    };
+  }
+
+  private async translateInitiativeResult(result: InitiativeGoalResult): Promise<{
+    readonly result: InitiativeGoalResult;
+    readonly translation?: WorkerResultTranslation;
+  }> {
+    if (result.failed) {
       return { result };
     }
 
+    const translated = await this.translateResultText(
+      `initiative:${result.goal.id}`,
+      result.resultText,
+      "initiative",
+    );
+    if (!translated.translation) {
+      return { result };
+    }
+    return {
+      result: { ...result, resultText: translated.text },
+      translation: translated.translation,
+    };
+  }
+
+  private async translateResultText(
+    id: string,
+    text: string,
+    source: "worker" | "initiative",
+  ): Promise<{ readonly text: string; readonly translation?: WorkerResultTranslation }> {
+    const translator = this.dependencies.workerResultTranslator;
+    if (!translator) return { text };
+
+    const targetLanguage =
+      this.dependencies.workerResultTranslateTargetLanguage ??
+      DEFAULT_WORKER_RESULT_TRANSLATE_LANGUAGE;
+    if (!shouldTranslateWorkerResultText(text, targetLanguage)) {
+      return { text };
+    }
+
     const startedAt = Date.now();
+    const label = source === "initiative" ? "initiative result" : "worker result";
     try {
-      const translated = await translator.translate({
-        workerId: result.workerId,
-        text: result.text,
-      });
+      const translated = await translator.translate({ workerId: id, text });
       this.logger.info(
         {
-          event: "worker_result_translated",
-          workerId: result.workerId,
+          event: `${source}_result_translated`,
+          ...(source === "initiative"
+            ? { goalId: id.slice("initiative:".length) }
+            : { workerId: id }),
           provider: translated.model.provider,
           modelId: translated.model.modelId,
           durationMs: Date.now() - startedAt,
           ...(translated.usage ? { usage: translated.usage } : {}),
         },
-        "Translated worker result",
+        `Translated ${label}`,
       );
       return {
-        result: { ...result, text: translated.text },
+        text: translated.text,
         translation: {
-          workerId: result.workerId,
-          originalText: result.text,
+          workerId: id,
+          originalText: text,
           translatedText: translated.text,
           model: translated.model,
+          ...(source === "initiative" ? { source } : {}),
         },
       };
     } catch (error) {
       this.logger.warn(
         {
           err: error,
-          event: "worker_result_translate_failed",
-          workerId: result.workerId,
+          event: `${source}_result_translate_failed`,
+          ...(source === "initiative"
+            ? { goalId: id.slice("initiative:".length) }
+            : { workerId: id }),
           durationMs: Date.now() - startedAt,
         },
-        "Failed to translate worker result; delivering original text",
+        `Failed to translate ${label}; delivering original text`,
       );
-      return { result };
+      return { text };
     }
   }
 
   private async deliverInitiativeResult(result: InitiativeGoalResult): Promise<void> {
     if (result.decision.mode !== "interrupt") return;
+    const { result: deliveredResult, translation } = await this.translateInitiativeResult(result);
     const conversationKey = { kind: "discord", channelId: result.goal.channelId } as const;
     let delivered = false;
 
     await this.sessionManager.runForConversation(conversationKey, async () => {
       if (!this.dependencies.operatingState.isActive()) return;
       await this.sessionManager.runTurn(conversationKey, result.goal.accessScope, async (agent) => {
-        await agent.promptEvent(createInitiativeResultEvent(result));
+        await agent.promptEvent(createInitiativeResultEvent(deliveredResult, translation));
         delivered = true;
       });
     });
@@ -968,7 +1011,10 @@ function createProactiveDigestEvent(batch: ProactiveDigestBatch): AgentEvent {
   };
 }
 
-function createInitiativeResultEvent(result: InitiativeGoalResult): AgentEvent {
+function createInitiativeResultEvent(
+  result: InitiativeGoalResult,
+  translation?: WorkerResultTranslation,
+): AgentEvent {
   const header = result.failed
     ? `Your own goal "${result.goal.title}" failed to run.`
     : `Your own goal "${result.goal.title}" has a result.`;
@@ -998,6 +1044,7 @@ function createInitiativeResultEvent(result: InitiativeGoalResult): AgentEvent {
         ].join("\n"),
       },
     ],
+    ...(translation ? { workerResultTranslation: translation } : {}),
   };
 }
 

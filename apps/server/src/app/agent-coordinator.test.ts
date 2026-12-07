@@ -2508,6 +2508,56 @@ test("translates completed English worker results before prompting the conversat
   }
 });
 
+test("translates completed English initiative results before prompting the conversation agent", async () => {
+  const calls: string[] = [];
+  const harness = createHarness(undefined, undefined, {
+    workerResultTranslator: {
+      async translate(request) {
+        calls.push(request.text);
+        return {
+          text: "調査した結果、設定ファイルが見つかった。",
+          model: { provider: "local-plamo", modelId: "plamo-3-translate-8b" },
+        };
+      },
+    },
+    initiative: {
+      async handleWorkerResult() {
+        return {
+          ...createInitiativeResult(),
+          resultText: "Checked the workspace and found the configuration file.",
+        };
+      },
+      async markResultDelivered() {},
+    },
+  });
+  try {
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("test-channel", "m-1", "hello"),
+    );
+    await harness.agentCoordinator.deliverWorkerResult(
+      { kind: "discord", channelId: "test-channel" },
+      "public",
+      { workerId: "worker-1", status: "completed", text: "ignored" },
+    );
+
+    assert.deepEqual(calls, ["Checked the workspace and found the configuration file."]);
+    const turns = harness.prompts.get("test-channel") ?? [];
+    assert.equal(turns.length, 2);
+    assert.equal(turns[1]?.event.type, "initiative.result");
+    assert.match(eventText(turns[1]?.event), /調査した結果、設定ファイルが見つかった。/u);
+    assert.doesNotMatch(eventText(turns[1]?.event), /Checked the workspace/u);
+    assert.deepEqual(turns[1]?.event.workerResultTranslation, {
+      workerId: "initiative:goal-1",
+      originalText: "Checked the workspace and found the configuration file.",
+      translatedText: "調査した結果、設定ファイルが見つかった。",
+      model: { provider: "local-plamo", modelId: "plamo-3-translate-8b" },
+      source: "initiative",
+    });
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
 test("fails open with the original worker result when worker result translation throws", async () => {
   const harness = createHarness(undefined, undefined, {
     workerResultTranslator: {
