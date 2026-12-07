@@ -6,10 +6,12 @@ import test from "node:test";
 import { join, resolve as resolvePath } from "node:path";
 
 import {
+  convertToLlm,
   defineTool,
   SettingsManager,
   SessionManager,
   ModelRuntime,
+  type AgentSession,
   type ContextEvent,
 } from "@earendil-works/pi-coding-agent";
 import {
@@ -2065,6 +2067,187 @@ test("appends worker delegation guidance to text conversation prompts based on o
     else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
   }
 });
+
+test("adds one model-visible toolset boundary note after inheriting conversation history for a worker", async () => {
+  await using temp = await createTempDir("klein-worker-inherited-tools-");
+  const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+  const provider = fauxProvider({ tokensPerSecond: 100_000 });
+  const model = provider.getModel();
+  const modelRuntime = await ModelRuntime.create({
+    credentials: new InMemoryCredentialStore(),
+    modelsPath: null,
+    refreshOnCreate: false,
+  });
+  modelRuntime.registerNativeProvider(provider.provider);
+
+  const conversation = createPiSessionManager(
+    temp.path,
+    "discord-channel:123",
+    "new",
+    process.cwd(),
+  );
+  conversation.appendMessage({
+    role: "user",
+    content: "please investigate this issue",
+    timestamp: Date.now(),
+  });
+  conversation.appendMessage(
+    createStubAssistantMessage({
+      content: [
+        {
+          type: "toolCall",
+          id: "send-1",
+          name: "discord_send",
+          arguments: { content: "了解、調べてみるね" },
+        },
+      ],
+    }),
+  );
+  conversation.appendMessage({
+    role: "toolResult",
+    toolCallId: "send-1",
+    toolName: "discord_send",
+    content: [{ type: "text", text: "sent" }],
+    isError: false,
+    timestamp: Date.now(),
+  });
+  conversation.appendMessage({
+    role: "user",
+    content: "thanks, also check the logs",
+    timestamp: Date.now(),
+  });
+  conversation.appendMessage(
+    createStubAssistantMessage({
+      content: [
+        {
+          type: "toolCall",
+          id: "start-1",
+          name: "worker_start",
+          arguments: { prompt: "check logs" },
+        },
+      ],
+    }),
+  );
+  const sourceSessionFile = conversation.getSessionFile();
+  assert.ok(sourceSessionFile);
+
+  const sessions = new Map<string, AgentSession>();
+  const factory = createPiAgentFactory({
+    agentDir: temp.path,
+    characterName: "クライン",
+    llm: { provider: model.provider, model: model.id },
+    logger: pino({ level: "silent" }),
+    modelRuntime,
+    sessionMode: "new",
+    resolveBrowserDisplay: async () => ({ display: ":0" }),
+    onSessionCreated(session, options) {
+      sessions.set(
+        `${options.sessionKey}:${options.resumeSession === true ? "resume" : "new"}`,
+        session,
+      );
+    },
+  });
+
+  try {
+    const inheritedWorker = await factory.create(
+      { systemPrompt: "Worker prompt." },
+      () => [makeWorkerReadTool()],
+      {
+        role: { kind: "worker", workerId: "worker-1" },
+        sessionKey: "worker-1",
+        inheritContextFromSessionFile: sourceSessionFile,
+      },
+    );
+    inheritedWorker.dispose();
+
+    const resumedWorker = await factory.create(
+      { systemPrompt: "Worker prompt." },
+      () => [makeWorkerReadTool()],
+      {
+        role: { kind: "worker", workerId: "worker-1" },
+        sessionKey: "worker-1",
+        inheritContextFromSessionFile: sourceSessionFile,
+        resumeSession: true,
+      },
+    );
+    resumedWorker.dispose();
+
+    const freshWorker = await factory.create(
+      { systemPrompt: "Worker prompt." },
+      () => [makeWorkerReadTool()],
+      {
+        role: { kind: "worker", workerId: "worker-2" },
+        sessionKey: "worker-2",
+      },
+    );
+    freshWorker.dispose();
+  } finally {
+    if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+  }
+
+  const inheritedSession = sessions.get("worker-1:new");
+  assert.ok(inheritedSession);
+  const inheritedBranch = inheritedSession.sessionManager.getBranch();
+  const inheritedNotices = inheritedBranch.filter(
+    (entry) =>
+      entry.type === "custom_message" && entry.customType === "klein-worker-inherited-tools",
+  );
+  assert.equal(inheritedNotices.length, 1);
+
+  const llmMessages = convertToLlm(inheritedSession.sessionManager.buildSessionContext().messages);
+  const serialized = JSON.stringify(llmMessages);
+  assert.equal(serialized.includes("了解、調べてみるね"), true);
+  assert.equal(serialized.includes("thanks, also check the logs"), true);
+
+  const lastMessage = llmMessages.at(-1);
+  assert.equal(lastMessage?.role, "user");
+  const lastText =
+    typeof lastMessage?.content === "string"
+      ? lastMessage.content
+      : Array.isArray(lastMessage?.content)
+        ? lastMessage.content
+            .filter((part): part is { type: "text"; text: string } => part.type === "text")
+            .map((part) => part.text)
+            .join("\n")
+        : "";
+  assert.match(lastText, /different toolset/);
+  assert.match(lastText, /discord_send/);
+  assert.match(lastText, /worker_start/);
+  assert.match(lastText, /Available tools in this session:.*discord_read/);
+
+  const resumedSession = sessions.get("worker-1:resume");
+  assert.ok(resumedSession);
+  const resumedNotices = resumedSession.sessionManager
+    .getBranch()
+    .filter(
+      (entry) =>
+        entry.type === "custom_message" && entry.customType === "klein-worker-inherited-tools",
+    );
+  assert.equal(resumedNotices.length, 1);
+
+  const freshSession = sessions.get("worker-2:new");
+  assert.ok(freshSession);
+  const freshNotices = freshSession.sessionManager
+    .getBranch()
+    .filter(
+      (entry) =>
+        entry.type === "custom_message" && entry.customType === "klein-worker-inherited-tools",
+    );
+  assert.equal(freshNotices.length, 0);
+});
+
+function makeWorkerReadTool() {
+  return defineTool({
+    name: "discord_read",
+    label: "Read Discord",
+    description: "Read Discord messages",
+    parameters: Type.Object({}),
+    async execute() {
+      return { content: [{ type: "text", text: "ok" }], details: {} };
+    },
+  });
+}
 
 function makeWorkerStart() {
   return defineTool({

@@ -177,6 +177,7 @@ const HANDOFF_COMPACTION_INSTRUCTIONS =
   "Create the concise Japanese handoff summary requested by Klein's handoff extension.";
 const HANDOFF_CUSTOM_MESSAGE_TYPE = "klein-context-handoff";
 const WORKER_CONTEXT_CUSTOM_TYPE = "klein-worker-inherited-context";
+const WORKER_INHERITED_TOOLS_CUSTOM_MESSAGE_TYPE = "klein-worker-inherited-tools";
 
 interface TurnMarker {
   readonly eventId: string;
@@ -239,6 +240,16 @@ export function createInheritedPiSessionManager(
   }
   sessionManager.appendCustomEntry(WORKER_CONTEXT_CUSTOM_TYPE, { sourceSessionFile });
   return sessionManager;
+}
+
+export function formatWorkerInheritedToolsNotice(toolNames: readonly string[]): string {
+  const uniqueTools = [...new Set(toolNames)];
+  const toolList = uniqueTools.length > 0 ? uniqueTools.join(", ") : "(none)";
+  return (
+    "The messages above were inherited from the conversation agent's session, which uses a different toolset. " +
+    "Conversation-only tools shown above (such as `discord_send` and `worker_start`) are not available in this worker session—do not call them directly or through `codemode`. " +
+    `Available tools in this session: ${toolList}.`
+  );
 }
 
 interface PiTurnState {
@@ -916,6 +927,7 @@ export function createPiAgentFactory({
       });
       const sessionCwd = workerShellCwd(workerShell);
       let sessionManager: SessionManager;
+      let inheritedContext = false;
       if (options.inheritContextFromSessionFile && options.resumeSession !== true) {
         try {
           sessionManager = createInheritedPiSessionManager(
@@ -925,6 +937,7 @@ export function createPiAgentFactory({
             options.role,
             options.inheritContextFromSessionFile,
           );
+          inheritedContext = true;
         } catch (error) {
           logger.warn(
             {
@@ -1162,6 +1175,23 @@ export function createPiAgentFactory({
       });
       agentSession = session;
       await session.bindExtensions({});
+
+      if (
+        inheritedContext &&
+        options.role.kind === "worker" &&
+        !session.sessionManager.getBranch().some((entry) => {
+          return (
+            entry.type === "custom_message" &&
+            entry.customType === WORKER_INHERITED_TOOLS_CUSTOM_MESSAGE_TYPE
+          );
+        })
+      ) {
+        await session.sendCustomMessage({
+          content: formatWorkerInheritedToolsNotice(session.getActiveToolNames()),
+          customType: WORKER_INHERITED_TOOLS_CUSTOM_MESSAGE_TYPE,
+          display: false,
+        });
+      }
 
       if (
         options.initialContext &&
