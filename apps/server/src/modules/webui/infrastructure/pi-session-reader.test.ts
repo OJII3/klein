@@ -259,6 +259,33 @@ test("exposes worker result translations to the viewer", async () => {
   assert.deepEqual(translationEvent?.workerResultTranslation, translation);
 });
 
+test("exposes initiative result translations with their source", async () => {
+  await using temp = await createTempDir("klein-pi-reader-");
+  const agentDirectory = temp.path;
+
+  const sessionManager = createPiSessionManager(
+    agentDirectory,
+    "discord-channel:123",
+    "new",
+    process.cwd(),
+  );
+  const translation = {
+    workerId: "initiative:goal-1",
+    originalText: "Checked the workspace and found the configuration file.",
+    translatedText: "ワークスペースを確認し、設定ファイルを見つけました。",
+    model: { provider: "local-plamo", modelId: "plamo-3-translate-8b" },
+    source: "initiative" as const,
+  };
+  sessionManager.appendMessage({ role: "user", content: "hello", timestamp: Date.now() });
+  sessionManager.appendCustomEntry(WORKER_RESULT_TRANSLATION_CUSTOM_TYPE, translation);
+
+  const detail = await new PiSessionReader(agentDirectory).get(sessionManager.getSessionId());
+  assert.ok(detail);
+  const translationEvent = detail.items.find((item) => item.workerResultTranslation);
+  assert.equal(translationEvent?.kind, "custom");
+  assert.deepEqual(translationEvent?.workerResultTranslation, translation);
+});
+
 test("exposes surface text rewrites to the viewer", async () => {
   await using temp = await createTempDir("klein-pi-reader-");
   const agentDirectory = temp.path;

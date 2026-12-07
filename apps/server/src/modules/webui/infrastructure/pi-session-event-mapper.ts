@@ -174,14 +174,15 @@ function sanitizeContent(content: unknown): unknown {
 
 function toWorkerResultTranslationView(data: unknown): WorkerResultTranslationView | undefined {
   if (!isRecord(data)) return undefined;
-  const { workerId, originalText, translatedText, model } = data;
+  const { workerId, originalText, translatedText, model, source } = data;
   if (
     typeof workerId !== "string" ||
     typeof originalText !== "string" ||
     typeof translatedText !== "string" ||
     !isRecord(model) ||
     typeof model.provider !== "string" ||
-    typeof model.modelId !== "string"
+    typeof model.modelId !== "string" ||
+    (source !== undefined && source !== "initiative")
   ) {
     return undefined;
   }
@@ -190,6 +191,7 @@ function toWorkerResultTranslationView(data: unknown): WorkerResultTranslationVi
     originalText,
     translatedText,
     model: { provider: model.provider, modelId: model.modelId },
+    ...(source === "initiative" ? { source } : {}),
   };
 }
 
