@@ -23,13 +23,33 @@ export const SURFACE_TEXT_REWRITE_SLOP_PATTERNS: readonly RegExp[] = [
   /という点で/u,
   /の観点から/u,
   /という側面/u,
-  /(?:[\s\S]*?(?:それ|これ|その|あの|あれ)){3}/u,
+  /(?:における|において(?!お))/u,
+  /を実現(?:する|し|した|でき|します)/u,
+  /が求められ(?:る|ます|ている)/u,
+  /を通じて/u,
+  /ていく中で/u,
+  /を行(?:う|い|った)/u,
+  /を実施(?:する|し|した|します)/u,
+  /(?:ことが|のが)(?:重要|必要|可能)(?:です|だ)/u,
+  /必要(?:です|となります)/u,
+  /(?:いただけますと幸い|よろしくお願いいたします|いたします)/u,
 ];
+
+const DEMONSTRATIVE = /それ|これ|その|あの|あれ/u;
+const SENTENCE_BOUNDARY = /[。！？!?\n]/u;
+const DEMONSTRATIVE_CHAIN_LENGTH = 3;
+
+function hasDemonstrativeChain(text: string): boolean {
+  return text
+    .split(SENTENCE_BOUNDARY)
+    .some((sentence) => sentence.split(DEMONSTRATIVE).length - 1 >= DEMONSTRATIVE_CHAIN_LENGTH);
+}
 
 export function shouldRewriteSurfaceText(
   text: string,
   prefilter: SurfaceTextRewritePrefilter,
 ): boolean {
   if (prefilter === "off") return true;
+  if (hasDemonstrativeChain(text)) return true;
   return SURFACE_TEXT_REWRITE_SLOP_PATTERNS.some((pattern) => pattern.test(text));
 }
