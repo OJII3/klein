@@ -43,8 +43,3 @@ Genre sets the reader's contract: what they were promised, and how fast it must 
 - Contract: a reason to read the next installment, delivered inside each installment.
 - Chapter endings need a turn or a new question, not a pause.
 - Repetition of a character's situation is acceptable at chapter openings because readers return after days; apply it once, briefly, and never as a recap block.
-
-## Length arithmetic
-
-- 1 Japanese manuscript page (原稿用紙) = 400 characters. A 10-page short story is 4,000 characters; a novel is 80,000–120,000.
-- Scene count follows from length: roughly one scene per 3,000–5,000 characters. Fewer scenes than that means the design is compressed; more means the pieces are too short to change anything.

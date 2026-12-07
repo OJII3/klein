@@ -2,14 +2,18 @@
 """Mechanical checks for Japanese prose against a style contract.
 
 Reports errors the contract can act on (long sentences and paragraphs, broken
-punctuation, formatting that Japanese manuscripts do not use) and advisories
-that a revision pass should weigh (repeated endings, intensifiers, emotion
-labels, abstract padding). Heuristics only: the style contract decides.
+punctuation, formatting that Japanese manuscripts do not use), advisories that
+a revision pass should weigh (repeated endings, intensifiers, emotion labels,
+abstract padding), and AI-flavor signals that compare the text against itself:
+uniform sentence and paragraph lengths, paragraphs that all open on a
+connective, のだ endings, simile and abstract-noun density. Heuristics only: the
+style contract decides, and a signal names sameness, not a banned word.
 
 Usage:
     python3 check_prose.py manuscript/            # every .md and .txt below
     python3 check_prose.py manuscript/01.md --json
     python3 check_prose.py manuscript/ --strict   # exit 1 when errors exist
+    python3 check_prose.py manuscript/ --strict-ai # exit 1 on AI-flavor signals
 """
 
 from __future__ import annotations
@@ -61,6 +65,24 @@ PADDING = (
     "要するに",
 )
 
+CONNECTIVE_OPEN = re.compile(r"^(そして|しかし|また|さらに|だから|つまり|一方|なお|したがって|とはいえ)、")
+SOFT_ADVERBS = ("そっと", "ふと", "静かに", "ゆっくり", "少し", "わずかに", "しばらく", "じっと", "はっきり")
+SIMILE_MARKERS = ("まるで", "かのよう", "みたいな", "ごとく")
+ABSTRACT_NOUNS = (
+    "存在",
+    "瞬間",
+    "感情",
+    "記憶",
+    "運命",
+    "永遠",
+    "孤独",
+    "静寂",
+    "真実",
+    "現実",
+    "意味",
+)
+NODA = re.compile(r"(のだ|のだった|のである|のだろう|のではないか)[。！？…」』]?$")
+
 CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uff66-\uff9f]")
 
 
@@ -83,12 +105,20 @@ class FileReport:
     longest_sentence: int = 0
     longest_paragraph: int = 0
     sentence_lengths: list[int] = field(default_factory=list)
+    paragraph_lengths: list[int] = field(default_factory=list)
+    narration_characters: int = 0
+    narration_sentences: int = 0
+    noda_sentences: int = 0
+    ai_counts: dict[str, int] = field(default_factory=dict)
     errors: list[Finding] = field(default_factory=list)
     advisories: list[Finding] = field(default_factory=list)
     counts: dict[str, int] = field(default_factory=dict)
 
     def bump(self, key: str, amount: int = 1) -> None:
         self.counts[key] = self.counts.get(key, 0) + amount
+
+    def bump_ai(self, key: str, amount: int = 1) -> None:
+        self.ai_counts[key] = self.ai_counts.get(key, 0) + amount
 
 
 def split_sentences(paragraph: str) -> list[str]:
@@ -123,6 +153,26 @@ def normalize_ending(sentence: str) -> str:
 def excerpt(text: str, limit: int = 32) -> str:
     text = text.strip()
     return text if len(text) <= limit else text[:limit] + "…"
+
+
+def without_dialogue(text: str) -> str:
+    """Drop quoted speech so narration-only counts are not skewed by characters talking.
+
+    Why: a character may legitimately say とても or end sentences in のだ; only the
+    narration reveals a machine-made narrator.
+    """
+    kept: list[str] = []
+    depth = 0
+    for character in text:
+        if character in "「『":
+            depth += 1
+            continue
+        if character in "」』" and depth > 0:
+            depth -= 1
+            continue
+        if depth == 0:
+            kept.append(character)
+    return "".join(kept)
 
 
 def count_dialogue(text: str) -> int:
@@ -160,22 +210,44 @@ def check_line(report: FileReport, line_number: int, paragraph: str) -> None:
             Finding(report.path, line_number, "punctuation", "space inside Japanese text", excerpt(stripped))
         )
 
-    if "..." in stripped or "．" in stripped:
+    if "..." in stripped:
         report.errors.append(
             Finding(report.path, line_number, "format", "ASCII ellipsis; use ……", excerpt(stripped))
+        )
+    if "．" in stripped:
+        report.errors.append(
+            Finding(report.path, line_number, "format", "fullwidth full stop; use 。 or ……", excerpt(stripped))
         )
     for match in re.finditer(r"…+", stripped):
         if len(match.group()) % 2 != 0:
             report.errors.append(
                 Finding(report.path, line_number, "format", f"odd ellipsis run ×{len(match.group())}", excerpt(stripped))
             )
-    for match in re.finditer(r"—+", stripped):
-        if len(match.group()) != 2:
+    for match in re.finditer(r"[—―]+", stripped):
+        run = match.group()
+        if len(run) != 2 or len(set(run)) != 1:
             report.errors.append(
-                Finding(report.path, line_number, "format", f"dash run ×{len(match.group())}; use ——", excerpt(stripped))
+                Finding(report.path, line_number, "format", f"dash run ×{len(run)}; use ——", excerpt(stripped))
             )
 
     report.paragraphs += 1
+    report.paragraph_lengths.append(len(stripped))
+    if CONNECTIVE_OPEN.match(stripped):
+        report.bump_ai("connective_open")
+    narration = without_dialogue(stripped)
+    report.narration_characters += len(narration)
+    for word in SOFT_ADVERBS:
+        report.bump_ai("soft_adverb", narration.count(word))
+    for word in SIMILE_MARKERS:
+        report.bump_ai("simile", narration.count(word))
+    for word in ABSTRACT_NOUNS:
+        report.bump_ai("abstract_noun", narration.count(word))
+    report.bump_ai("to_iu", narration.count("という"))
+    narration_sentences = split_sentences(narration.strip())
+    report.narration_sentences += len(narration_sentences)
+    for sentence in narration_sentences:
+        if NODA.search(sentence.strip()):
+            report.noda_sentences += 1
     length = len(stripped)
     report.longest_paragraph = max(report.longest_paragraph, length)
     report.dialogue_characters += count_dialogue(stripped)
@@ -211,6 +283,7 @@ def check_line(report: FileReport, line_number: int, paragraph: str) -> None:
         hits = stripped.count(word)
         if hits:
             report.bump(f"intensifier:{word}", hits)
+        report.bump_ai("intensifier", narration.count(word))
     for word in EMOTION_LABELS:
         hits = stripped.count(word)
         if hits:
@@ -258,6 +331,84 @@ def check_file(path: Path, max_sentence: int, max_paragraph: int, window: int) -
     return report
 
 
+def ai_signals(report: FileReport) -> list[dict[str, object]]:
+    """Compare the file against patterns that make Japanese prose read machine-made.
+
+    Every signal is an advisory with a visible threshold; the style contract
+    decides whether it matters. Counts use narration only.
+    """
+    signals: list[dict[str, object]] = []
+    characters = report.narration_characters
+
+    def density(key: str) -> float:
+        return round(report.ai_counts.get(key, 0) * 1000 / characters, 1) if characters else 0.0
+
+    def add(name: str, value: float, threshold: float, detail: str) -> None:
+        signals.append(
+            {
+                "signal": name,
+                "value": value,
+                "threshold": threshold,
+                "detail": detail,
+            }
+        )
+
+    if report.sentences >= 20:
+        lengths = report.sentence_lengths
+        mean = statistics.fmean(lengths)
+        ratio = statistics.pstdev(lengths) / mean if mean else 0.0
+        if ratio < 0.28:
+            add(
+                "sentence_uniformity",
+                round(ratio, 2),
+                0.28,
+                "sentence lengths barely vary; mix short beats with one long sentence",
+            )
+
+    if report.paragraphs >= 8:
+        lengths = report.paragraph_lengths
+        mean = statistics.fmean(lengths)
+        ratio = statistics.pstdev(lengths) / mean if mean else 0.0
+        if ratio < 0.25:
+            add(
+                "paragraph_uniformity",
+                round(ratio, 2),
+                0.25,
+                "paragraphs are interchangeable in size; a one-line paragraph should land",
+            )
+
+    openings = report.ai_counts.get("connective_open", 0)
+    if openings >= 3 and report.paragraphs >= 8 and openings / report.paragraphs >= 0.2:
+        add(
+            "connective_open",
+            round(openings / report.paragraphs, 2),
+            0.2,
+            f"{openings}/{report.paragraphs} paragraphs open with そして/しかし/また; start on the image instead",
+        )
+
+    if report.narration_sentences >= 15 and report.noda_sentences / report.narration_sentences >= 0.15:
+        add(
+            "noda_ending",
+            round(report.noda_sentences / report.narration_sentences, 2),
+            0.15,
+            f"{report.noda_sentences}/{report.narration_sentences} narration sentences end in のだ/のだった;"
+            " the narrator explains too much",
+        )
+
+    for name, key, threshold, hint in (
+        ("simile_density", "simile", 8.0, "まるで/かのよう per 1,000 narration characters; one metaphor per scene"),
+        ("abstract_nouns", "abstract_noun", 12.0, "abstract nouns per 1,000 characters; replace with the object"),
+        ("soft_adverbs", "soft_adverb", 10.0, "そっと/ふと/静かに per 1,000 characters; the gesture should carry it"),
+        ("to_iu", "to_iu", 15.0, "という per 1,000 characters; prefer the direct noun"),
+        ("intensifiers", "intensifier", 8.0, "とても/非常に per 1,000 characters; delete them"),
+    ):
+        value = density(key)
+        if value >= threshold:
+            add(name, value, threshold, hint)
+
+    return signals
+
+
 def collect(paths: list[str]) -> list[Path]:
     files: list[Path] = []
     for raw in paths:
@@ -291,11 +442,13 @@ def as_dict(report: FileReport) -> dict[str, object]:
         else 0.0,
         "mean_sentence": round(statistics.fmean(lengths), 1) if lengths else 0.0,
         "sentence_sd": round(statistics.pstdev(lengths), 1) if lengths else 0.0,
+        "narration_characters": report.narration_characters,
         "longest_sentence": report.longest_sentence,
         "longest_paragraph": report.longest_paragraph,
         "errors": [finding.__dict__ for finding in report.errors],
         "advisories": [finding.__dict__ for finding in report.advisories],
         "counts": report.counts,
+        "ai_signals": ai_signals(report),
     }
 
 
@@ -313,6 +466,10 @@ def print_report(report: FileReport) -> None:
     if report.counts:
         ranked = sorted(report.counts.items(), key=lambda item: (-item[1], item[0]))
         print("  style " + "  ".join(f"{name.split(':', 1)[-1]}×{count}" for name, count in ranked))
+    for signal in ai_signals(report):
+        print(
+            f"  ai {signal['signal']}: {signal['value']} (threshold {signal['threshold']}) — {signal['detail']}"
+        )
     for label, findings in (("error", report.errors), ("advise", report.advisories)):
         for finding in findings[:20]:
             print(f"  {label} line {finding.line}: {finding.kind} — {finding.detail} | {finding.excerpt}")
@@ -326,9 +483,10 @@ def main(argv: list[str]) -> int:
     parser.add_argument("paths", nargs="+", help="files or directories of .md/.txt prose")
     parser.add_argument("--json", action="store_true", help="emit JSON instead of text")
     parser.add_argument("--strict", action="store_true", help="exit 1 when any error is found")
+    parser.add_argument("--strict-ai", action="store_true", help="exit 1 when any AI-flavor signal is found")
     parser.add_argument("--max-sentence", type=int, default=120)
     parser.add_argument("--max-paragraph", type=int, default=400)
-    parser.add_argument("--ending-window", type=int, default=4)
+    parser.add_argument("--ending-window", type=int, default=3)
     arguments = parser.parse_args(argv)
 
     reports = [
@@ -337,6 +495,7 @@ def main(argv: list[str]) -> int:
     ]
     errors = sum(len(report.errors) for report in reports)
     advisories = sum(len(report.advisories) for report in reports)
+    ai_total = sum(len(ai_signals(report)) for report in reports)
 
     if arguments.json:
         print(
@@ -345,6 +504,7 @@ def main(argv: list[str]) -> int:
                     "files": [as_dict(report) for report in reports],
                     "total_errors": errors,
                     "total_advisories": advisories,
+                    "total_ai_signals": ai_total,
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -353,9 +513,11 @@ def main(argv: list[str]) -> int:
     else:
         for report in reports:
             print_report(report)
-        print(f"total: {errors} errors, {advisories} advisories in {len(reports)} files")
+        print(f"total: {errors} errors, {advisories} advisories, {ai_total} ai signals in {len(reports)} files")
 
     if arguments.strict and errors:
+        return 1
+    if arguments.strict_ai and ai_total:
         return 1
     return 0
 
