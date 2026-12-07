@@ -297,6 +297,7 @@ test("exposes surface text rewrites to the viewer", async () => {
   assert.deepEqual(rewriteEvent?.surfaceTextRewrite, {
     toolName: "discord_send",
     model: { provider: "local-plamo-rewrite", modelId: "plamo-3-rewrite-0.8b" },
+    originalTexts: ["hello there", "second message"],
     rewrittenTexts: ["Hi there!", "Second message\nwith a line break"],
   });
 });
