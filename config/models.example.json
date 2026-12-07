@@ -45,7 +45,7 @@
           "name": "PLaMo 3 Rewrite 0.8B (local)",
           "reasoning": false,
           "input": ["text"],
-          "contextWindow": 4096,
+          "contextWindow": 8192,
           "maxTokens": 2048
         }
       ]
