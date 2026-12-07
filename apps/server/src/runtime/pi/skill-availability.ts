@@ -18,6 +18,7 @@ const SKILL_REQUIREMENTS: Readonly<Record<string, SkillToolRequirement>> = {
   "browser-use": "browser",
   "coding-task": "coding",
   "self-improvement": "coding",
+  writing: "coding",
 };
 
 export function skillRequirements(name: string): readonly SkillToolRequirement[] {

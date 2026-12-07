@@ -1355,6 +1355,7 @@ test("loads skills from the default profile directory", async () => {
       "coding-task",
       "honkai-character-dialogue",
       "self-improvement",
+      "writing",
     ],
   );
   assert.deepEqual(loader.getSkills().diagnostics, []);
@@ -1411,6 +1412,7 @@ test("loads yachiyo profile and shared skills without diagnostics", async () => 
       "grounded-research",
       "self-improvement",
       "tsukuyomi-context",
+      "writing",
     ],
   );
   assert.deepEqual(loader.getSkills().diagnostics, []);

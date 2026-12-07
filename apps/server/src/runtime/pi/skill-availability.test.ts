@@ -12,10 +12,12 @@ test("excludes a skill only while its required tool is unavailable", () => {
     "browser-use",
     "coding-task",
     "self-improvement",
+    "writing",
   ]);
   assert.deepEqual([...excludedSkillNamesFor({ browser: true, coding: false })].toSorted(), [
     "coding-task",
     "self-improvement",
+    "writing",
   ]);
   assert.deepEqual([...excludedSkillNamesFor({ browser: false, coding: true })], ["browser-use"]);
   assert.deepEqual([...excludedSkillNamesFor({ browser: true, coding: true })], []);
@@ -56,5 +58,6 @@ test("lists the requirement for a known skill and none for a shared skill", () =
   assert.deepEqual(skillRequirements("browser-use"), ["browser"]);
   assert.deepEqual(skillRequirements("coding-task"), ["coding"]);
   assert.deepEqual(skillRequirements("self-improvement"), ["coding"]);
+  assert.deepEqual(skillRequirements("writing"), ["coding"]);
   assert.deepEqual(skillRequirements("shared"), []);
 });
