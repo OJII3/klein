@@ -31,8 +31,10 @@ import type {
 import type { CodingBackend } from "../../ports/coding-backend";
 import type {
   PiSession,
+  PiSessionOptions,
   PiStandaloneSessionRunner,
 } from "@runtime/pi/pi-standalone-session-runner";
+import { excludedSkillNamesFor } from "@runtime/pi/skill-availability";
 
 type ThinkingLevel = NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
 
@@ -63,6 +65,7 @@ interface LiveSession {
 }
 
 const SESSION_TOOL_NAMES = ["read", "bash", "edit", "write", "grep", "find", "ls"] as const;
+const PROJECT_SKILL_DIRECTORIES = ["config/skills", ".agents/skills"] as const;
 const MAX_MESSAGE_CHARS = 2_000;
 const execFileAsync = promisify(execFile);
 
@@ -87,6 +90,26 @@ export function createPiCodingBackend(options: PiCodingBackendOptions): CodingBa
   };
 
   const listSessionInfos = (): Promise<SessionInfo[]> => SessionManager.listAll(sessionDir);
+
+  const createSessionOptions = async (input: {
+    readonly project: string;
+    readonly sessionId: string;
+    readonly sessionName?: string;
+    readonly sessionFile?: string;
+  }): Promise<PiSessionOptions> => ({
+    cwd: input.project,
+    model: options.model,
+    sessionId: input.sessionId,
+    ...(options.thinkingLevel ? { thinkingLevel: options.thinkingLevel } : {}),
+    toolNames: SESSION_TOOL_NAMES,
+    tools: [],
+    sessionDir,
+    projectContext: true,
+    skillPaths: await resolveCodingProjectSkillPaths(input.project),
+    excludedSkillNames: excludedSkillNamesFor({ browser: false, coding: false }),
+    ...(input.sessionName ? { sessionName: input.sessionName } : {}),
+    ...(input.sessionFile ? { sessionFile: input.sessionFile } : {}),
+  });
 
   const logBackgroundFailure = (outcome: SessionRunOutcome): void => {
     if (!outcome.error) return;
@@ -137,17 +160,13 @@ export function createPiCodingBackend(options: PiCodingBackendOptions): CodingBa
     async start(input: CodingSessionStartInput, signal): Promise<CodingSessionRun> {
       const project = await resolveCodingProject(input.project);
       const sessionId = randomUUID();
-      const session = await options.runner.createSession({
-        cwd: project,
-        model: options.model,
-        sessionId,
-        ...(options.thinkingLevel ? { thinkingLevel: options.thinkingLevel } : {}),
-        toolNames: SESSION_TOOL_NAMES,
-        tools: [],
-        sessionDir,
-        projectContext: true,
-        ...(input.title ? { sessionName: input.title } : {}),
-      });
+      const session = await options.runner.createSession(
+        await createSessionOptions({
+          project,
+          sessionId,
+          ...(input.title ? { sessionName: input.title } : {}),
+        }),
+      );
       const live: LiveSession = {
         sessionId,
         session,
@@ -198,17 +217,9 @@ export function createPiCodingBackend(options: PiCodingBackendOptions): CodingBa
     }
     const project = resolve(info.cwd);
     const title = info.name ?? info.firstMessage;
-    const session = await options.runner.createSession({
-      cwd: project,
-      model: options.model,
-      sessionId: info.id,
-      ...(options.thinkingLevel ? { thinkingLevel: options.thinkingLevel } : {}),
-      toolNames: SESSION_TOOL_NAMES,
-      tools: [],
-      sessionDir,
-      sessionFile: info.path,
-      projectContext: true,
-    });
+    const session = await options.runner.createSession(
+      await createSessionOptions({ project, sessionId: info.id, sessionFile: info.path }),
+    );
     const live: LiveSession = {
       sessionId: info.id,
       session,
@@ -384,6 +395,24 @@ export async function resolveCodingProject(project?: string): Promise<string> {
     return root ? resolve(root) : requested;
   } catch {
     return requested;
+  }
+}
+
+export async function resolveCodingProjectSkillPaths(
+  projectRoot: string,
+): Promise<readonly string[]> {
+  const candidates = PROJECT_SKILL_DIRECTORIES.map((directory) => resolve(projectRoot, directory));
+  const existing = await Promise.all(
+    candidates.map(async (directory) => ((await isDirectory(directory)) ? directory : undefined)),
+  );
+  return existing.filter((directory) => directory !== undefined);
+}
+
+async function isDirectory(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isDirectory();
+  } catch {
+    return false;
   }
 }
 
