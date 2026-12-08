@@ -143,7 +143,7 @@ export function renderWorkerDelegationSection(options: WorkerDelegationPromptOpt
   return lines.join("\n");
 }
 
-export function renderWorkerSecretsSection(): string {
+export function renderWorkerSecretsSection(options: { authAvailable?: boolean } = {}): string {
   return [
     "## Secrets (`secret_*`)",
     "",
@@ -159,5 +159,15 @@ export function renderWorkerSecretsSection(): string {
     "Use `secret_delete` only when the user explicitly asks to remove or revoke a saved secret.",
     "",
     "`secret_request` returns immediately. When the user submits or cancels, you receive a new message; continue the task then instead of waiting in the same turn.",
+    ...(options.authAvailable
+      ? [
+          "",
+          "## Browser auth steps (`auth_request`)",
+          "",
+          "When a login needs the user in a browser — an OAuth device flow, a CLI login URL, a verification code — send the https link and any one-time code with `auth_request`. They arrive in a direct message with a 完了 button, so they never appear in the conversation channel; never paste them into your result either.",
+          "",
+          "Use `secret_request` instead when you need a password or token back. `auth_request` returns immediately; when the user finishes or dismisses the step you receive a new message, so continue the login then instead of waiting in the same turn.",
+        ]
+      : []),
   ].join("\n");
 }

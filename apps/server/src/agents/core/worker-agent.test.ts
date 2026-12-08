@@ -106,4 +106,14 @@ test("renders secret guidance without promising values to the model", () => {
   assert.match(section, /KLEIN_SECRET_/);
   assert.match(section, /redacts/);
   assert.match(section, /never enter this conversation/);
+  assert.doesNotMatch(section, /auth_request/);
+});
+
+test("adds the auth prompt guidance only when the tool is available", () => {
+  const section = renderWorkerSecretsSection({ authAvailable: true });
+
+  assert.match(section, /auth_request/);
+  assert.match(section, /OAuth device flow/);
+  assert.match(section, /never appear in the conversation channel/);
+  assert.match(section, /direct message/);
 });

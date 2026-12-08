@@ -50,6 +50,13 @@ import type {
   SecretRequestOutcome,
 } from "../../secrets/application/secret-service";
 import type { SecretRequestDraft } from "../../secrets/domain/secret-request";
+import type {
+  AuthRequestIntake,
+  AuthRequestLifecycle,
+  AuthRequestOutcome,
+} from "../../auth-requests/application/auth-request-service";
+import type { AuthRequestDraft } from "../../auth-requests/domain/auth-request";
+import { DiscordAuthRequestRequester } from "../../auth-requests/infrastructure/discord-auth-request-requester";
 import {
   DiscordSecretRequester,
   type DiscordSecretButtonInteraction,
@@ -320,7 +327,12 @@ function splitMessage(content: string): string[] {
 }
 
 export class DiscordJsService
-  implements DiscordGateway, DiscordChannelApi, DiscordUserProfileReader, SecretRequestIntake
+  implements
+    DiscordGateway,
+    DiscordChannelApi,
+    DiscordUserProfileReader,
+    SecretRequestIntake,
+    AuthRequestIntake
 {
   private readonly client: DiscordServiceClient;
   private readonly channels = new Map<string, SendableChannel>();
@@ -334,6 +346,7 @@ export class DiscordJsService
   private readonly channelLinkRequester?: DiscordChannelLinkRequester;
   private readonly dmAccessRequester?: DiscordDmAccessRequester;
   private readonly secretRequester?: DiscordSecretRequester;
+  private readonly authRequester?: DiscordAuthRequestRequester;
   private readonly choiceRequester: DiscordChoiceRequester;
   private readonly pendingTasks = new Set<Promise<void>>();
   private onMessage?: DiscordMessageHandler;
@@ -372,6 +385,7 @@ export class DiscordJsService
         "list" | "save" | "remove"
       >;
       readonly secrets?: SecretRequestLifecycle;
+      readonly authRequests?: AuthRequestLifecycle;
     },
   ) {
     this.logger = logger?.child({ component: "discord-service" });
@@ -439,6 +453,13 @@ export class DiscordJsService
       ? new DiscordSecretRequester({
           client: this.client,
           service: options.secrets,
+          logger: this.logger,
+        })
+      : undefined;
+    this.authRequester = options?.authRequests
+      ? new DiscordAuthRequestRequester({
+          client: this.client,
+          service: options.authRequests,
           logger: this.logger,
         })
       : undefined;
@@ -534,6 +555,11 @@ export class DiscordJsService
   requestSecret(draft: SecretRequestDraft): Promise<SecretRequestOutcome> {
     if (!this.secretRequester) return Promise.resolve({ kind: "unavailable" });
     return this.secretRequester.requestSecret(draft);
+  }
+
+  requestAuth(draft: AuthRequestDraft): Promise<AuthRequestOutcome> {
+    if (!this.authRequester) return Promise.resolve({ kind: "unavailable" });
+    return this.authRequester.requestAuth(draft);
   }
 
   requestDmAccess(request: DiscordDmAccessRequest): Promise<unknown> {
@@ -919,6 +945,13 @@ export class DiscordJsService
   }
 
   private async handleInteraction(interaction: DiscordServiceInteraction): Promise<void> {
+    if (
+      this.authRequester &&
+      isButtonInteraction(interaction) &&
+      (await this.authRequester.handleButton(interaction))
+    ) {
+      return;
+    }
     if (
       this.secretRequester &&
       isSecretButtonInteraction(interaction) &&
