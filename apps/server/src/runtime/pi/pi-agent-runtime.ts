@@ -1058,6 +1058,7 @@ export function createPiAgentFactory({
       const hasWatchAdd = customTools.some((tool) => tool.name === "watch_add");
       const hasWorkerStart = customTools.some((tool) => tool.name === "worker_start");
       const hasSecretRequest = customTools.some((tool) => tool.name === "secret_request");
+      const hasAuthRequest = customTools.some((tool) => tool.name === "auth_request");
       const hasVoiceSpeak = surfaceTools.some((tool) => tool.name === "discord_speak");
       const workerBrowserAvailable =
         enablesAgentBrowser({ kind: "worker", workerId: "" }, linkedUserId) &&
@@ -1087,7 +1088,10 @@ export function createPiAgentFactory({
               watchAvailable: hasWatchAdd,
             })
           : undefined;
-      const workerSecretsSection = hasSecretRequest ? renderWorkerSecretsSection() : undefined;
+      const workerSecretsSection =
+        hasSecretRequest || hasAuthRequest
+          ? renderWorkerSecretsSection({ authAvailable: hasAuthRequest })
+          : undefined;
       const systemPrompt = [
         definition.systemPrompt,
         ...(workerDelegationSection ? [workerDelegationSection] : []),

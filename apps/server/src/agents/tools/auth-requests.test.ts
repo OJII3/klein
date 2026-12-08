@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { createStubExtensionToolContext } from "@agents/testing/test-stubs";
+import type { AuthRequestIntake } from "@modules/auth-requests/application/auth-request-service";
+import type { AuthRequest } from "@modules/auth-requests/domain/auth-request";
+import { createAuthRequestTools } from "./auth-requests";
+
+const request: AuthRequest = {
+  requestId: "request-1",
+  userId: "123",
+  channelId: "channel-1",
+  accessScope: "user:123",
+  workerId: "worker-1",
+  service: "github",
+  label: "GitHub",
+  reason: "gh CLI のログインが必要です",
+  url: "https://github.com/login/device",
+  code: "WDJB-MJHT",
+  createdAt: "2026-12-08T12:00:00.000Z",
+  expiresAt: "2026-12-08T12:15:00.000Z",
+};
+
+const params = {
+  service: "github",
+  label: "GitHub",
+  reason: "gh CLI のログインが必要です",
+  url: "https://github.com/login/device",
+  code: "WDJB-MJHT",
+};
+
+async function execute(
+  outcome: Awaited<ReturnType<AuthRequestIntake["requestAuth"]>>,
+): Promise<{ text: string; details: unknown; draft: unknown }> {
+  let draft: unknown;
+  const requests: AuthRequestIntake = {
+    async requestAuth(received) {
+      draft = received;
+      return outcome;
+    },
+  };
+  const tool = createAuthRequestTools({
+    requests,
+    userId: "123",
+    channelId: "channel-1",
+    accessScope: "user:123",
+    workerId: "worker-1",
+  }).find((candidate) => candidate.name === "auth_request");
+  assert.ok(tool);
+  const context = await createStubExtensionToolContext();
+  const result = await tool.execute("tool-call", params, undefined, undefined, context);
+  const first = result.content[0];
+  return { text: first?.type === "text" ? first.text : "", details: result.details, draft };
+}
+
+test("sends the auth step through the direct-message intake", async () => {
+  const { text, details, draft } = await execute({ kind: "requested", request });
+
+  assert.deepEqual(draft, {
+    userId: "123",
+    channelId: "channel-1",
+    accessScope: "user:123",
+    workerId: "worker-1",
+    ...params,
+  });
+  assert.match(text, /direct message/u);
+  assert.match(text, /Do not print the link or code/u);
+  assert.deepEqual(details, { requestId: "request-1", status: "requested" });
+});
+
+test("tells the agent to wait for an already pending prompt", async () => {
+  const { text, details } = await execute({ kind: "pending", request });
+
+  assert.match(text, /already pending/u);
+  assert.deepEqual(details, { requestId: "request-1", status: "pending" });
+});
+
+test("reports a direct message that could not be sent", async () => {
+  const { text, details } = await execute({ kind: "unavailable" });
+
+  assert.match(text, /Could not send a direct message/u);
+  assert.deepEqual(details, { status: "unavailable" });
+});

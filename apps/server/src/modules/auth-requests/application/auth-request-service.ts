@@ -1,0 +1,178 @@
+import { randomUUID } from "node:crypto";
+import type { Logger } from "pino";
+
+import { accessScopeUserId } from "@shared/access";
+
+import {
+  AUTH_REQUEST_DEFAULT_TTL_MINUTES,
+  isAuthRequestExpired,
+  normalizeAuthRequestCode,
+  validateAuthRequestDraft,
+  type AuthRequest,
+  type AuthRequestDraft,
+} from "../domain/auth-request";
+import type { AuthRequestStore } from "../ports/auth-request-store";
+
+export type AuthRequestCreationOutcome =
+  | { readonly kind: "requested"; readonly request: AuthRequest }
+  | { readonly kind: "pending"; readonly request: AuthRequest }
+  | { readonly kind: "invalid"; readonly message: string };
+
+export type AuthRequestOutcome = AuthRequestCreationOutcome | { readonly kind: "unavailable" };
+
+export type AuthPendingLookup =
+  | { readonly kind: "pending"; readonly request: AuthRequest }
+  | { readonly kind: "expired" }
+  | { readonly kind: "missing" };
+
+export type AuthRequestDecision = "confirmed" | "cancelled";
+
+export type AuthRequestDecisionOutcome =
+  | { readonly kind: AuthRequestDecision }
+  | { readonly kind: "expired" }
+  | { readonly kind: "missing" }
+  | { readonly kind: "forbidden" };
+
+/** Why: delivery is a separate port so the lifecycle runs without Discord. */
+export interface AuthRequestLifecycle {
+  createPending(draft: AuthRequestDraft): Promise<AuthRequestCreationOutcome>;
+  lookupPending(requestId: string): Promise<AuthPendingLookup>;
+  attachMessage(requestId: string, dmChannelId: string, dmMessageId: string): Promise<void>;
+  abandon(requestId: string): Promise<void>;
+  decide(
+    requestId: string,
+    userId: string,
+    decision: AuthRequestDecision,
+  ): Promise<AuthRequestDecisionOutcome>;
+}
+
+/** Why: the worker decides the auth step; reaching Discord is a second step. */
+export interface AuthRequestIntake {
+  requestAuth(draft: AuthRequestDraft): Promise<AuthRequestOutcome>;
+}
+
+export interface AuthRequestServiceDependencies {
+  readonly requests: AuthRequestStore;
+  readonly onResolved?: (request: AuthRequest, outcome: AuthRequestDecision) => Promise<void>;
+  readonly now?: () => Date;
+  readonly logger?: Logger;
+}
+
+/**
+ * Security: only the user who owns the conversation can answer a prompt, and a
+ * prompt carries no credential, so nothing is stored once it is answered.
+ */
+export class AuthRequestService implements AuthRequestLifecycle {
+  private readonly now: () => Date;
+
+  constructor(private readonly dependencies: AuthRequestServiceDependencies) {
+    this.now = dependencies.now ?? (() => new Date());
+  }
+
+  async load(): Promise<void> {
+    await this.dependencies.requests.load();
+    const now = this.now().getTime();
+    for (const request of this.dependencies.requests.list()) {
+      if (isAuthRequestExpired(request, now)) {
+        await this.dependencies.requests.remove(request.requestId);
+      }
+    }
+  }
+
+  async createPending(draft: AuthRequestDraft): Promise<AuthRequestCreationOutcome> {
+    if (accessScopeUserId(draft.accessScope) !== draft.userId) {
+      return {
+        kind: "invalid",
+        message: "The request user does not match the conversation scope.",
+      };
+    }
+    if (draft.channelId.length === 0 || draft.workerId.length === 0) {
+      return { kind: "invalid", message: "A request needs a channel and a worker." };
+    }
+    const problem = validateAuthRequestDraft(draft);
+    if (problem) return { kind: "invalid", message: problem };
+
+    const existing = this.dependencies.requests
+      .list()
+      .find(
+        (request) =>
+          request.userId === draft.userId &&
+          request.service === draft.service &&
+          request.workerId === draft.workerId,
+      );
+    if (existing) {
+      if (!isAuthRequestExpired(existing, this.now().getTime())) {
+        return { kind: "pending", request: existing };
+      }
+      await this.dependencies.requests.remove(existing.requestId);
+    }
+
+    const now = this.now();
+    const { expiresInMinutes, code, ...rest } = draft;
+    const normalizedCode = code === undefined ? undefined : normalizeAuthRequestCode(code);
+    const request: AuthRequest = {
+      requestId: randomUUID(),
+      ...rest,
+      ...(normalizedCode === undefined ? {} : { code: normalizedCode }),
+      label: draft.label.trim(),
+      reason: draft.reason.trim(),
+      createdAt: now.toISOString(),
+      expiresAt: new Date(
+        now.getTime() + (expiresInMinutes ?? AUTH_REQUEST_DEFAULT_TTL_MINUTES) * 60 * 1_000,
+      ).toISOString(),
+    };
+    await this.dependencies.requests.save(request);
+    return { kind: "requested", request };
+  }
+
+  async lookupPending(requestId: string): Promise<AuthPendingLookup> {
+    const request = this.dependencies.requests
+      .list()
+      .find((candidate) => candidate.requestId === requestId);
+    if (!request) return { kind: "missing" };
+    if (isAuthRequestExpired(request, this.now().getTime())) {
+      await this.dependencies.requests.remove(requestId);
+      return { kind: "expired" };
+    }
+    return { kind: "pending", request };
+  }
+
+  async attachMessage(requestId: string, dmChannelId: string, dmMessageId: string): Promise<void> {
+    const request = this.dependencies.requests
+      .list()
+      .find((candidate) => candidate.requestId === requestId);
+    if (!request) return;
+    await this.dependencies.requests.save({ ...request, dmChannelId, dmMessageId });
+  }
+
+  async abandon(requestId: string): Promise<void> {
+    await this.dependencies.requests.remove(requestId);
+  }
+
+  async decide(
+    requestId: string,
+    userId: string,
+    decision: AuthRequestDecision,
+  ): Promise<AuthRequestDecisionOutcome> {
+    const pending = await this.lookupPending(requestId);
+    if (pending.kind === "missing") return { kind: "missing" };
+    if (pending.kind === "expired") return { kind: "expired" };
+    if (pending.request.userId !== userId) return { kind: "forbidden" };
+
+    await this.dependencies.requests.remove(requestId);
+    await this.notify(pending.request, decision);
+    return { kind: decision };
+  }
+
+  private async notify(request: AuthRequest, outcome: AuthRequestDecision): Promise<void> {
+    if (!this.dependencies.onResolved) return;
+    try {
+      await this.dependencies.onResolved(request, outcome);
+    } catch (error) {
+      this.dependencies.logger?.warn(
+        { err: error, event: "auth_request_notification_failed", requestId: request.requestId },
+        "Failed to notify the worker that an auth request was resolved",
+      );
+    }
+  }
+}

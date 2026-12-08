@@ -25,6 +25,7 @@ import { createWorkerTools } from "@agents/discord/tools/worker";
 import { SlackAgent } from "@agents/slack/slack-agent";
 import { SLACK_SURFACE_INSTRUCTIONS } from "@agents/slack/slack-prompt";
 import { createSlackAgentTools } from "@agents/slack/slack-tools";
+import { createAuthRequestTools } from "@agents/tools/auth-requests";
 import { createSecretTools } from "@agents/tools/secrets";
 import { createSiteLoginTools } from "@agents/tools/site-login";
 import {
@@ -119,6 +120,8 @@ import { Sbv2Tts } from "@modules/tts/infrastructure/sbv2-tts";
 import { WebSocketAsrClient } from "@modules/asr/infrastructure/websocket-asr-client";
 import { FileScheduledTaskStore } from "@modules/scheduling/infrastructure/file-scheduled-task-store";
 import { QuickJsWatchCheckRunner } from "@modules/scheduling/infrastructure/quickjs-watch-check-runner";
+import { AuthRequestService } from "@modules/auth-requests/application/auth-request-service";
+import { FileAuthRequestStore } from "@modules/auth-requests/infrastructure/file-auth-request-store";
 import { SecretService } from "@modules/secrets/application/secret-service";
 import { FileSecretStore } from "@modules/secrets/infrastructure/file-secret-store";
 import { FileSecretRequestStore } from "@modules/secrets/infrastructure/file-secret-request-store";
@@ -447,6 +450,35 @@ export async function bootstrapApplication(): Promise<void> {
     logger,
   });
   await secretService.load();
+  const authRequestService = new AuthRequestService({
+    requests: new FileAuthRequestStore(resolve(stateDir, "auth-requests.json")),
+    onResolved: async (request, outcome) => {
+      const scope = parseAccessScope(request.accessScope);
+      if (!scope) return;
+      const sent = await workerAgentCoordinator.send(
+        {
+          conversationKey: { kind: "discord", channelId: request.channelId },
+          accessScope: scope,
+        },
+        request.workerId,
+        outcome === "confirmed"
+          ? `Auth step "${request.label}" (${request.service}) was marked done by the user. Continue the login flow and verify it works; the link and code were never shown in this conversation.`
+          : `Auth step "${request.label}" (${request.service}) was dismissed by the user. Use auth_request again if the login is still needed, or report that the user declined.`,
+      );
+      if (!sent) {
+        logger.info(
+          {
+            event: "auth_request_worker_unavailable",
+            requestId: request.requestId,
+            workerId: request.workerId,
+          },
+          "The worker for an auth request is no longer available",
+        );
+      }
+    },
+    logger,
+  });
+  await authRequestService.load();
   workerAgentCoordinator = new WorkerAgentCoordinator({
     factory: piAgentFactory,
     systemPrompt: buildWorkerSystemPrompt({
@@ -517,6 +549,13 @@ export async function bootstrapApplication(): Promise<void> {
             workerShell?.kind === "host"
               ? runHostCommand(workerShell.homeDirectory, command, options)
               : runSandboxedCommand(workerEnvironment, command, options),
+        }),
+        ...createAuthRequestTools({
+          requests: discordService,
+          userId: workerUserId,
+          channelId: conversationKey.channelId,
+          accessScope,
+          workerId,
         }),
         ...createSiteLoginTools({ logins: siteLoginService, userId: workerUserId }),
       ];
@@ -722,6 +761,7 @@ export async function bootstrapApplication(): Promise<void> {
       dmAccessStore: discordDmAccessStore,
       dmAccessRequestStore: discordDmAccessRequestStore,
       secrets: secretService,
+      authRequests: authRequestService,
     },
   );
   const memorySessionId = `memory-${randomUUID()}`;

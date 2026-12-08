@@ -22,6 +22,7 @@ export function createWorkerControlTools(
             ? "an unsandboxed shell (bash) on the host"
             : "a sandboxed shell (bash)",
           "secret requests by direct message (secret_request, secret_list, secret_run, secret_delete)",
+          "browser auth steps by direct message (auth_request)",
         ]
       : []),
     ...(ownerFeaturesAllowed
