@@ -52,6 +52,8 @@ export interface PiSessionOptions {
   readonly sessionFile?: string;
   readonly projectContext?: boolean;
   readonly sessionName?: string;
+  readonly skillPaths?: readonly string[];
+  readonly excludedSkillNames?: ReadonlySet<string>;
 }
 
 export interface PiSessionPromptOptions {
@@ -83,11 +85,21 @@ export class PiStandaloneSessionRunner {
     const role = { kind: "standalone" } as const;
     assertSurfaceToolsAllowed(role, options.tools);
     const settingsManager = SettingsManager.create(options.cwd, this.options.agentDir);
+    const excludedSkillNames = options.excludedSkillNames;
     const resourceLoader = new DefaultResourceLoader({
       cwd: options.cwd,
       agentDir: this.options.agentDir,
       settingsManager,
       extensionFactories: [...(options.extensions ?? [])],
+      additionalSkillPaths: [...(options.skillPaths ?? [])],
+      ...(excludedSkillNames && excludedSkillNames.size > 0
+        ? {
+            skillsOverride: (base) => ({
+              ...base,
+              skills: base.skills.filter((skill) => !excludedSkillNames.has(skill.name)),
+            }),
+          }
+        : {}),
       noExtensions: true,
       noSkills: true,
       noPromptTemplates: true,

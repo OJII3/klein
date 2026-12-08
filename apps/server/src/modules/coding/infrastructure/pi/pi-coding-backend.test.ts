@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve as resolvePath } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 
@@ -16,7 +16,11 @@ import type {
   PiStandaloneSessionRunner,
 } from "@runtime/pi/pi-standalone-session-runner";
 import { createTempDir } from "../../../../testing/temp-dir";
-import { createPiCodingBackend, resolveCodingProject } from "./pi-coding-backend";
+import {
+  createPiCodingBackend,
+  resolveCodingProject,
+  resolveCodingProjectSkillPaths,
+} from "./pi-coding-backend";
 
 type ThinkingLevel = NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
 
@@ -395,6 +399,58 @@ test("rejects an unknown session id", async () => {
     backend.wait({ sessionId: "missing", messages: 10, timeoutMs: 10 }),
     /Unknown coding session "missing"/,
   );
+});
+
+test("resolves only the project skill directories that exist", async () => {
+  await using temp = await createTempDir("klein-pi-coding-");
+  const project = join(temp.path, "project");
+  await mkdir(join(project, "config", "skills"), { recursive: true });
+  await mkdir(join(project, "config", "klein", "skills"), { recursive: true });
+  await mkdir(join(project, ".agents", "skills"), { recursive: true });
+
+  assert.deepEqual(await resolveCodingProjectSkillPaths(project), [
+    resolvePath(project, "config", "skills"),
+    resolvePath(project, ".agents", "skills"),
+  ]);
+  assert.deepEqual(await resolveCodingProjectSkillPaths(join(temp.path, "missing")), []);
+});
+
+test("advertises the project's skills to new and restored sessions", async () => {
+  await using temp = await createTempDir("klein-pi-coding-");
+  const { a: project } = await createProjectDirectories(temp.path);
+  const existingSkillDirectories = ["config/skills", ".agents/skills"];
+  for (const directory of [...existingSkillDirectories, "config/klein/skills"]) {
+    await mkdir(join(project, directory), { recursive: true });
+  }
+  const sessionDir = join(temp.path, "sessions");
+  const first = createFakeRunner(() => "Started.");
+  const started = await createBackend(first.runner, sessionDir).start({
+    project,
+    message: "Start the work.",
+    wait: true,
+  });
+
+  const second = createFakeRunner(() => "Continued.");
+  await createBackend(second.runner, sessionDir).send({
+    sessionId: started.sessionId,
+    message: "Continue the work.",
+    wait: true,
+  });
+
+  assert.equal(first.created.length, 1);
+  assert.equal(second.created.length, 1);
+  for (const created of [...first.created, ...second.created]) {
+    assert.deepEqual(
+      created.skillPaths,
+      existingSkillDirectories.map((d) => resolvePath(project, d)),
+    );
+    assert.deepEqual([...(created.excludedSkillNames ?? [])].toSorted(), [
+      "browser-use",
+      "coding-task",
+      "self-improvement",
+      "writing",
+    ]);
+  }
 });
 
 test("resolves a project path to its git root", async () => {

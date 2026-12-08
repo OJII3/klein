@@ -1,16 +1,22 @@
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import test from "node:test";
 
-import type {
-  Api,
-  AssistantMessage,
-  Context,
-  Model,
-  ModelsSimpleStreamOptions,
+import {
+  fauxAssistantMessage,
+  fauxProvider,
+  InMemoryCredentialStore,
+  type Api,
+  type AssistantMessage,
+  type Context,
+  type Model,
+  type ModelsSimpleStreamOptions,
 } from "@earendil-works/pi-ai";
+import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 
 import { createLogger } from "@app/logger";
+import { createTempDir } from "../../testing/temp-dir";
 import { PiStandaloneSessionRunner, standaloneSessionDir } from "./pi-standalone-session-runner";
 import { resolveConfiguredModel } from "./pi-model-runtime";
 import { createStubToolDefinition, createTestModelRuntime } from "./pi-test-helpers";
@@ -66,6 +72,49 @@ test("standalone sessions reject surface tools", async () => {
   );
 });
 
+test("advertises the given skill directories and drops the excluded skills", async () => {
+  await using temp = await createTempDir("klein-pi-skills-");
+  const skillsDirectory = join(temp.path, "skills");
+  await writeSkill(join(skillsDirectory, "repo-skill"), "repo-skill", "Repository workflow.");
+  await writeSkill(join(skillsDirectory, "coding-task"), "coding-task", "Coding workflow.");
+
+  const provider = fauxProvider({ tokensPerSecond: 100_000 });
+  const transcripts: string[] = [];
+  provider.setResponses([
+    (context) => {
+      transcripts.push(JSON.stringify(context.messages));
+      return fauxAssistantMessage("ok");
+    },
+  ]);
+  const modelRuntime = await ModelRuntime.create({
+    credentials: new InMemoryCredentialStore(),
+    modelsPath: null,
+    refreshOnCreate: false,
+  });
+  modelRuntime.registerNativeProvider(provider.provider);
+  const runner = new PiStandaloneSessionRunner({ agentDir: temp.path, logger, modelRuntime });
+  const session = await runner.createSession({
+    cwd: temp.path,
+    model: provider.getModel(),
+    sessionId: "coding-1",
+    toolNames: ["read"],
+    tools: [],
+    skillPaths: [skillsDirectory],
+    excludedSkillNames: new Set(["coding-task"]),
+  });
+
+  try {
+    await session.prompt("hello");
+  } finally {
+    session.dispose();
+  }
+
+  const transcript = transcripts[0] ?? "";
+  assert.match(transcript, /<available_skills>/);
+  assert.match(transcript, /<name>repo-skill<\/name>/);
+  assert.doesNotMatch(transcript, /coding-task/);
+});
+
 test("sends the session header for a one-shot completion", async () => {
   const message = assistantMessage();
   let receivedModel: Model<Api> | undefined;
@@ -97,3 +146,12 @@ test("sends the session header for a one-shot completion", async () => {
   assert.equal(receivedOptions[0]?.maxTokens, 100);
   assert.equal(receivedOptions[0]?.sessionId, "memory-session");
 });
+
+async function writeSkill(directory: string, name: string, description: string): Promise<void> {
+  await mkdir(directory, { recursive: true });
+  await writeFile(
+    join(directory, "SKILL.md"),
+    `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n`,
+    "utf8",
+  );
+}
