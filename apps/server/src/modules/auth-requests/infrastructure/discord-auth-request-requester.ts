@@ -24,6 +24,8 @@ type AuthButtonAction = "done" | "cancel";
 export interface DiscordAuthButtonInteraction {
   readonly customId: string;
   readonly user: { readonly id: string };
+  deferUpdate(): Promise<unknown>;
+  editReply(options: DiscordContainerMessage): Promise<unknown>;
   reply(options: DiscordEphemeralContainerMessage): Promise<unknown>;
   update(options: DiscordContainerMessage): Promise<unknown>;
 }
@@ -98,6 +100,8 @@ export class DiscordAuthRequestRequester implements AuthRequestIntake {
     }
 
     const decision = parsed.action === "done" ? "confirmed" : "cancelled";
+    const acknowledged =
+      decision === "confirmed" ? await this.acknowledge(interaction, parsed.requestId) : false;
     let outcome: AuthRequestDecisionOutcome;
     try {
       outcome = await this.dependencies.service.decide(
@@ -110,11 +114,11 @@ export class DiscordAuthRequestRequester implements AuthRequestIntake {
         { err: error, event: "auth_request_decide_failed", requestId: parsed.requestId },
         "Failed to resolve an auth request",
       );
-      await interaction.reply(
-        createEphemeralTextContainerMessage(
-          "### 記録できませんでした\n時間を置いてもう一度お試しください。",
-          "danger",
-        ),
+      await this.respond(
+        interaction,
+        acknowledged,
+        "### 記録できませんでした\n時間を置いてもう一度お試しください。",
+        "danger",
       );
       return true;
     }
@@ -123,13 +127,16 @@ export class DiscordAuthRequestRequester implements AuthRequestIntake {
       case "confirmed": {
         // Why: 完了 only proves the button press, so the wording follows the verification result.
         const wording = confirmedWording(outcome.verification);
-        await interaction.reply(createEphemeralTextContainerMessage(wording.reply, wording.tone));
+        await this.respond(interaction, acknowledged, wording.reply, wording.tone);
         await this.updateDirectMessage(lookup.request, wording.directMessage, wording.tone);
         return true;
       }
       case "cancelled":
-        await interaction.reply(
-          createEphemeralTextContainerMessage("認証のお願いをキャンセルしました。", "warning"),
+        await this.respond(
+          interaction,
+          acknowledged,
+          "認証のお願いをキャンセルしました。",
+          "warning",
         );
         await this.updateDirectMessage(
           lookup.request,
@@ -139,11 +146,11 @@ export class DiscordAuthRequestRequester implements AuthRequestIntake {
         return true;
       case "expired":
       case "missing":
-        await interaction.reply(
-          createEphemeralTextContainerMessage(
-            "この認証のお願いは期限切れか、既に処理済みです。",
-            "danger",
-          ),
+        await this.respond(
+          interaction,
+          acknowledged,
+          "この認証のお願いは期限切れか、既に処理済みです。",
+          "danger",
         );
         await this.updateDirectMessage(
           lookup.request,
@@ -152,15 +159,44 @@ export class DiscordAuthRequestRequester implements AuthRequestIntake {
         );
         return true;
       case "forbidden":
-        await interaction.reply(
-          createEphemeralTextContainerMessage(
-            "この認証のお願いを操作できるのは、依頼された本人だけです。",
-            "danger",
-          ),
+        await this.respond(
+          interaction,
+          acknowledged,
+          "この認証のお願いを操作できるのは、依頼された本人だけです。",
+          "danger",
         );
         return true;
     }
     throw new Error("Unhandled auth request decision outcome.");
+  }
+
+  private async acknowledge(
+    interaction: DiscordAuthButtonInteraction,
+    requestId: string,
+  ): Promise<boolean> {
+    try {
+      await interaction.deferUpdate();
+      return true;
+    } catch (error) {
+      this.dependencies.logger?.warn(
+        { err: error, event: "auth_request_defer_failed", requestId },
+        "Failed to acknowledge an auth request button",
+      );
+      return false;
+    }
+  }
+
+  private async respond(
+    interaction: DiscordAuthButtonInteraction,
+    acknowledged: boolean,
+    text: string,
+    tone: DiscordMessageTone,
+  ): Promise<void> {
+    if (acknowledged) {
+      await interaction.editReply(createTextContainerMessage(text, tone));
+      return;
+    }
+    await interaction.reply(createEphemeralTextContainerMessage(text, tone));
   }
 
   private async deliver(request: AuthRequest): Promise<boolean> {
