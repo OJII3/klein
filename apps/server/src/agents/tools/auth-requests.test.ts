@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { createStubExtensionToolContext } from "@agents/testing/test-stubs";
 import type { AuthRequestIntake } from "@modules/auth-requests/application/auth-request-service";
-import type { AuthRequest } from "@modules/auth-requests/domain/auth-request";
+import type { AuthRequest, AuthRequestDraft } from "@modules/auth-requests/domain/auth-request";
 import { createAuthRequestTools } from "./auth-requests";
 
 const request: AuthRequest = {
@@ -31,8 +31,13 @@ const params = {
 
 async function execute(
   outcome: Awaited<ReturnType<AuthRequestIntake["requestAuth"]>>,
-): Promise<{ text: string; details: unknown; draft: unknown }> {
-  let draft: unknown;
+  toolParams: typeof params & { verify?: string } = params,
+): Promise<{
+  text: string;
+  details: unknown;
+  draft: AuthRequestDraft | undefined;
+}> {
+  let draft: AuthRequestDraft | undefined;
   const requests: AuthRequestIntake = {
     async requestAuth(received) {
       draft = received;
@@ -48,7 +53,7 @@ async function execute(
   }).find((candidate) => candidate.name === "auth_request");
   assert.ok(tool);
   const context = await createStubExtensionToolContext();
-  const result = await tool.execute("tool-call", params, undefined, undefined, context);
+  const result = await tool.execute("tool-call", toolParams, undefined, undefined, context);
   const first = result.content[0];
   return { text: first?.type === "text" ? first.text : "", details: result.details, draft };
 }
@@ -80,4 +85,26 @@ test("reports a direct message that could not be sent", async () => {
 
   assert.match(text, /Could not send a direct message/u);
   assert.deepEqual(details, { status: "unavailable" });
+});
+
+test("sends the verify command and says it runs on 完了", async () => {
+  const { text, draft } = await execute(
+    { kind: "requested", request },
+    {
+      ...params,
+      verify: "gh auth status",
+    },
+  );
+
+  assert.equal(draft?.verify, "gh auth status");
+  assert.match(text, /完了/u);
+  assert.match(text, /gh auth status/u);
+  assert.match(text, /whether it succeeds/u);
+});
+
+test("does not claim the completion was verified without a verify command", async () => {
+  const { text } = await execute({ kind: "requested", request });
+
+  assert.match(text, /only means they finished the browser step/u);
+  assert.match(text, /before reporting success/u);
 });

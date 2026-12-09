@@ -7,6 +7,7 @@ import {
   AUTH_REQUEST_MAX_TTL_MINUTES,
   AUTH_REQUEST_SERVICE_PATTERN,
   AUTH_REQUEST_URL_MAX_LENGTH,
+  AUTH_REQUEST_VERIFY_MAX_LENGTH,
 } from "@modules/auth-requests/domain/auth-request";
 import type { AccessScope } from "@shared/access";
 
@@ -34,6 +35,7 @@ export function createAuthRequestTools(
         "Ask the linked Discord user to finish a browser step, such as an OAuth device flow or a CLI login URL, by direct message. " +
         "Send the https URL and any one-time code in this call; the user gets a Components v2 direct message with a link button, the code, and 完了 / キャンセル buttons, so neither ever appears in the conversation channel. " +
         "Use secret_request instead when you need a password or token back. Returns immediately; you receive a new message when the user finishes or cancels. " +
+        "Pass verify when a read-only command proves the login works. " +
         "Never paste the URL or code into your result or into the conversation.",
       parameters: Type.Object({
         service: Type.String({
@@ -45,6 +47,16 @@ export function createAuthRequestTools(
         reason: Type.String({ minLength: 1, maxLength: 1_500 }),
         url: Type.String({ minLength: 1, maxLength: AUTH_REQUEST_URL_MAX_LENGTH }),
         code: Type.Optional(Type.String({ minLength: 1, maxLength: AUTH_REQUEST_CODE_MAX_LENGTH })),
+        verify: Type.Optional(
+          Type.String({
+            minLength: 1,
+            maxLength: AUTH_REQUEST_VERIFY_MAX_LENGTH,
+            description:
+              "A single-line, read-only command that exits 0 only when the login works, such as `gh auth status`. " +
+              "Klein runs it in your shell automatically when the user presses 完了 and reports the result to you. " +
+              "It must not modify anything or print secrets.",
+          }),
+        ),
         expiresInMinutes: Type.Optional(
           Type.Integer({ minimum: 1, maximum: AUTH_REQUEST_MAX_TTL_MINUTES }),
         ),
@@ -67,6 +79,7 @@ export function createAuthRequestTools(
           reason: params.reason,
           url: params.url,
           ...(params.code !== undefined ? { code: params.code } : {}),
+          ...(params.verify !== undefined ? { verify: params.verify } : {}),
           ...(params.expiresInMinutes !== undefined
             ? { expiresInMinutes: params.expiresInMinutes }
             : {}),
@@ -79,7 +92,10 @@ export function createAuthRequestTools(
                   type: "text",
                   text:
                     `Sent the ${params.service} auth step to the linked user by direct message. ` +
-                    "You will receive a new message when the user finishes or cancels. Do not print the link or code here or wait in this turn.",
+                    "You will receive a new message when the user finishes or cancels. Do not print the link or code here or wait in this turn. " +
+                    (params.verify === undefined
+                      ? "You passed no verify command, so the user's 完了 only means they finished the browser step; check the login with a real command before reporting success."
+                      : `When the user presses 完了, Klein runs \`${params.verify}\` in your shell and tells you whether it succeeds.`),
                 },
               ],
               details: { requestId: outcome.request.requestId, status: "requested" },
