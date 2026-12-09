@@ -10,6 +10,17 @@ export const AUTH_REQUEST_URL_MAX_LENGTH = 512;
 export const AUTH_REQUEST_CODE_MAX_LENGTH = 64;
 export const AUTH_REQUEST_LABEL_MAX_LENGTH = 80;
 export const AUTH_REQUEST_REASON_MAX_LENGTH = 1_500;
+export const AUTH_REQUEST_VERIFY_MAX_LENGTH = 300;
+export const AUTH_VERIFY_TIMEOUT_SECONDS = 20;
+export const AUTH_VERIFY_OUTPUT_MAX_LENGTH = 500;
+
+/** Why: pressing 完了 only proves the user finished a browser step, so the
+ * configured command is what decides whether the login actually works. */
+export type AuthVerification =
+  | { readonly kind: "verified"; readonly output: string }
+  | { readonly kind: "failed"; readonly output: string }
+  | { readonly kind: "not-configured" }
+  | { readonly kind: "unavailable"; readonly reason: string };
 
 /**
  * Why: a browser step only the user can perform, such as an OAuth device flow.
@@ -27,6 +38,7 @@ export interface AuthRequest {
   readonly reason: string;
   readonly url: string;
   readonly code?: string;
+  readonly verify?: string;
   readonly createdAt: string;
   readonly expiresAt: string;
   /** Why: recorded after sending so the outcome can edit the same message. */
@@ -44,6 +56,7 @@ export interface AuthRequestDraft {
   readonly reason: string;
   readonly url: string;
   readonly code?: string;
+  readonly verify?: string;
   readonly expiresInMinutes?: number;
 }
 
@@ -73,6 +86,32 @@ export function normalizeAuthRequestCode(code: string): string | undefined {
   return normalized.length === 0 ? undefined : normalized;
 }
 
+export function normalizeAuthRequestVerify(verify: string | undefined): string | undefined {
+  if (verify === undefined) return undefined;
+  const normalized = verify.trim();
+  return normalized.length === 0 ? undefined : normalized;
+}
+
+/** Security: a verification command runs in the worker's shell, so it must stay
+ * a single read-only line that Klein can hand to that shell unmodified. */
+export function validateAuthRequestVerify(verify: string): string | undefined {
+  const trimmed = verify.trim();
+  if (trimmed.length === 0) return "The verify command must not be empty.";
+  if (trimmed.length > AUTH_REQUEST_VERIFY_MAX_LENGTH) {
+    return `The verify command must be at most ${AUTH_REQUEST_VERIFY_MAX_LENGTH} characters.`;
+  }
+  if (/[\r\n]/u.test(trimmed)) return "The verify command must be a single line.";
+  return undefined;
+}
+
+/** Why: the command output is quoted to the worker in one message, so it has to
+ * stay short and single-line. */
+export function summarizeAuthVerifyOutput(output: string): string {
+  const collapsed = output.replaceAll(/\s+/gu, " ").trim();
+  if (collapsed.length <= AUTH_VERIFY_OUTPUT_MAX_LENGTH) return collapsed;
+  return `${collapsed.slice(0, AUTH_VERIFY_OUTPUT_MAX_LENGTH - 1)}…`;
+}
+
 export function validateAuthRequestDraft(draft: AuthRequestDraft): string | undefined {
   if (!AUTH_REQUEST_SERVICE_PATTERN.test(draft.service)) {
     return "The service must be 1 to 32 characters of lowercase letters, digits, hyphens, or underscores.";
@@ -89,6 +128,10 @@ export function validateAuthRequestDraft(draft: AuthRequestDraft): string | unde
   if (urlProblem) return urlProblem;
   if (draft.code !== undefined && draft.code.trim().length > AUTH_REQUEST_CODE_MAX_LENGTH) {
     return `The code must be at most ${AUTH_REQUEST_CODE_MAX_LENGTH} characters.`;
+  }
+  if (draft.verify !== undefined) {
+    const verifyProblem = validateAuthRequestVerify(draft.verify);
+    if (verifyProblem) return verifyProblem;
   }
   const minutes = draft.expiresInMinutes ?? AUTH_REQUEST_DEFAULT_TTL_MINUTES;
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > AUTH_REQUEST_MAX_TTL_MINUTES) {

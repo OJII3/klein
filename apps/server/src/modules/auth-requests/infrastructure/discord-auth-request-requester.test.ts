@@ -8,7 +8,7 @@ import type {
   AuthRequestLifecycle,
   AuthPendingLookup,
 } from "../application/auth-request-service";
-import type { AuthRequest, AuthRequestDraft } from "../domain/auth-request";
+import type { AuthRequest, AuthRequestDraft, AuthVerification } from "../domain/auth-request";
 import {
   DiscordAuthRequestRequester,
   type DiscordAuthButtonInteraction,
@@ -72,7 +72,12 @@ function createHarness(
     },
     async decide(requestId, userId, decision) {
       decided.push({ requestId, userId, decision });
-      return options.decision ?? { kind: decision };
+      return (
+        options.decision ??
+        (decision === "confirmed"
+          ? { kind: "confirmed", verification: { kind: "not-configured" } }
+          : { kind: "cancelled" })
+      );
     },
   };
 
@@ -145,6 +150,7 @@ interface TestComponent {
   readonly style?: number;
   readonly url?: string;
   readonly label?: string;
+  readonly accent_color?: number;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -165,6 +171,7 @@ function toComponent(component: Record<string, unknown>): TestComponent {
     style: typeof component.style === "number" ? component.style : undefined,
     url: typeof component.url === "string" ? component.url : undefined,
     label: typeof component.label === "string" ? component.label : undefined,
+    accent_color: typeof component.accent_color === "number" ? component.accent_color : undefined,
     components: nested,
   };
 }
@@ -184,6 +191,12 @@ function messageText(payload: unknown): string {
     .filter((component) => component.type === 10)
     .map((component) => component.content ?? "")
     .join("\n");
+}
+
+function containerAccent(payload: unknown): number | undefined {
+  const sent = JSON.parse(JSON.stringify(payload)) as unknown;
+  if (!isRecord(sent)) return undefined;
+  return asComponents(sent)[0]?.accent_color;
 }
 
 test("delivers the link and code by direct message", async () => {
@@ -240,6 +253,56 @@ test("confirms a request when the user presses 完了", async () => {
   assert.deepEqual(decided, [{ requestId: "request-1", userId: "123", decision: "confirmed" }]);
   assert.equal(replies.length, 1);
   assert.equal(edits.length, 1);
+});
+
+test("reports the login as verified when the verification command succeeds", async () => {
+  const verification: AuthVerification = {
+    kind: "verified",
+    output: "Logged in to github.com account octocat (keyring)",
+  };
+  const { requester, edits } = createHarness({
+    decision: { kind: "confirmed", verification },
+  });
+  const { interaction, replies } = createInteraction();
+
+  assert.equal(await requester.handleButton(interaction), true);
+
+  assert.match(JSON.stringify(replies), /認証を確認しました/u);
+  assert.match(JSON.stringify(edits), /認証を確認しました/u);
+  assert.equal(containerAccent(replies[0]), 0x57f287);
+  assert.equal(containerAccent(edits[0]), 0x57f287);
+  assert.doesNotMatch(JSON.stringify([replies, edits]), /octocat/u);
+});
+
+test("says the completion is unconfirmed when the verification command fails", async () => {
+  const verification: AuthVerification = {
+    kind: "failed",
+    output: "You are not logged into any GitHub hosts.",
+  };
+  const { requester, edits } = createHarness({
+    decision: { kind: "confirmed", verification },
+  });
+  const { interaction, replies } = createInteraction();
+
+  assert.equal(await requester.handleButton(interaction), true);
+
+  assert.match(JSON.stringify(replies), /完了は受け付けましたが、まだ確認できません/u);
+  assert.match(JSON.stringify(edits), /完了は受け付けましたが、まだ確認できません/u);
+  assert.equal(containerAccent(replies[0]), 0xfee75c);
+  assert.equal(containerAccent(edits[0]), 0xfee75c);
+  assert.doesNotMatch(JSON.stringify([replies, edits]), /not logged into/u);
+});
+
+test("says nothing was verified when no verification command was configured", async () => {
+  const { requester, edits } = createHarness();
+  const { interaction, replies } = createInteraction();
+
+  assert.equal(await requester.handleButton(interaction), true);
+
+  assert.match(JSON.stringify(replies), /確認は行っていません/u);
+  assert.match(JSON.stringify(edits), /確認は行っていない/u);
+  assert.equal(containerAccent(replies[0]), 0x747f8d);
+  assert.equal(containerAccent(edits[0]), 0x747f8d);
 });
 
 test("cancels a request when the user presses キャンセル", async () => {

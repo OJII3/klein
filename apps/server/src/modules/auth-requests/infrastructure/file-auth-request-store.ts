@@ -11,6 +11,7 @@ import {
   AUTH_REQUEST_CODE_MAX_LENGTH,
   AUTH_REQUEST_SERVICE_PATTERN,
   AUTH_REQUEST_URL_MAX_LENGTH,
+  AUTH_REQUEST_VERIFY_MAX_LENGTH,
 } from "../domain/auth-request";
 import type { AuthRequest } from "../domain/auth-request";
 import type { AuthRequestStore } from "../ports/auth-request-store";
@@ -27,6 +28,7 @@ const requestSchema = Type.Object(
     reason: Type.String({ minLength: 1 }),
     url: Type.String({ minLength: 1, maxLength: AUTH_REQUEST_URL_MAX_LENGTH }),
     code: Type.Optional(Type.String({ minLength: 1, maxLength: AUTH_REQUEST_CODE_MAX_LENGTH })),
+    verify: Type.Optional(Type.String({ minLength: 1, maxLength: AUTH_REQUEST_VERIFY_MAX_LENGTH })),
     createdAt: Type.String({ minLength: 1 }),
     expiresAt: Type.String({ minLength: 1 }),
     dmChannelId: Type.Optional(Type.String({ minLength: 1 })),

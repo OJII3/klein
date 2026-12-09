@@ -7,7 +7,7 @@ import type {
   AuthRequestLifecycle,
   AuthRequestOutcome,
 } from "../application/auth-request-service";
-import type { AuthRequest, AuthRequestDraft } from "../domain/auth-request";
+import type { AuthRequest, AuthRequestDraft, AuthVerification } from "../domain/auth-request";
 import {
   createEphemeralTextContainerMessage,
   createTextContainer,
@@ -120,16 +120,13 @@ export class DiscordAuthRequestRequester implements AuthRequestIntake {
     }
 
     switch (outcome.kind) {
-      case "confirmed":
-        await interaction.reply(
-          createEphemeralTextContainerMessage("認証の完了を記録しました。", "success"),
-        );
-        await this.updateDirectMessage(
-          lookup.request,
-          "### 完了しました\n認証の完了を受け付けました。",
-          "success",
-        );
+      case "confirmed": {
+        // Why: 完了 only proves the button press, so the wording follows the verification result.
+        const wording = confirmedWording(outcome.verification);
+        await interaction.reply(createEphemeralTextContainerMessage(wording.reply, wording.tone));
+        await this.updateDirectMessage(lookup.request, wording.directMessage, wording.tone);
         return true;
+      }
       case "cancelled":
         await interaction.reply(
           createEphemeralTextContainerMessage("認証のお願いをキャンセルしました。", "warning"),
@@ -263,6 +260,46 @@ function createRequestMessage(request: AuthRequest): DiscordContainerMessage {
   );
   return { components: [container], flags: MessageFlags.IsComponentsV2 };
 }
+
+function confirmedWording(verification: AuthVerification): {
+  readonly directMessage: string;
+  readonly reply: string;
+  readonly tone: DiscordMessageTone;
+} {
+  return CONFIRMED_WORDING[verification.kind];
+}
+
+const CONFIRMED_WORDING: Readonly<
+  Record<
+    AuthVerification["kind"],
+    { readonly directMessage: string; readonly reply: string; readonly tone: DiscordMessageTone }
+  >
+> = {
+  verified: {
+    directMessage:
+      "### 認証を確認しました\n認証の完了を受け付け、ログインが使えることを確認しました。",
+    reply: "認証を確認しました。",
+    tone: "success",
+  },
+  failed: {
+    directMessage:
+      "### 完了は受け付けました\n完了は受け付けましたが、まだ確認できません。認証ページの手順を最後まで終えてから、もう一度お願いが届くのをお待ちください。",
+    reply: "完了は受け付けましたが、まだ確認できません。",
+    tone: "warning",
+  },
+  "not-configured": {
+    directMessage:
+      "### 完了しました\n認証の完了を受け付けました。確認は行っていないため、実際に使えるかはまだ分かりません。",
+    reply: "認証の完了を記録しました。確認は行っていません。",
+    tone: "neutral",
+  },
+  unavailable: {
+    directMessage:
+      "### 完了しました\n認証の完了を受け付けました。確認を実行できなかったため、実際に使えるかはまだ分かりません。",
+    reply: "認証の完了を記録しました。確認は実行できませんでした。",
+    tone: "neutral",
+  },
+};
 
 function createButtonId(action: AuthButtonAction, requestId: string): string {
   return `${AUTH_BUTTON_PREFIX}:${action}:${requestId}`;

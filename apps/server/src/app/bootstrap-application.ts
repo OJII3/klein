@@ -54,6 +54,7 @@ import {
 import { createWatchFetchTool } from "@runtime/pi/watch-fetch-tool";
 import { createWatchGitHubApiTool } from "@runtime/pi/watch-github-tool";
 import { runSandboxedCommand } from "@runtime/pi/user-shell-sandbox";
+import type { ShellCommandOptions, ShellCommandResult } from "@runtime/pi/user-shell-sandbox";
 import {
   hostHomeDirectory,
   hostShellEnvironment,
@@ -121,6 +122,14 @@ import { WebSocketAsrClient } from "@modules/asr/infrastructure/websocket-asr-cl
 import { FileScheduledTaskStore } from "@modules/scheduling/infrastructure/file-scheduled-task-store";
 import { QuickJsWatchCheckRunner } from "@modules/scheduling/infrastructure/quickjs-watch-check-runner";
 import { AuthRequestService } from "@modules/auth-requests/application/auth-request-service";
+import {
+  formatCancelledAuthRequest,
+  formatConfirmedAuthRequest,
+} from "@modules/auth-requests/application/auth-request-worker-message";
+import {
+  AUTH_VERIFY_TIMEOUT_SECONDS,
+  summarizeAuthVerifyOutput,
+} from "@modules/auth-requests/domain/auth-request";
 import { FileAuthRequestStore } from "@modules/auth-requests/infrastructure/file-auth-request-store";
 import { SecretService } from "@modules/secrets/application/secret-service";
 import { FileSecretStore } from "@modules/secrets/infrastructure/file-secret-store";
@@ -140,6 +149,11 @@ const SCHEDULED_TASK_CHECK_INTERVAL_MS = 10 * 1_000;
 const INITIATIVE_PLAN_CHECK_INTERVAL_MS = 60 * 1_000;
 const PROACTIVE_CHECK_IN_INTERVAL_MS = 60 * 1_000;
 const SHUTDOWN_TIMEOUT_MS = 20 * 1_000;
+
+type WorkerCommandRunner = (
+  command: string,
+  options: ShellCommandOptions,
+) => Promise<ShellCommandResult>;
 
 export async function bootstrapApplication(): Promise<void> {
   const { sessionMode } = parseCliOptions(process.argv.slice(2));
@@ -398,6 +412,8 @@ export async function bootstrapApplication(): Promise<void> {
     }),
   ]);
   let workerAgentCoordinator!: WorkerAgentCoordinator;
+  // Why: verification runs after the request record is gone, so the worker's runner is remembered here.
+  const workerCommandRunners = new Map<string, WorkerCommandRunner>();
   const siteLoginStore = new FileSiteLoginStore(agentDir);
   const browserDisplay = await ensureBrowserDisplay().catch((error: unknown) => {
     logger.warn(
@@ -452,7 +468,41 @@ export async function bootstrapApplication(): Promise<void> {
   await secretService.load();
   const authRequestService = new AuthRequestService({
     requests: new FileAuthRequestStore(resolve(stateDir, "auth-requests.json")),
-    onResolved: async (request, outcome) => {
+    verify: async (request) => {
+      if (request.verify === undefined) return { kind: "not-configured" };
+      const runCommand = workerCommandRunners.get(request.workerId);
+      if (!runCommand) {
+        return {
+          kind: "unavailable",
+          reason: "the worker that asked for this login is no longer running",
+        };
+      }
+      try {
+        const result = await runCommand(request.verify, {
+          timeoutSeconds: AUTH_VERIFY_TIMEOUT_SECONDS,
+        });
+        const output = summarizeAuthVerifyOutput(result.output);
+        return result.exitCode === 0 ? { kind: "verified", output } : { kind: "failed", output };
+      } catch (error) {
+        logger.warn(
+          {
+            err: error,
+            event: "auth_request_verify_unavailable",
+            requestId: request.requestId,
+            workerId: request.workerId,
+          },
+          "Failed to run an auth verification command",
+        );
+        return {
+          kind: "unavailable",
+          reason:
+            error instanceof Error && error.message.startsWith("timeout:")
+              ? `the command did not finish within ${AUTH_VERIFY_TIMEOUT_SECONDS} seconds`
+              : "the command could not be run in the worker's shell",
+        };
+      }
+    },
+    onResolved: async (request, resolution) => {
       const scope = parseAccessScope(request.accessScope);
       if (!scope) return;
       const sent = await workerAgentCoordinator.send(
@@ -461,9 +511,9 @@ export async function bootstrapApplication(): Promise<void> {
           accessScope: scope,
         },
         request.workerId,
-        outcome === "confirmed"
-          ? `Auth step "${request.label}" (${request.service}) was marked done by the user. Continue the login flow and verify it works; the link and code were never shown in this conversation.`
-          : `Auth step "${request.label}" (${request.service}) was dismissed by the user. Use auth_request again if the login is still needed, or report that the user declined.`,
+        resolution.kind === "confirmed"
+          ? formatConfirmedAuthRequest(request, resolution.verification)
+          : formatCancelledAuthRequest(request),
       );
       if (!sent) {
         logger.info(
@@ -525,6 +575,11 @@ export async function bootstrapApplication(): Promise<void> {
         environment: workerEnvironment,
         homeDirectory: hostHomeDirectory(),
       });
+      const runCommand: WorkerCommandRunner = (command, options) =>
+        workerShell?.kind === "host"
+          ? runHostCommand(workerShell.homeDirectory, command, options)
+          : runSandboxedCommand(workerEnvironment, command, options);
+      workerCommandRunners.set(workerId, runCommand);
       const siteLoginService = new SiteLoginService({
         logins: siteLoginStore,
         browser: new CdpSiteLoginBrowser({
@@ -545,10 +600,7 @@ export async function bootstrapApplication(): Promise<void> {
           channelId: conversationKey.channelId,
           accessScope,
           workerId,
-          runCommand: (command, options) =>
-            workerShell?.kind === "host"
-              ? runHostCommand(workerShell.homeDirectory, command, options)
-              : runSandboxedCommand(workerEnvironment, command, options),
+          runCommand,
         }),
         ...createAuthRequestTools({
           requests: discordService,
@@ -567,6 +619,7 @@ export async function bootstrapApplication(): Promise<void> {
         delivery.result,
       ),
     onWorkerClosed: async ({ id, conversationKey, accessScope }) => {
+      workerCommandRunners.delete(id);
       await agentCoordinator.releaseWorkerSchedules({ id, conversationKey, accessScope });
       const scope = parseAccessScope(accessScope);
       if (!scope) return;
