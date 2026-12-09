@@ -67,8 +67,8 @@ export function createWatchTools(
       label: "Add Watch",
       description:
         "Run a JavaScript check on a recurring schedule. The script ends by calling `wake()` to notify the agent or `silent()` to do nothing; ending without either is an error. " +
-        "script runs in a QuickJS sandbox: it reads the array `args`, calls the tools listed in the `watch` section (for example `tools.fetch_content({ url })`; that `fetch_content` is a read-only subset of the session tool), and prints with `text()` or `console.*`. " +
-        "Only the tools in the `watch` section are available; normal session tools, timers, files, and process APIs are not. " +
+        "The script runs in a QuickJS sandbox: it reads the array `args`, calls only the watch sandbox tools listed below (for example `tools.fetch_content({ url })`; that `fetch_content` is a read-only subset of the session tool), and prints with `text()` or `console.*`. " +
+        "Normal session tools, timers, files, and process APIs are not available inside a watch script. " +
         "`store(key, value)` and `load(key)` keep JSON values between checks of the same watch; storing `undefined` deletes a key. " +
         "Text printed with `text()` or `console.*` becomes the wake output. " +
         "The wake goes to the session that registered the watch: the conversation agent, or the worker that called this tool. " +
@@ -133,6 +133,7 @@ export function createWatchTools(
         "Changing the schedule or enabling a disabled watch schedules the next check from now. " +
         "Enabling a disabled watch runs the script once first; if that run fails, the watch stays disabled. " +
         "Changing the script or enabling a disabled watch also clears the consecutive failure count and the last error, so the next failure is notified again. " +
+        "When updating `script`, follow the watch sandbox contract (`wake()` or `silent()`, `store()`/`load()`, and only the watch sandbox tools listed below). " +
         "Use watch_list to find the ID.",
       parameters: Type.Object({
         id: Type.String({ minLength: 1 }),

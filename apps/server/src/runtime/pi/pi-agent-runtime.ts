@@ -1040,7 +1040,7 @@ export function createPiAgentFactory({
               : {},
           )
         : undefined;
-      const customTools: PiTool[] = [
+      const allowedTools: PiTool[] = [
         ...createTools(toolContext),
         ...(skillReadTool ? [skillReadTool] : []),
         ...(workerShellTool ? [workerShellTool] : []),
@@ -1052,6 +1052,12 @@ export function createPiAgentFactory({
             (enablesAgentBrowser(options.role, linkedUserId) &&
               authorization.allowsServer(AGENT_BROWSER_MCP_SERVER_NAME))),
       );
+      const watchToolSection = watchToolCatalog
+        ? renderWatchToolSection(watchToolCatalog, {
+            ownerFeaturesAllowed: options.ownerFeaturesAllowed === true,
+          })
+        : undefined;
+      const customTools = withWatchToolDeclarations(allowedTools, watchToolSection);
       assertSurfaceToolsAllowed(options.role, customTools);
       const policy = resolveAgentPolicy(options.role);
       const surfaceTools = customTools.filter((tool) => tool.surface === true);
@@ -1096,13 +1102,6 @@ export function createPiAgentFactory({
         definition.systemPrompt,
         ...(workerDelegationSection ? [workerDelegationSection] : []),
         ...(workerSecretsSection ? [workerSecretsSection] : []),
-        ...(hasWatchAdd && watchToolCatalog
-          ? [
-              renderWatchToolSection(watchToolCatalog, {
-                ownerFeaturesAllowed: options.ownerFeaturesAllowed === true,
-              }),
-            ]
-          : []),
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -1143,8 +1142,12 @@ export function createPiAgentFactory({
       );
       await resourceLoader.reload();
       // Select the initial tools without restricting MCP tools registered after startup.
+      // Why: defaultTools overrides exposure gating, so deferred/codemode tools must be omitted here.
       settingsManager.applyOverrides({
-        defaultTools: [...DEFAULT_EXTENSION_TOOL_NAMES, ...customTools.map((tool) => tool.name)],
+        defaultTools: [
+          ...DEFAULT_EXTENSION_TOOL_NAMES,
+          ...customTools.filter((tool) => isInitialActiveCustomTool(tool)).map((tool) => tool.name),
+        ],
       });
 
       const { session } = await createAgentSession({
@@ -1224,6 +1227,25 @@ function extractUserMessageText(
 
 function isCompactionTooSmall(error: unknown): boolean {
   return error instanceof Error && error.message === "Nothing to compact (session too small)";
+}
+
+function isInitialActiveCustomTool(tool: PiTool): boolean {
+  const exposure = tool.exposure ?? "direct";
+  return tool.defaultActive !== false && (exposure === "direct" || exposure === "model-only");
+}
+
+function withWatchToolDeclarations(
+  tools: readonly PiTool[],
+  watchToolSection: string | undefined,
+): PiTool[] {
+  if (!watchToolSection) return [...tools];
+  return tools.map((tool) => {
+    if (tool.name !== "watch_add" && tool.name !== "watch_update") return tool;
+    return {
+      ...tool,
+      description: `${tool.description}\n\n${watchToolSection}`,
+    };
+  });
 }
 
 function escapeXmlAttribute(value: string): string {

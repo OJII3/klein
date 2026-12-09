@@ -7,11 +7,8 @@ export interface WatchToolExecutionContext {
 export type WatchToolAudience = "all" | "owner";
 
 /**
- * A tool a watch script can call as `tools.<name>(args)`.
- *
- * Watch tools are deliberately separate from the session's tools: the runner
- * only exposes this catalog, and the agent sees its declarations in the
- * `watch` prompt section.
+ * Why: watch scripts run in an isolated QuickJS sandbox and only expose this
+ * catalog instead of regular session tools.
  */
 export interface WatchTool {
   readonly name: string;

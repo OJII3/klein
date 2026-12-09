@@ -10,6 +10,7 @@ import {
   SettingsManager,
   SessionManager,
   ModelRuntime,
+  type AgentSession,
   type ContextEvent,
 } from "@earendil-works/pi-coding-agent";
 import {
@@ -2060,6 +2061,176 @@ test("appends worker delegation guidance to text conversation prompts based on o
     );
     assert.match(linkedWorkerPrompt, /<name>browser-use<\/name>/);
     assert.doesNotMatch(linkedWorkerPrompt, /coding-task|self-improvement|## Coding sessions/);
+  } finally {
+    if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+  }
+});
+
+test("keeps deferred custom tools out of initial active tools and attaches watch declarations on demand", async () => {
+  await using temp = await createTempDir("klein-deferred-tools-");
+  const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+  const provider = fauxProvider({ tokensPerSecond: 100_000 });
+  const model = provider.getModel();
+  const modelRuntime = await ModelRuntime.create({
+    credentials: new InMemoryCredentialStore(),
+    modelsPath: null,
+    refreshOnCreate: false,
+  });
+  modelRuntime.registerNativeProvider(provider.provider);
+
+  const sessions = new Map<string, AgentSession>();
+  const factory = createPiAgentFactory({
+    agentDir: temp.path,
+    characterName: "クライン",
+    llm: { provider: model.provider, model: model.id },
+    logger: pino({ level: "silent" }),
+    modelRuntime,
+    sessionMode: "new",
+    watchToolCatalog: {
+      tools: [
+        {
+          name: "fetch_content",
+          description: "Fetch a URL as text.",
+          inputSchema: {
+            type: "object",
+            properties: { url: { type: "string" } },
+            required: ["url"],
+          },
+          async execute() {
+            return { body: "ok" };
+          },
+        },
+        {
+          name: "github_api",
+          audience: "owner",
+          description: "Read-only GitHub API.",
+          inputSchema: {
+            type: "object",
+            properties: { path: { type: "string" } },
+            required: ["path"],
+          },
+          async execute() {
+            return { ok: true };
+          },
+        },
+      ],
+    },
+    resolveBrowserDisplay: async () => ({ display: ":0" }),
+    onSessionCreated(session, options) {
+      sessions.set(options.sessionKey, session);
+    },
+  });
+
+  let reminderCalled = false;
+  const makeDeferredTool = (name: string) =>
+    defineTool({
+      name,
+      label: name,
+      description: `Deferred tool ${name}`,
+      exposure: "deferred",
+      parameters: Type.Object({ value: Type.Optional(Type.String()) }),
+      async execute(_toolCallId, params) {
+        if (name === "reminder_add") reminderCalled = true;
+        return {
+          content: [{ type: "text", text: `${name}:${params.value ?? ""}` }],
+          details: {},
+        };
+      },
+    });
+
+  try {
+    const ownerRuntime = await factory.create(
+      { systemPrompt: "Base prompt." },
+      () => [
+        makeSurfaceTool("discord_send"),
+        makeDeferredTool("watch_add"),
+        makeDeferredTool("watch_update"),
+        makeDeferredTool("reminder_add"),
+      ],
+      {
+        role: { kind: "conversation" },
+        sessionKey: "owner-deferred",
+        ownerFeaturesAllowed: true,
+        accessScope: "owner:owner-user",
+      },
+    );
+    const ownerSession = sessions.get("owner-deferred");
+    assert.ok(ownerSession);
+
+    const initialActive = ownerSession.getActiveToolNames();
+    assert.equal(initialActive.includes("discord_send"), true);
+    assert.equal(initialActive.includes("tool_search"), true);
+    assert.equal(initialActive.includes("codemode"), true);
+    assert.equal(initialActive.includes("watch_add"), false);
+    assert.equal(initialActive.includes("watch_update"), false);
+    assert.equal(initialActive.includes("reminder_add"), false);
+    assert.doesNotMatch(ownerSession.systemPrompt, /declare const tools/);
+    assert.doesNotMatch(ownerSession.systemPrompt, /github_api/);
+
+    const observedActiveTools: string[][] = [];
+    const seenWatchDescriptions: string[] = [];
+    provider.setResponses([
+      () => {
+        observedActiveTools.push(ownerSession.getActiveToolNames());
+        return fauxAssistantMessage([
+          fauxToolCall("tool_search", { query: "watch_add watch_update" }),
+        ]);
+      },
+      () => {
+        observedActiveTools.push(ownerSession.getActiveToolNames());
+        for (const tool of ownerSession.getAllTools()) {
+          if (tool.name === "watch_add" || tool.name === "watch_update") {
+            seenWatchDescriptions.push(tool.description);
+          }
+        }
+        return fauxAssistantMessage([
+          fauxToolCall("codemode", { code: 'return await tools.reminder_add({ value: "hi" });' }),
+        ]);
+      },
+      fauxAssistantMessage([fauxToolCall("discord_send", { content: "done" })]),
+      fauxAssistantMessage("Sent a message to Discord."),
+    ]);
+
+    await ownerRuntime.prompt({
+      event: {
+        id: "ev-deferred-1",
+        type: "discord.message",
+        source: "discord",
+        content: [{ type: "text", text: "set a watch" }],
+        occurredAt: "2026-12-10T00:00:00.000Z",
+      },
+      context: {},
+    });
+
+    assert.equal(observedActiveTools[0]?.includes("watch_add"), false);
+    assert.equal(observedActiveTools[1]?.includes("watch_add"), true);
+    assert.equal(observedActiveTools[1]?.includes("watch_update"), true);
+    assert.equal(reminderCalled, true);
+    assert.equal(seenWatchDescriptions.length, 2);
+    for (const description of seenWatchDescriptions) {
+      assert.match(description, /declare const tools/);
+      assert.match(description, /fetch_content/);
+      assert.match(description, /github_api/);
+    }
+    ownerRuntime.dispose();
+
+    const publicRuntime = await factory.create(
+      { systemPrompt: "Base prompt." },
+      () => [makeSurfaceTool("discord_send"), makeDeferredTool("watch_add")],
+      {
+        role: { kind: "conversation" },
+        sessionKey: "public-deferred",
+        ownerFeaturesAllowed: false,
+      },
+    );
+    const publicSession = sessions.get("public-deferred");
+    assert.ok(publicSession);
+    const publicWatchAdd = publicSession.getAllTools().find((tool) => tool.name === "watch_add");
+    assert.ok(publicWatchAdd);
+    assert.match(publicWatchAdd.description, /fetch_content/);
+    assert.doesNotMatch(publicWatchAdd.description, /github_api/);
+    publicRuntime.dispose();
   } finally {
     if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
