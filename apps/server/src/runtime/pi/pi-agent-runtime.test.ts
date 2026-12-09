@@ -1657,6 +1657,110 @@ test("keeps an inherited history free of the unfinished tool call after resume",
   }
 });
 
+test("strips conversation tool calls and tool results from inherited worker history while keeping spoken lines", async () => {
+  await using temp = await createTempDir("klein-pi-inherit-sanitize-");
+  const agentDir = temp.path;
+  const role = { kind: "worker", workerId: "worker-1" } as const;
+  const conversation = createPiSessionManager(
+    agentDir,
+    "discord-channel:123",
+    "new",
+    process.cwd(),
+  );
+  conversation.appendMessage({
+    role: "user",
+    content: "check the build",
+    timestamp: Date.now(),
+  });
+  conversation.appendMessage(
+    createStubAssistantMessage({
+      content: [
+        { type: "thinking", thinking: "internal reasoning" },
+        {
+          type: "toolCall",
+          id: "send-1",
+          name: "discord_send",
+          arguments: { content: "了解、今見てる" },
+        },
+      ],
+    }),
+  );
+  conversation.appendMessage({
+    role: "toolResult",
+    toolCallId: "send-1",
+    toolName: "discord_send",
+    content: [{ type: "text", text: "The message was sent to Discord." }],
+    isError: false,
+    timestamp: Date.now(),
+  });
+  conversation.appendMessage(
+    createStubAssistantMessage({
+      content: [{ type: "text", text: "Sent a message to Discord." }],
+    }),
+  );
+  conversation.appendMessage({
+    role: "user",
+    content: "thanks",
+    timestamp: Date.now(),
+  });
+  conversation.appendMessage(
+    createStubAssistantMessage({
+      content: [
+        {
+          type: "toolCall",
+          id: "worker-call-1",
+          name: "worker_start",
+          arguments: { prompt: "previous worker" },
+        },
+      ],
+    }),
+  );
+  conversation.appendMessage({
+    role: "toolResult",
+    toolCallId: "worker-call-1",
+    toolName: "worker_start",
+    content: [{ type: "text", text: "Started worker-old" }],
+    isError: false,
+    timestamp: Date.now(),
+  });
+  conversation.appendMessage(
+    createStubAssistantMessage({
+      content: [{ type: "text", text: "I didn't use discord_send, so I stayed silent." }],
+    }),
+  );
+  conversation.appendMessage({
+    role: "user",
+    content: "also check the logs",
+    timestamp: Date.now(),
+  });
+  const sourceSessionFile = conversation.getSessionFile();
+  assert.ok(sourceSessionFile);
+
+  const worker = createInheritedPiSessionManager(
+    agentDir,
+    "worker-1",
+    process.cwd(),
+    role,
+    sourceSessionFile,
+  );
+  const messages = worker.buildSessionContext().messages;
+  const serialized = JSON.stringify(messages);
+
+  assert.deepEqual(
+    messages.map((message) => message.role),
+    ["user", "assistant", "user", "user"],
+  );
+  assert.equal(serialized.includes("了解、今見てる"), true);
+  assert.equal(serialized.includes("also check the logs"), true);
+  assert.equal(serialized.includes("discord_send"), false);
+  assert.equal(serialized.includes("worker_start"), false);
+  assert.equal(serialized.includes("toolCall"), false);
+  assert.equal(serialized.includes("toolResult"), false);
+  assert.equal(serialized.includes("Sent a message to Discord."), false);
+  assert.equal(serialized.includes("I didn't use discord_send"), false);
+  assert.equal(serialized.includes("internal reasoning"), false);
+});
+
 test("starts background compaction before the built-in threshold", async () => {
   const settingsManager = SettingsManager.inMemory({
     compaction: { enabled: true, reserveTokens: 100, keepRecentTokens: 150 },
