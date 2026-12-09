@@ -618,8 +618,11 @@ export class ProactiveCoordinator {
 }
 
 function formatWaitingOn(followUps: readonly FollowUp[]): string | undefined {
-  if (followUps.length === 0) return undefined;
-  return followUps
+  const active = followUps.filter(
+    (followUp) => followUp.status === "active" || followUp.status === "notified",
+  );
+  if (active.length === 0) return undefined;
+  return active
     .slice(0, MAX_WAITING_ON_LINES)
     .map((followUp) => formatFollowUp(followUp))
     .join("\n");

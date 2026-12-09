@@ -196,4 +196,9 @@ test("formats a signal as one line with title, topic, urgency, and evidence URL"
     formatSignal({ ...signal, urgency: "silent" }),
     "[雨の予報] 雨が降りそう (weather / silent) https://example.com/weather",
   );
+  const longSummary = "あ".repeat(300);
+  assert.equal(
+    formatSignal({ ...signal, summary: longSummary, evidence: undefined }),
+    `[雨の予報] ${"あ".repeat(240)}… (weather / today)`,
+  );
 });
