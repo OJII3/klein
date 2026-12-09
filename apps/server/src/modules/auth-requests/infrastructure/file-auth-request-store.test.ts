@@ -17,6 +17,7 @@ const request: AuthRequest = {
   reason: "gh CLI のログインが必要です",
   url: "https://github.com/login/device",
   code: "WDJB-MJHT",
+  verify: "gh auth status",
   createdAt: "2026-12-08T12:00:00.000Z",
   expiresAt: "2026-12-08T12:15:00.000Z",
 };

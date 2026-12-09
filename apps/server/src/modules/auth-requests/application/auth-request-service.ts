@@ -7,9 +7,11 @@ import {
   AUTH_REQUEST_DEFAULT_TTL_MINUTES,
   isAuthRequestExpired,
   normalizeAuthRequestCode,
+  normalizeAuthRequestVerify,
   validateAuthRequestDraft,
   type AuthRequest,
   type AuthRequestDraft,
+  type AuthVerification,
 } from "../domain/auth-request";
 import type { AuthRequestStore } from "../ports/auth-request-store";
 
@@ -27,8 +29,14 @@ export type AuthPendingLookup =
 
 export type AuthRequestDecision = "confirmed" | "cancelled";
 
+/** Why: a confirmation is only meaningful together with its verification, so the
+ * two travel as one value and a cancelled request carries none. */
+export type AuthRequestResolution =
+  | { readonly kind: "confirmed"; readonly verification: AuthVerification }
+  | { readonly kind: "cancelled" };
+
 export type AuthRequestDecisionOutcome =
-  | { readonly kind: AuthRequestDecision }
+  | AuthRequestResolution
   | { readonly kind: "expired" }
   | { readonly kind: "missing" }
   | { readonly kind: "forbidden" };
@@ -53,7 +61,8 @@ export interface AuthRequestIntake {
 
 export interface AuthRequestServiceDependencies {
   readonly requests: AuthRequestStore;
-  readonly onResolved?: (request: AuthRequest, outcome: AuthRequestDecision) => Promise<void>;
+  readonly verify?: (request: AuthRequest) => Promise<AuthVerification>;
+  readonly onResolved?: (request: AuthRequest, resolution: AuthRequestResolution) => Promise<void>;
   readonly now?: () => Date;
   readonly logger?: Logger;
 }
@@ -108,12 +117,14 @@ export class AuthRequestService implements AuthRequestLifecycle {
     }
 
     const now = this.now();
-    const { expiresInMinutes, code, ...rest } = draft;
+    const { expiresInMinutes, code, verify, ...rest } = draft;
     const normalizedCode = code === undefined ? undefined : normalizeAuthRequestCode(code);
+    const normalizedVerify = normalizeAuthRequestVerify(verify);
     const request: AuthRequest = {
       requestId: randomUUID(),
       ...rest,
       ...(normalizedCode === undefined ? {} : { code: normalizedCode }),
+      ...(normalizedVerify === undefined ? {} : { verify: normalizedVerify }),
       label: draft.label.trim(),
       reason: draft.reason.trim(),
       createdAt: now.toISOString(),
@@ -160,14 +171,39 @@ export class AuthRequestService implements AuthRequestLifecycle {
     if (pending.request.userId !== userId) return { kind: "forbidden" };
 
     await this.dependencies.requests.remove(requestId);
-    await this.notify(pending.request, decision);
-    return { kind: decision };
+    if (decision === "cancelled") {
+      const resolution: AuthRequestResolution = { kind: "cancelled" };
+      await this.notify(pending.request, resolution);
+      return resolution;
+    }
+
+    const resolution: AuthRequestResolution = {
+      kind: "confirmed",
+      verification: await this.verify(pending.request),
+    };
+    await this.notify(pending.request, resolution);
+    return resolution;
   }
 
-  private async notify(request: AuthRequest, outcome: AuthRequestDecision): Promise<void> {
+  private async verify(request: AuthRequest): Promise<AuthVerification> {
+    if (request.verify === undefined || this.dependencies.verify === undefined) {
+      return { kind: "not-configured" };
+    }
+    try {
+      return await this.dependencies.verify(request);
+    } catch (error) {
+      this.dependencies.logger?.warn(
+        { err: error, event: "auth_request_verify_failed", requestId: request.requestId },
+        "Failed to verify an auth request",
+      );
+      return { kind: "unavailable", reason: "the verification command could not be run" };
+    }
+  }
+
+  private async notify(request: AuthRequest, resolution: AuthRequestResolution): Promise<void> {
     if (!this.dependencies.onResolved) return;
     try {
-      await this.dependencies.onResolved(request, outcome);
+      await this.dependencies.onResolved(request, resolution);
     } catch (error) {
       this.dependencies.logger?.warn(
         { err: error, event: "auth_request_notification_failed", requestId: request.requestId },

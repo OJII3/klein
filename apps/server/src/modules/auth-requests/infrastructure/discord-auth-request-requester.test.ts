@@ -8,7 +8,7 @@ import type {
   AuthRequestLifecycle,
   AuthPendingLookup,
 } from "../application/auth-request-service";
-import type { AuthRequest, AuthRequestDraft } from "../domain/auth-request";
+import type { AuthRequest, AuthRequestDraft, AuthVerification } from "../domain/auth-request";
 import {
   DiscordAuthRequestRequester,
   type DiscordAuthButtonInteraction,
@@ -49,6 +49,8 @@ function createHarness(
     creation?: AuthRequestCreationOutcome;
     lookup?: AuthPendingLookup;
     decision?: AuthRequestDecisionOutcome;
+    decisionError?: Error;
+    onDecide?: () => Promise<void>;
   } = {},
 ) {
   const sent: { userId: string; payload: unknown }[] = [];
@@ -72,7 +74,14 @@ function createHarness(
     },
     async decide(requestId, userId, decision) {
       decided.push({ requestId, userId, decision });
-      return options.decision ?? { kind: decision };
+      await options.onDecide?.();
+      if (options.decisionError) throw options.decisionError;
+      return (
+        options.decision ??
+        (decision === "confirmed"
+          ? { kind: "confirmed", verification: { kind: "not-configured" } }
+          : { kind: "cancelled" })
+      );
     },
   };
 
@@ -115,26 +124,48 @@ function createHarness(
   };
 }
 
-function createInteraction(options: { customId?: string; userId?: string } = {}): {
+function createInteraction(
+  options: {
+    customId?: string;
+    userId?: string;
+    events?: string[];
+  } = {},
+): {
   interaction: DiscordAuthButtonInteraction;
   replies: unknown[];
   updates: unknown[];
+  editReplies: unknown[];
+  deferrals: unknown[];
 } {
   const replies: unknown[] = [];
   const updates: unknown[] = [];
+  const editReplies: unknown[] = [];
+  const deferrals: unknown[] = [];
   const interaction: DiscordAuthButtonInteraction = {
     customId: options.customId ?? "klein-auth:done:request-1",
     user: { id: options.userId ?? "123" },
+    async deferUpdate() {
+      deferrals.push(undefined);
+      options.events?.push("defer");
+      return undefined;
+    },
+    async editReply(payload) {
+      editReplies.push(payload);
+      options.events?.push("editReply");
+      return undefined;
+    },
     async reply(payload) {
       replies.push(payload);
+      options.events?.push("reply");
       return undefined;
     },
     async update(payload) {
       updates.push(payload);
+      options.events?.push("update");
       return undefined;
     },
   };
-  return { interaction, replies, updates };
+  return { interaction, replies, updates, editReplies, deferrals };
 }
 
 interface TestComponent {
@@ -145,6 +176,7 @@ interface TestComponent {
   readonly style?: number;
   readonly url?: string;
   readonly label?: string;
+  readonly accent_color?: number;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -165,6 +197,7 @@ function toComponent(component: Record<string, unknown>): TestComponent {
     style: typeof component.style === "number" ? component.style : undefined,
     url: typeof component.url === "string" ? component.url : undefined,
     label: typeof component.label === "string" ? component.label : undefined,
+    accent_color: typeof component.accent_color === "number" ? component.accent_color : undefined,
     components: nested,
   };
 }
@@ -184,6 +217,12 @@ function messageText(payload: unknown): string {
     .filter((component) => component.type === 10)
     .map((component) => component.content ?? "")
     .join("\n");
+}
+
+function containerAccent(payload: unknown): number | undefined {
+  const sent = JSON.parse(JSON.stringify(payload)) as unknown;
+  if (!isRecord(sent)) return undefined;
+  return asComponents(sent)[0]?.accent_color;
 }
 
 test("delivers the link and code by direct message", async () => {
@@ -233,22 +272,120 @@ test("redelivers a pending request that never reached the user", async () => {
 
 test("confirms a request when the user presses 完了", async () => {
   const { requester, decided, edits } = createHarness();
-  const { interaction, replies } = createInteraction();
+  const { interaction, replies, editReplies, deferrals } = createInteraction();
 
   assert.equal(await requester.handleButton(interaction), true);
 
   assert.deepEqual(decided, [{ requestId: "request-1", userId: "123", decision: "confirmed" }]);
-  assert.equal(replies.length, 1);
+  assert.equal(deferrals.length, 1);
+  assert.equal(replies.length, 0);
+  assert.equal(editReplies.length, 1);
   assert.equal(edits.length, 1);
+});
+
+test("acknowledges the 完了 button before the verification command finishes", async () => {
+  const events: string[] = [];
+  let releaseVerification: (() => void) | undefined;
+  const verificationGate = new Promise<void>((resolve) => {
+    releaseVerification = resolve;
+  });
+  const { requester } = createHarness({
+    async onDecide() {
+      events.push("decide");
+      await verificationGate;
+    },
+  });
+  const { interaction, editReplies } = createInteraction({ events });
+
+  const handling = requester.handleButton(interaction);
+  await new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
+
+  assert.deepEqual(events, ["defer", "decide"]);
+  assert.equal(editReplies.length, 0);
+
+  releaseVerification?.();
+  assert.equal(await handling, true);
+
+  assert.deepEqual(events, ["defer", "decide", "editReply"]);
+  assert.equal(editReplies.length, 1);
+});
+
+test("reports a failed decision through the deferred reply", async () => {
+  const events: string[] = [];
+  const { requester } = createHarness({ decisionError: new Error("verification failed") });
+  const { interaction, replies, editReplies } = createInteraction({ events });
+
+  assert.equal(await requester.handleButton(interaction), true);
+
+  assert.deepEqual(events, ["defer", "editReply"]);
+  assert.equal(replies.length, 0);
+  assert.equal(editReplies.length, 1);
+  assert.match(JSON.stringify(editReplies), /記録できませんでした/u);
+});
+
+test("reports the login as verified when the verification command succeeds", async () => {
+  const verification: AuthVerification = {
+    kind: "verified",
+    output: "Logged in to github.com account octocat (keyring)",
+  };
+  const { requester, edits } = createHarness({
+    decision: { kind: "confirmed", verification },
+  });
+  const { interaction, editReplies } = createInteraction();
+
+  assert.equal(await requester.handleButton(interaction), true);
+
+  assert.match(JSON.stringify(editReplies), /認証を確認しました/u);
+  assert.match(JSON.stringify(edits), /認証を確認しました/u);
+  assert.equal(containerAccent(editReplies[0]), 0x57f287);
+  assert.equal(containerAccent(edits[0]), 0x57f287);
+  assert.doesNotMatch(JSON.stringify([editReplies, edits]), /octocat/u);
+});
+
+test("says the completion is unconfirmed when the verification command fails", async () => {
+  const verification: AuthVerification = {
+    kind: "failed",
+    output: "You are not logged into any GitHub hosts.",
+  };
+  const { requester, edits } = createHarness({
+    decision: { kind: "confirmed", verification },
+  });
+  const { interaction, editReplies } = createInteraction();
+
+  assert.equal(await requester.handleButton(interaction), true);
+
+  assert.match(JSON.stringify(editReplies), /完了は受け付けましたが、まだ確認できません/u);
+  assert.match(JSON.stringify(edits), /完了は受け付けましたが、まだ確認できません/u);
+  assert.equal(containerAccent(editReplies[0]), 0xfee75c);
+  assert.equal(containerAccent(edits[0]), 0xfee75c);
+  assert.doesNotMatch(JSON.stringify([editReplies, edits]), /not logged into/u);
+});
+
+test("says nothing was verified when no verification command was configured", async () => {
+  const { requester, edits } = createHarness();
+  const { interaction, editReplies } = createInteraction();
+
+  assert.equal(await requester.handleButton(interaction), true);
+
+  assert.match(JSON.stringify(editReplies), /確認は行っていません/u);
+  assert.match(JSON.stringify(edits), /確認は行っていない/u);
+  assert.equal(containerAccent(editReplies[0]), 0x747f8d);
+  assert.equal(containerAccent(edits[0]), 0x747f8d);
 });
 
 test("cancels a request when the user presses キャンセル", async () => {
   const { requester, decided } = createHarness();
-  const { interaction } = createInteraction({ customId: "klein-auth:cancel:request-1" });
+  const { interaction, replies, deferrals } = createInteraction({
+    customId: "klein-auth:cancel:request-1",
+  });
 
   assert.equal(await requester.handleButton(interaction), true);
 
   assert.deepEqual(decided, [{ requestId: "request-1", userId: "123", decision: "cancelled" }]);
+  assert.equal(deferrals.length, 0);
+  assert.equal(replies.length, 1);
 });
 
 test("ignores buttons that belong to other features", async () => {

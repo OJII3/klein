@@ -188,6 +188,8 @@ export type DiscordServiceButtonInteraction = DiscordChoiceButtonInteraction &
     isButton?(): boolean;
     isChatInputCommand(): boolean;
     isModalSubmit(): boolean;
+    deferUpdate(): Promise<unknown>;
+    editReply(options: DiscordContainerMessage): Promise<unknown>;
   };
 
 export type DiscordServiceInteraction = DiscordServiceButtonInteraction | DiscordHandlerInteraction;

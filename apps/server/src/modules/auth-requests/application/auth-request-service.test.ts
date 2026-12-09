@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { AuthRequest } from "../domain/auth-request";
-import { AuthRequestService, type AuthRequestDecision } from "./auth-request-service";
+import type { AuthRequest, AuthVerification } from "../domain/auth-request";
+import { AuthRequestService, type AuthRequestResolution } from "./auth-request-service";
 
 const draft = {
   userId: "123",
@@ -16,9 +16,14 @@ const draft = {
   code: "WDJB-MJHT",
 };
 
-function createHarness(options: { now?: () => Date } = {}) {
+function createHarness(
+  options: {
+    now?: () => Date;
+    verify?: (request: AuthRequest) => Promise<AuthVerification>;
+  } = {},
+) {
   const saved = new Map<string, AuthRequest>();
-  const resolved: { request: AuthRequest; outcome: AuthRequestDecision }[] = [];
+  const resolved: { request: AuthRequest; resolution: AuthRequestResolution }[] = [];
   const service = new AuthRequestService({
     requests: {
       async load() {},
@@ -30,10 +35,11 @@ function createHarness(options: { now?: () => Date } = {}) {
         saved.delete(requestId);
       },
     },
-    onResolved: async (request, outcome) => {
-      resolved.push({ request, outcome });
+    onResolved: async (request, resolution) => {
+      resolved.push({ request, resolution });
     },
     ...(options.now ? { now: options.now } : {}),
+    ...(options.verify ? { verify: options.verify } : {}),
   });
   return { service, saved, resolved };
 }
@@ -92,11 +98,116 @@ test("confirms a request and notifies the worker", async () => {
 
   const outcome = await service.decide(created.request.requestId, "123", "confirmed");
 
-  assert.deepEqual(outcome, { kind: "confirmed" });
+  assert.deepEqual(outcome, { kind: "confirmed", verification: { kind: "not-configured" } });
   assert.equal(saved.size, 0);
   assert.deepEqual(
-    resolved.map((entry) => entry.outcome),
-    ["confirmed"],
+    resolved.map((entry) => entry.resolution),
+    [{ kind: "confirmed", verification: { kind: "not-configured" } }],
+  );
+});
+
+const verifications: AuthVerification[] = [
+  { kind: "verified", output: "Logged in to github.com account octocat" },
+  { kind: "failed", output: "You are not logged into any GitHub hosts." },
+  { kind: "not-configured" },
+  { kind: "unavailable", reason: "the worker is gone" },
+];
+
+for (const verification of verifications) {
+  test(`hands a ${verification.kind} verification to the worker on confirm`, async () => {
+    const { service, resolved } = createHarness({ verify: async () => verification });
+    const created = await service.createPending({ ...draft, verify: "gh auth status" });
+    assert.equal(created.kind, "requested");
+    if (created.kind !== "requested") return;
+
+    const outcome = await service.decide(created.request.requestId, "123", "confirmed");
+
+    assert.deepEqual(outcome, { kind: "confirmed", verification });
+    assert.deepEqual(
+      resolved.map((entry) => entry.resolution),
+      [{ kind: "confirmed", verification }],
+    );
+  });
+}
+
+test("trims the verify command before running it", async () => {
+  const seen: string[] = [];
+  const { service } = createHarness({
+    verify: async (request) => {
+      seen.push(request.verify ?? "");
+      return { kind: "verified", output: "ok" };
+    },
+  });
+  const created = await service.createPending({ ...draft, verify: "  gh auth status  " });
+  assert.equal(created.kind, "requested");
+  if (created.kind !== "requested") return;
+  assert.equal(created.request.verify, "gh auth status");
+
+  await service.decide(created.request.requestId, "123", "confirmed");
+
+  assert.deepEqual(seen, ["gh auth status"]);
+});
+
+test("does not run verification when the request has no verify command", async () => {
+  let calls = 0;
+  const { service, resolved } = createHarness({
+    verify: async () => {
+      calls += 1;
+      return { kind: "verified", output: "ok" };
+    },
+  });
+  const created = await service.createPending(draft);
+  assert.equal(created.kind, "requested");
+  if (created.kind !== "requested") return;
+
+  const outcome = await service.decide(created.request.requestId, "123", "confirmed");
+
+  assert.deepEqual(outcome, { kind: "confirmed", verification: { kind: "not-configured" } });
+  assert.equal(calls, 0);
+  assert.deepEqual(
+    resolved.map((entry) => entry.resolution),
+    [{ kind: "confirmed", verification: { kind: "not-configured" } }],
+  );
+});
+
+test("records the confirmation when verification itself throws", async () => {
+  const { service, saved, resolved } = createHarness({
+    verify: async () => {
+      throw new Error("bwrap is missing");
+    },
+  });
+  const created = await service.createPending({ ...draft, verify: "gh auth status" });
+  assert.equal(created.kind, "requested");
+  if (created.kind !== "requested") return;
+
+  const outcome = await service.decide(created.request.requestId, "123", "confirmed");
+
+  assert.equal(outcome.kind, "confirmed");
+  if (outcome.kind !== "confirmed") return;
+  assert.equal(outcome.verification.kind, "unavailable");
+  assert.equal(saved.size, 0);
+  assert.equal(resolved.length, 1);
+});
+
+test("does not verify when the user cancels", async () => {
+  let calls = 0;
+  const { service, resolved } = createHarness({
+    verify: async () => {
+      calls += 1;
+      return { kind: "verified", output: "ok" };
+    },
+  });
+  const created = await service.createPending({ ...draft, verify: "gh auth status" });
+  assert.equal(created.kind, "requested");
+  if (created.kind !== "requested") return;
+
+  const outcome = await service.decide(created.request.requestId, "123", "cancelled");
+
+  assert.deepEqual(outcome, { kind: "cancelled" });
+  assert.equal(calls, 0);
+  assert.deepEqual(
+    resolved.map((entry) => entry.resolution),
+    [{ kind: "cancelled" }],
   );
 });
 

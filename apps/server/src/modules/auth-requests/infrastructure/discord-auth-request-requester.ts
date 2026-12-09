@@ -7,7 +7,7 @@ import type {
   AuthRequestLifecycle,
   AuthRequestOutcome,
 } from "../application/auth-request-service";
-import type { AuthRequest, AuthRequestDraft } from "../domain/auth-request";
+import type { AuthRequest, AuthRequestDraft, AuthVerification } from "../domain/auth-request";
 import {
   createEphemeralTextContainerMessage,
   createTextContainer,
@@ -24,6 +24,8 @@ type AuthButtonAction = "done" | "cancel";
 export interface DiscordAuthButtonInteraction {
   readonly customId: string;
   readonly user: { readonly id: string };
+  deferUpdate(): Promise<unknown>;
+  editReply(options: DiscordContainerMessage): Promise<unknown>;
   reply(options: DiscordEphemeralContainerMessage): Promise<unknown>;
   update(options: DiscordContainerMessage): Promise<unknown>;
 }
@@ -98,6 +100,8 @@ export class DiscordAuthRequestRequester implements AuthRequestIntake {
     }
 
     const decision = parsed.action === "done" ? "confirmed" : "cancelled";
+    const acknowledged =
+      decision === "confirmed" ? await this.acknowledge(interaction, parsed.requestId) : false;
     let outcome: AuthRequestDecisionOutcome;
     try {
       outcome = await this.dependencies.service.decide(
@@ -110,29 +114,29 @@ export class DiscordAuthRequestRequester implements AuthRequestIntake {
         { err: error, event: "auth_request_decide_failed", requestId: parsed.requestId },
         "Failed to resolve an auth request",
       );
-      await interaction.reply(
-        createEphemeralTextContainerMessage(
-          "### 記録できませんでした\n時間を置いてもう一度お試しください。",
-          "danger",
-        ),
+      await this.respond(
+        interaction,
+        acknowledged,
+        "### 記録できませんでした\n時間を置いてもう一度お試しください。",
+        "danger",
       );
       return true;
     }
 
     switch (outcome.kind) {
-      case "confirmed":
-        await interaction.reply(
-          createEphemeralTextContainerMessage("認証の完了を記録しました。", "success"),
-        );
-        await this.updateDirectMessage(
-          lookup.request,
-          "### 完了しました\n認証の完了を受け付けました。",
-          "success",
-        );
+      case "confirmed": {
+        // Why: 完了 only proves the button press, so the wording follows the verification result.
+        const wording = confirmedWording(outcome.verification);
+        await this.respond(interaction, acknowledged, wording.reply, wording.tone);
+        await this.updateDirectMessage(lookup.request, wording.directMessage, wording.tone);
         return true;
+      }
       case "cancelled":
-        await interaction.reply(
-          createEphemeralTextContainerMessage("認証のお願いをキャンセルしました。", "warning"),
+        await this.respond(
+          interaction,
+          acknowledged,
+          "認証のお願いをキャンセルしました。",
+          "warning",
         );
         await this.updateDirectMessage(
           lookup.request,
@@ -142,11 +146,11 @@ export class DiscordAuthRequestRequester implements AuthRequestIntake {
         return true;
       case "expired":
       case "missing":
-        await interaction.reply(
-          createEphemeralTextContainerMessage(
-            "この認証のお願いは期限切れか、既に処理済みです。",
-            "danger",
-          ),
+        await this.respond(
+          interaction,
+          acknowledged,
+          "この認証のお願いは期限切れか、既に処理済みです。",
+          "danger",
         );
         await this.updateDirectMessage(
           lookup.request,
@@ -155,15 +159,44 @@ export class DiscordAuthRequestRequester implements AuthRequestIntake {
         );
         return true;
       case "forbidden":
-        await interaction.reply(
-          createEphemeralTextContainerMessage(
-            "この認証のお願いを操作できるのは、依頼された本人だけです。",
-            "danger",
-          ),
+        await this.respond(
+          interaction,
+          acknowledged,
+          "この認証のお願いを操作できるのは、依頼された本人だけです。",
+          "danger",
         );
         return true;
     }
     throw new Error("Unhandled auth request decision outcome.");
+  }
+
+  private async acknowledge(
+    interaction: DiscordAuthButtonInteraction,
+    requestId: string,
+  ): Promise<boolean> {
+    try {
+      await interaction.deferUpdate();
+      return true;
+    } catch (error) {
+      this.dependencies.logger?.warn(
+        { err: error, event: "auth_request_defer_failed", requestId },
+        "Failed to acknowledge an auth request button",
+      );
+      return false;
+    }
+  }
+
+  private async respond(
+    interaction: DiscordAuthButtonInteraction,
+    acknowledged: boolean,
+    text: string,
+    tone: DiscordMessageTone,
+  ): Promise<void> {
+    if (acknowledged) {
+      await interaction.editReply(createTextContainerMessage(text, tone));
+      return;
+    }
+    await interaction.reply(createEphemeralTextContainerMessage(text, tone));
   }
 
   private async deliver(request: AuthRequest): Promise<boolean> {
@@ -263,6 +296,46 @@ function createRequestMessage(request: AuthRequest): DiscordContainerMessage {
   );
   return { components: [container], flags: MessageFlags.IsComponentsV2 };
 }
+
+function confirmedWording(verification: AuthVerification): {
+  readonly directMessage: string;
+  readonly reply: string;
+  readonly tone: DiscordMessageTone;
+} {
+  return CONFIRMED_WORDING[verification.kind];
+}
+
+const CONFIRMED_WORDING: Readonly<
+  Record<
+    AuthVerification["kind"],
+    { readonly directMessage: string; readonly reply: string; readonly tone: DiscordMessageTone }
+  >
+> = {
+  verified: {
+    directMessage:
+      "### 認証を確認しました\n認証の完了を受け付け、ログインが使えることを確認しました。",
+    reply: "認証を確認しました。",
+    tone: "success",
+  },
+  failed: {
+    directMessage:
+      "### 完了は受け付けました\n完了は受け付けましたが、まだ確認できません。認証ページの手順を最後まで終えてから、もう一度お願いが届くのをお待ちください。",
+    reply: "完了は受け付けましたが、まだ確認できません。",
+    tone: "warning",
+  },
+  "not-configured": {
+    directMessage:
+      "### 完了しました\n認証の完了を受け付けました。確認は行っていないため、実際に使えるかはまだ分かりません。",
+    reply: "認証の完了を記録しました。確認は行っていません。",
+    tone: "neutral",
+  },
+  unavailable: {
+    directMessage:
+      "### 完了しました\n認証の完了を受け付けました。確認を実行できなかったため、実際に使えるかはまだ分かりません。",
+    reply: "認証の完了を記録しました。確認は実行できませんでした。",
+    tone: "neutral",
+  },
+};
 
 function createButtonId(action: AuthButtonAction, requestId: string): string {
   return `${AUTH_BUTTON_PREFIX}:${action}:${requestId}`;
