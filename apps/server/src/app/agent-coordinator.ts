@@ -731,6 +731,9 @@ export class AgentCoordinator {
           const proactive = bystander
             ? undefined
             : await this.resolveProactiveContext(message.channelId, accessScope, logger);
+          const isBotChannel =
+            message.guildId !== undefined &&
+            (this.dependencies.accessPolicy?.isBotChannel?.(target) ?? false);
           const locationAccess =
             message.guildId === undefined
               ? ownerFeaturesAllowed
@@ -738,13 +741,17 @@ export class AgentCoordinator {
                 : linkedUser
                   ? "linked user direct message"
                   : "direct message"
-              : ownerFeaturesAllowed
-                ? "owner channel"
-                : bystander
-                  ? "owner channel (bystander speaker)"
-                  : linkedUser
-                    ? "linked user private channel"
-                    : "public channel";
+              : isBotChannel
+                ? ownerFeaturesAllowed
+                  ? "bot's own channel (owner access)"
+                  : "bot's own channel (bystander speaker)"
+                : ownerFeaturesAllowed
+                  ? "owner channel"
+                  : bystander
+                    ? "owner channel (bystander speaker)"
+                    : linkedUser
+                      ? "linked user private channel"
+                      : "public channel";
           const location = formatDiscordLocationContext(message, locationAccess);
           const sentBefore = agent.getSentMessageCount?.();
           await agent.promptMessage(message, {

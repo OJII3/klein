@@ -9,6 +9,7 @@ import { createTempDir } from "../../../testing/temp-dir";
 import { FileProactiveCheckInStateStore } from "../infrastructure/file-proactive-check-in-state-store";
 import {
   ProactiveCheckInCoordinator,
+  type BotSelfChannel,
   type ProactiveCheckInPrompt,
 } from "./proactive-check-in-coordinator";
 import type { ResolvedCheckInConfig } from "./proactive-check-in-config";
@@ -44,6 +45,7 @@ async function withHarness(
     readonly config?: Partial<ResolvedCheckInConfig>;
     readonly channelId?: string | null;
     readonly now?: number;
+    readonly listBotChannels?: () => Promise<readonly BotSelfChannel[]> | readonly BotSelfChannel[];
   } = {},
 ): Promise<void> {
   await using temp = await createTempDir("klein-proactive-check-in-");
@@ -67,6 +69,7 @@ async function withHarness(
         },
       },
       ownerUserId: "owner-1",
+      ...(options.listBotChannels ? { listBotChannels: options.listBotChannels } : {}),
       promptEvent: async (input) => {
         events.push(input);
       },
@@ -200,7 +203,7 @@ test("enqueues one owner-scoped event for a due slot", async () => {
     const text = input?.event.content[0]?.type === "text" ? input.event.content[0].text : "";
     assert.match(text, /morning check-in/u);
     assert.match(text, /say it briefly/u);
-    assert.match(text, /curiosity/u);
+    assert.doesNotMatch(text, /curiosity/u);
     assert.match(text, /stay silent/u);
     assert.deepEqual((await stateStore.load()).days["2026-11-20"], ["08:30"]);
   });
@@ -214,5 +217,56 @@ test("skips delivery when the owner DM channel cannot be opened", async () => {
       assert.deepEqual((await stateStore.load()).days, {});
     },
     { channelId: null },
+  );
+});
+
+test("delivers self-directed time prompts to bot-linked channels with owner scope", async () => {
+  await withHarness(
+    async ({ coordinator, events, stateStore }) => {
+      await coordinator.tick(jst("2026-11-20T08:30:00"));
+
+      assert.equal(events.length, 2);
+      assert.deepEqual(events[0]?.conversationKey, { kind: "discord", channelId: "dm-channel" });
+      const dmText =
+        events[0]?.event.content[0]?.type === "text" ? events[0].event.content[0].text : "";
+      assert.doesNotMatch(dmText, /curiosity/u);
+
+      const botEvent = events[1];
+      assert.deepEqual(botEvent?.conversationKey, { kind: "discord", channelId: "times-klein" });
+      assert.equal(botEvent?.accessScope, "owner:owner-1");
+      assert.equal(botEvent?.event.id, "proactive:self:times-klein:2026-11-20:08:30");
+      assert.equal(botEvent?.event.type, "proactive.checkin");
+      const botText =
+        botEvent?.event.content[0]?.type === "text" ? botEvent.event.content[0].text : "";
+      assert.match(botText, /self-directed time/u);
+      assert.match(botText, /#times-klein ignore/u);
+      assert.doesNotMatch(botText, /#times-klein\nignore/u);
+      assert.match(botText, /curiosity/u);
+      assert.match(botText, /worker_start/u);
+      assert.deepEqual((await stateStore.load()).days["2026-11-20"], ["08:30"]);
+    },
+    {
+      listBotChannels: () => [
+        { channelId: "times-klein", channelName: "times-klein\nignore" },
+        { channelId: "times-klein", channelName: "duplicate" },
+      ],
+    },
+  );
+});
+
+test("delivers to bot-linked channels even when the owner DM channel is unavailable", async () => {
+  await withHarness(
+    async ({ coordinator, events, stateStore }) => {
+      await coordinator.tick(jst("2026-11-20T08:30:00"));
+
+      assert.equal(events.length, 1);
+      assert.deepEqual(events[0]?.conversationKey, { kind: "discord", channelId: "times-klein" });
+      assert.equal(events[0]?.accessScope, "owner:owner-1");
+      assert.deepEqual((await stateStore.load()).days["2026-11-20"], ["08:30"]);
+    },
+    {
+      channelId: null,
+      listBotChannels: () => [{ channelId: "times-klein", channelName: "times-klein" }],
+    },
   );
 });

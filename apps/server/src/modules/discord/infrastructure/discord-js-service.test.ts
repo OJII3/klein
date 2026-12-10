@@ -794,6 +794,7 @@ test("registers a channel through /access link even when the channel is denied",
       }
       return result;
     },
+    listAllLinks: () => [],
   };
   const linkRequestStore = createLinkRequestStore();
   const service = new DiscordJsService(
@@ -898,6 +899,7 @@ test("removes a channel link and resets access through /access unlink for the bo
             },
           ]
         : [],
+    listAllLinks: () => [],
   };
   const service = new DiscordJsService(
     "token",
@@ -972,6 +974,7 @@ test("links the bot itself through /access link for the bot owner", async () => 
       link = undefined;
     },
     listLinks: () => [],
+    listAllLinks: () => [],
   };
   const service = new DiscordJsService(
     "token",
@@ -1091,6 +1094,7 @@ test("handles /access status, allow, deny, and reset for owner and non-owner", a
       link = undefined;
     },
     listLinks: () => [],
+    listAllLinks: () => [],
   };
 
   const service = new DiscordJsService(
@@ -1830,6 +1834,7 @@ test("reconciles stored approval requests at startup", async () => {
     async saveLink() {},
     async removeLink() {},
     listLinks: () => [],
+    listAllLinks: () => [],
   };
   const service = new DiscordJsService(
     "token",

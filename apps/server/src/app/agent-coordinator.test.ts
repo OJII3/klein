@@ -1253,7 +1253,7 @@ test("isolates Pi sessions between Discord channels", async () => {
   }
 });
 
-test("runs messages in a channel linked to the bot in the bot's private session", async () => {
+test("runs messages in a channel linked to the bot with owner equivalence and bystander isolation", async () => {
   const harness = createHarness(undefined, undefined, {
     ownerUserId: "123",
     accessPolicy: createDiscordAccessPolicy(
@@ -1277,9 +1277,30 @@ test("runs messages in a channel linked to the bot in the bot's private session"
         },
       }),
     );
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("test-channel", "message-b", "他の人の発言", {
+        guildId: "guild-123",
+        author: {
+          bot: false,
+          id: "other-user",
+          username: "other",
+          displayName: "他人",
+        },
+      }),
+    );
 
-    assert.deepEqual(harness.createdSessionKeys, ["discord-channel:test-channel:user:bot-123"]);
-    assert.deepEqual(harness.ownerFeaturesAllowed, [false]);
+    assert.deepEqual(harness.createdSessionKeys, ["discord-channel:test-channel:owner:123"]);
+    assert.deepEqual(harness.ownerFeaturesAllowed, [true]);
+    const channelPrompts = harness.prompts.get("test-channel:owner:123") ?? [];
+    assert.equal(channelPrompts.length, 2);
+    assert.match(
+      channelPrompts[0]?.context?.blocks?.find((block) => block.name === "location")?.content ?? "",
+      /bot's own channel \(owner access\)/u,
+    );
+    assert.match(
+      channelPrompts[1]?.context?.blocks?.find((block) => block.name === "location")?.content ?? "",
+      /bot's own channel \(bystander speaker\)/u,
+    );
   } finally {
     await harness.agentCoordinator.dispose();
   }

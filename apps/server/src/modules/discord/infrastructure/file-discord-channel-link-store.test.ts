@@ -110,6 +110,7 @@ test("lists links for a guild", async () => {
     ],
   );
   assert.equal(store.listLinks("999").length, 1);
+  assert.equal(store.listAllLinks().length, 3);
 });
 
 test("rejects invalid channel link files", async () => {
