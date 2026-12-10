@@ -103,7 +103,7 @@ test("rejects an empty channelId with the current channel hint", async () => {
 
   await assert.rejects(
     execute(tool, { channelId: "" }),
-    /channelId は必須です。この会話の現在のチャンネルは current-channel です。/,
+    /channelId is required\. The current channel for this conversation is current-channel\./,
   );
 });
 
@@ -157,7 +157,7 @@ test("rejects before and after together", async () => {
       before: "message-older",
       channelId: "current-channel",
     }),
-    /before と after は同時に指定できません/,
+    /before and after cannot be specified together/,
   );
   assert.equal(reads, 0);
 });
@@ -275,7 +275,7 @@ test("reports an unknown responseId without throwing", async () => {
 
   const result = await execute(contentTool, { responseId: "missing" });
 
-  assert.match(textOf(result), /responseId "missing" の保存内容が見つかりません/);
+  assert.match(textOf(result), /No saved history found for responseId "missing"/);
   assert.deepEqual(result.details, { found: false, responseId: "missing" });
 });
 
@@ -288,7 +288,7 @@ test("reports an out-of-range offset", async () => {
   const responseId = requireString(result.details, "responseId");
   const page = await execute(contentTool, { offset: 5, responseId });
 
-  assert.match(textOf(page), /offset 5 は範囲外です。.*0-0 の範囲で指定してください/);
+  assert.match(textOf(page), /offset 5 is out of range\..*0-0/);
 });
 
 test("returns a note when the channel has no messages", async () => {
@@ -297,44 +297,44 @@ test("returns a note when the channel has no messages", async () => {
   const result = await execute(tool, { channelId: "current-channel" });
 
   assert.match(textOf(result), /count=0/);
-  assert.match(textOf(result), /メッセージはありませんでした。/);
+  assert.match(textOf(result), /No messages found\./);
 });
 
 for (const [name, error, expected] of [
   [
     "Missing Permissions",
     Object.assign(new Error("Missing Permissions"), { code: 50013 }),
-    /閲覧権限がありません \(Missing Permissions\)/,
+    /lacks permission to read channel history \(Missing Permissions\)/,
   ],
   [
     "Missing Access",
     Object.assign(new Error("Missing Access"), { code: 50001 }),
-    /アクセスできません \(Missing Access\)/,
+    /cannot access this channel \(Missing Access\)/,
   ],
   [
     "rate limit",
     Object.assign(new Error("rate limit exceeded"), { status: 429 }),
-    /レート制限に達しました \(429\)/,
+    /rate limit reached \(429\)/,
   ],
   [
     "Unknown Channel",
     Object.assign(new Error("Unknown Channel"), { code: 10003 }),
-    /チャンネルが見つかりません \(Unknown Channel\)/,
+    /Channel not found \(Unknown Channel\)/,
   ],
   [
     "Unknown Message",
     Object.assign(new Error("Unknown Message"), { code: 10008 }),
-    /メッセージが見つかりません \(Unknown Message\)/,
+    /Referenced message not found \(Unknown Message\)/,
   ],
   [
     "access denied",
     new Error("Discord channel access denied: channel-1"),
-    /履歴を読む権限がありません/,
+    /Access denied to read this channel's history/,
   ],
   [
     "not text based",
     new Error("Discord channel cannot contain messages: channel-1"),
-    /テキストチャンネルではありません/,
+    /not a text-based channel/,
   ],
   ["unknown failure", new Error("boom"), /channel-1\): boom/],
 ] as const) {

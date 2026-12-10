@@ -115,7 +115,7 @@ export function createWatchFetchToolFromCore(
       const structured = result.structuredContent;
       const entries = structured && "urls" in structured ? structured.urls : undefined;
       if (!entries || entries.length === 0) {
-        throw new Error(textOf(result) || "fetch_content が内容を返しませんでした。");
+        throw new Error(textOf(result) || "fetch_content returned no content.");
       }
       const urls = entries.map((entry) => {
         const item: {
@@ -150,7 +150,7 @@ function normalizeFetchArgs(value: unknown): {
   mode: "raw" | "readable";
 } {
   if (!isRecord(value)) {
-    throw new Error("fetch_content には引数オブジェクトを渡してください。");
+    throw new Error("fetch_content requires an arguments object.");
   }
   const url = typeof value.url === "string" ? value.url.trim() : undefined;
   const urls = Array.isArray(value.urls)
@@ -160,25 +160,25 @@ function normalizeFetchArgs(value: unknown): {
     : undefined;
   const targets = urls && urls.length > 0 ? urls : url ? [url] : [];
   if (targets.length === 0) {
-    throw new Error("fetch_content には url か urls を渡してください。");
+    throw new Error("fetch_content requires either `url` or `urls`.");
   }
   if (targets.length > MAX_URLS) {
-    throw new Error(`fetch_content は一度に ${MAX_URLS} URL までです。`);
+    throw new Error(`fetch_content supports at most ${MAX_URLS} URLs per call.`);
   }
   for (const target of targets) {
     let parsed: URL;
     try {
       parsed = new URL(target);
     } catch {
-      throw new Error(`URL が不正です: ${target}`);
+      throw new Error(`Invalid URL: ${target}`);
     }
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      throw new Error("fetch_content は http と https のみ対応しています。");
+      throw new Error("fetch_content only supports http and https URLs.");
     }
   }
   const mode = value.mode ?? "raw";
   if (mode !== "raw" && mode !== "readable") {
-    throw new Error('fetch_content の mode は "raw" か "readable" です。');
+    throw new Error('fetch_content mode must be "raw" or "readable".');
   }
   return {
     ...(urls && urls.length > 0 ? { urls } : url ? { url } : {}),

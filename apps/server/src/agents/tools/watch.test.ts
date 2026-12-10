@@ -104,7 +104,7 @@ test("provides watch add, update, get, list, and delete tools in the given scope
   assert.equal(created.script, "text(args[0]); silent();");
   assert.equal(created.enabled, true);
   assert.deepEqual(runs, [{ script: "text(args[0]); silent();", args: ["--json"] }]);
-  assert.match(textOf(addResult), /登録しました/u);
+  assert.match(textOf(addResult), /Watch created/u);
 
   const listResult = await listTool.execute("tool-call", {}, undefined, undefined, ctx);
   const listed = listResult.details.watches;
@@ -124,7 +124,7 @@ test("provides watch add, update, get, list, and delete tools in the given scope
   assert.match(textOf(getResult), /text\(args\[0\]\); silent\(\);/u);
   assert.match(textOf(getResult), /--json/u);
   assert.match(textOf(getResult), /在庫の変化を確認してください。/u);
-  assert.match(textOf(getResult), /保存値: なし/u);
+  assert.match(textOf(getResult), /state: none/u);
 
   const missingGetResult = await getTool.execute(
     "tool-call",
@@ -133,7 +133,7 @@ test("provides watch add, update, get, list, and delete tools in the given scope
     undefined,
     ctx,
   );
-  assert.match(textOf(missingGetResult), /ありません/u);
+  assert.match(textOf(missingGetResult), /Watch not found/u);
 
   await deleteTool.execute("tool-call", { id: created.id }, undefined, undefined, ctx);
   assert.deepEqual(deletedIds, [created.id]);
@@ -235,7 +235,7 @@ test("updates a watch and can disable and re-enable it", async () => {
   assert.equal(disabled?.script, "text('updated'); silent();");
   assert.equal(disabled?.enabled, false);
   assert.equal(runs.length, 1);
-  assert.match(textOf(disabledResult), /停止中/u);
+  assert.match(textOf(disabledResult), /paused/u);
 
   const enabledResult = await updateTool.execute(
     "tool-call",
@@ -251,7 +251,7 @@ test("updates a watch and can disable and re-enable it", async () => {
   assert.equal(enabled.enabled, true);
   assert.ok(Date.parse(enabled.nextRunAt) > Date.now());
   assert.deepEqual(runs.at(-1), { script: "text('updated'); silent();", args: ["--json"] });
-  assert.match(textOf(enabledResult), /次回:/u);
+  assert.match(textOf(enabledResult), /next:/u);
 
   const missingResult = await updateTool.execute(
     "tool-call",
@@ -463,7 +463,7 @@ test("scopes worker watches to the worker that registered them", async () => {
     undefined,
     ctx,
   );
-  assert.match(textOf(getResult), /ありません/u);
+  assert.match(textOf(getResult), /Watch not found/u);
 
   const updateResult = await worker.updateTool.execute(
     "tool-call",

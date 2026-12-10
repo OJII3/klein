@@ -40,7 +40,7 @@ test("provides deferred add, list, and delete tools scoped to the conversation",
   assert.deepEqual(created.schedule, { type: "every", minutes: 30 });
   assert.match(
     addResult.content[0]?.type === "text" ? addResult.content[0].text : "",
-    /登録しました/u,
+    /Reminder created/u,
   );
 
   const listResult = await listTool.execute("tool-call", {}, undefined, undefined, ctx);

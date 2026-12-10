@@ -76,13 +76,13 @@ export function createReminderTools(
           schedule: resolved.schedule,
           nextRunAt: resolved.nextRunAt,
         };
-        if (!reminder.message) throw new Error("リマインダーの内容を入力してください。");
+        if (!reminder.message) throw new Error("Reminder message must not be empty.");
         await store.create(reminder);
         return {
           content: [
             {
               type: "text",
-              text: `リマインダーを登録しました。ID: ${reminder.id} / ${formatSchedule(reminder.schedule)}`,
+              text: `Reminder created. ID: ${reminder.id} / ${formatSchedule(reminder.schedule)}`,
             },
           ],
           details: { id: reminder.id, nextRunAt: reminder.nextRunAt },
@@ -104,7 +104,7 @@ export function createReminderTools(
               type: "text",
               text:
                 reminders.length === 0
-                  ? "この会話にリマインダーはありません。"
+                  ? "No reminders in this conversation."
                   : reminders.map((reminder) => formatReminder(reminder)).join("\n"),
             },
           ],
@@ -133,8 +133,8 @@ export function createReminderTools(
             {
               type: "text",
               text: deleted
-                ? `リマインダー ${params.id} を削除しました。`
-                : `この会話にID ${params.id} のリマインダーはありません。`,
+                ? `Deleted reminder ${params.id}.`
+                : `Reminder not found in this conversation: ${params.id}`,
             },
           ],
           details: { id: params.id, deleted },
