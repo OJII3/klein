@@ -200,6 +200,7 @@ test("enqueues one owner-scoped event for a due slot", async () => {
     const text = input?.event.content[0]?.type === "text" ? input.event.content[0].text : "";
     assert.match(text, /morning check-in/u);
     assert.match(text, /say it briefly/u);
+    assert.match(text, /curiosity/u);
     assert.match(text, /stay silent/u);
     assert.deepEqual((await stateStore.load()).days["2026-11-20"], ["08:30"]);
   });

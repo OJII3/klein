@@ -135,7 +135,8 @@ function createCheckInEvent(slot: string, now: number): AgentEvent {
         type: "text",
         text:
           `This is the ${period} check-in (${slot} JST). ` +
-          "If there is something worth saying, say it briefly; otherwise stay silent.",
+          "If there is something worth saying, say it briefly. " +
+          "If there is nothing to report, you may spend this slot on one small self-directed probe (load the `curiosity` skill); otherwise stay silent.",
       },
     ],
   };
