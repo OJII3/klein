@@ -446,7 +446,9 @@ test("advertises the project's skills to new and restored sessions", async () =>
     );
     assert.deepEqual([...(created.excludedSkillNames ?? [])].toSorted(), [
       "browser-use",
+      "capability-guide",
       "coding-task",
+      "honkai-character-dialogue",
       "self-improvement",
       "writing",
     ]);

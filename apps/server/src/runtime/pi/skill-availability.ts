@@ -2,6 +2,7 @@ import { AGENT_BROWSER_MCP_SERVER_NAME } from "./agent-browser-mcp";
 import { ToolAuthorization, type ToolPermissions } from "./tool-permissions";
 
 export type SkillToolRequirement = "browser" | "coding";
+export type SkillAudience = "conversation" | "worker" | "coding";
 
 export interface SkillToolAvailability {
   readonly browser: boolean;
@@ -21,17 +22,28 @@ const SKILL_REQUIREMENTS: Readonly<Record<string, SkillToolRequirement>> = {
   writing: "coding",
 };
 
+const CONVERSATION_ONLY_SKILLS = new Set(["honkai-character-dialogue"]);
+const CODING_EXCLUDED_SKILLS = new Set(["capability-guide"]);
+
 export function skillRequirements(name: string): readonly SkillToolRequirement[] {
   const requirement = SKILL_REQUIREMENTS[name];
   return requirement ? [requirement] : [];
 }
 
-export function excludedSkillNamesFor(availability: SkillToolAvailability): ReadonlySet<string> {
-  return new Set(
-    Object.entries(SKILL_REQUIREMENTS)
-      .filter(([, requirement]) => !availability[requirement])
-      .map(([name]) => name),
-  );
+export function excludedSkillNamesFor(
+  availability: SkillToolAvailability,
+  audience?: SkillAudience,
+): ReadonlySet<string> {
+  const excluded = Object.entries(SKILL_REQUIREMENTS)
+    .filter(([, requirement]) => !availability[requirement])
+    .map(([name]) => name);
+  if (audience && audience !== "conversation") {
+    for (const name of CONVERSATION_ONLY_SKILLS) excluded.push(name);
+  }
+  if (audience === "coding") {
+    for (const name of CODING_EXCLUDED_SKILLS) excluded.push(name);
+  }
+  return new Set(excluded);
 }
 
 export function resolveSkillAudienceCapabilities(

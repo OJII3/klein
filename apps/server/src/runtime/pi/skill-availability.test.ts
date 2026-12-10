@@ -61,3 +61,15 @@ test("lists the requirement for a known skill and none for a shared skill", () =
   assert.deepEqual(skillRequirements("writing"), ["coding"]);
   assert.deepEqual(skillRequirements("shared"), []);
 });
+
+test("excludes audience-specific skills from worker and coding sessions", () => {
+  assert.deepEqual([...excludedSkillNamesFor({ browser: true, coding: true }, "conversation")], []);
+  assert.deepEqual(
+    [...excludedSkillNamesFor({ browser: true, coding: true }, "worker")],
+    ["honkai-character-dialogue"],
+  );
+  assert.deepEqual(
+    [...excludedSkillNamesFor({ browser: true, coding: true }, "coding")].toSorted(),
+    ["capability-guide", "honkai-character-dialogue"],
+  );
+});

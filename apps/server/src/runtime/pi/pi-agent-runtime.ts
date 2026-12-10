@@ -1136,10 +1136,13 @@ export function createPiAgentFactory({
       const sessionCodingAvailable =
         options.role.kind === "worker" &&
         customTools.some((tool) => tool.name === "coding_session_start");
-      const excludedSkillNames = excludedSkillNamesFor({
-        browser: sessionBrowserAvailable,
-        coding: sessionCodingAvailable,
-      });
+      const excludedSkillNames = excludedSkillNamesFor(
+        {
+          browser: sessionBrowserAvailable,
+          coding: sessionCodingAvailable,
+        },
+        options.role.kind === "worker" ? "worker" : "conversation",
+      );
       const delegatedWorkerShell = userEnvironment
         ? options.ownerFeaturesAllowed === true
           ? "host"

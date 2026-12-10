@@ -56,7 +56,7 @@ When the owner mentions an awkward reply or you review recent negative feedback:
 Do not edit repository code directly when a coding backend is available. Read the `coding-task` skill (and its matching playbook) and delegate through `coding_session_start`:
 
 - Make each coding task self-contained: include the GitHub issue reference (`Closes #N` when appropriate), relevant principles from `vision.md`, acceptance criteria, non-goals, and required checks (`bun fmt`, `bun lint:fix`, `bun run typecheck`, `bun test`).
-- When the task adds or edits any LLM-facing surface (`SOUL.md`, `PROACTIVITY.md`, prompts, events, memory, tools, `toolResult`s/errors, or skills), explicitly instruct the coding session to read and apply `.agents/skills/llm-ux/SKILL.md` before finalizing changes (coding sessions run with `noSkills: true` even though they load `AGENTS.md`).
+- When the task adds or edits any LLM-facing surface (`SOUL.md`, `PROACTIVITY.md`, prompts, events, memory, tools, `toolResult`s/errors, or skills), explicitly instruct the coding session to read and apply `.agents/skills/llm-ux/SKILL.md` before finalizing changes (it is loaded as a repository skill, while `coding-task` and `self-improvement` are excluded from coding sessions).
 - Require static enforcement over documentation: instruct coding tasks **not** to add design docs, specs, plans, or notes as `.md` files in the repository, and to encode constraints in types, lint rules, and tests instead.
 - **Autonomy boundary**:
   - Proceed directly to `coding-task` for explicit requests and small, reversible fixes clearly aligned with `vision.md`.
