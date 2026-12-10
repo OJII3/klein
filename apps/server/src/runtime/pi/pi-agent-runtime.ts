@@ -1142,6 +1142,7 @@ export function createPiAgentFactory({
           coding: sessionCodingAvailable,
         },
         options.role.kind === "worker" ? "worker" : "conversation",
+        { ownerFeaturesAllowed: options.ownerFeaturesAllowed === true },
       );
       const delegatedWorkerShell = userEnvironment
         ? options.ownerFeaturesAllowed === true

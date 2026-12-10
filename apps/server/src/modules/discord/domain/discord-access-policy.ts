@@ -62,10 +62,19 @@ export interface DiscordAccessPolicy {
   resolveAccess(target: DiscordAccessTarget): DiscordAccess;
   canUseOwnerFeatures(target: DiscordAccessTarget): boolean;
   resolveLinkedUser(target: DiscordAccessTarget): string | undefined;
+  isBotChannel?(target: DiscordAccessTarget): boolean;
 }
 
 function isOwner(ownerUserId: string | undefined, target: DiscordAccessTarget): boolean {
   return !!ownerUserId && target.userId === ownerUserId && !target.userIsBot;
+}
+
+function isBotLinkedOwner(
+  linkedOwner: string | undefined,
+  selfUserId: (() => string | undefined) | undefined,
+): boolean {
+  const botUserId = selfUserId?.();
+  return Boolean(botUserId && linkedOwner === botUserId);
 }
 
 function resolveAccess(
@@ -73,6 +82,7 @@ function resolveAccess(
   rules: DiscordAccessRules | undefined,
   ownerUserId: string | undefined,
   resolveChannelOwner: DiscordChannelOwnerResolver | undefined,
+  selfUserId: (() => string | undefined) | undefined,
   resolveDmDecision: DiscordDmAccessDecisionResolver | undefined,
   target: DiscordAccessTarget,
 ): DiscordAccess {
@@ -99,7 +109,9 @@ function resolveAccess(
     ...(target.threadId ? { threadId: target.threadId } : {}),
   });
   if (linkedOwner) {
-    return linkedOwner === ownerUserId ? "owner" : "allow";
+    return linkedOwner === ownerUserId || isBotLinkedOwner(linkedOwner, selfUserId)
+      ? "owner"
+      : "allow";
   }
 
   const guildRule = rules?.getGuildRule(target.guildId);
@@ -123,6 +135,7 @@ export function createDiscordAccessPolicy(
       rules,
       ownerUserId,
       resolveChannelOwner,
+      selfUserId,
       resolveDmDecision,
       target,
     ) === "owner" && isOwner(ownerUserId, target);
@@ -134,8 +147,6 @@ export function createDiscordAccessPolicy(
       channelId: target.channelId,
       ...(target.threadId ? { threadId: target.threadId } : {}),
     });
-    // Why: the bot never authors an inbound message, so a location linked to the bot runs every human speaker in the bot's private session.
-    if (linkedUser && linkedUser === selfUserId?.()) return linkedUser;
     return linkedUser === target.userId ? linkedUser : undefined;
   };
 
@@ -145,6 +156,7 @@ export function createDiscordAccessPolicy(
       rules,
       ownerUserId,
       resolveChannelOwner,
+      selfUserId,
       resolveDmDecision,
       target,
     );
@@ -171,6 +183,7 @@ export function createDiscordAccessPolicy(
           rules,
           ownerUserId,
           resolveChannelOwner,
+          selfUserId,
           resolveDmDecision,
           target,
         ),
@@ -195,10 +208,20 @@ export function createDiscordAccessPolicy(
         rules,
         ownerUserId,
         resolveChannelOwner,
+        selfUserId,
         resolveDmDecision,
         target,
       ),
     canUseOwnerFeatures,
     resolveLinkedUser,
+    isBotChannel(target) {
+      if (!target.guildId) return false;
+      const linkedOwner = resolveChannelOwner?.({
+        guildId: target.guildId,
+        channelId: target.channelId,
+        ...(target.threadId ? { threadId: target.threadId } : {}),
+      });
+      return isBotLinkedOwner(linkedOwner, selfUserId);
+    },
   };
 }

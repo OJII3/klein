@@ -68,6 +68,7 @@ function createLinkStore(initial: readonly DiscordChannelLink[] = []): {
       async load() {},
       getLink: (target) => links.get(linkKey(target)),
       listLinks: (guildId) => [...links.values()].filter((link) => link.guildId === guildId),
+      listAllLinks: () => [...links.values()],
       saveLink: async (link) => {
         links.set(linkKey(link), link);
       },

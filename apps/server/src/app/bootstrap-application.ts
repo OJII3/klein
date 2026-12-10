@@ -893,6 +893,26 @@ export async function bootstrapApplication(): Promise<void> {
           operatingState: discordOperatingState,
           channelApi: discordService,
           ownerUserId,
+          listBotChannels: async () => {
+            const selfUserId = discordService.selfUserId;
+            if (!selfUserId) return [];
+            const seen = new Set<string>();
+            const channels: { readonly channelId: string; readonly channelName?: string }[] = [];
+            for (const link of discordChannelLinkStore.listAllLinks()) {
+              if (link.userId !== selfUserId) continue;
+              const channelId = link.threadId ?? link.channelId;
+              if (seen.has(channelId)) continue;
+              seen.add(channelId);
+              let channelName: string | undefined;
+              try {
+                channelName = (await discordService.getChannelLocation(channelId)).channelName;
+              } catch {
+                channelName = undefined;
+              }
+              channels.push({ channelId, ...(channelName ? { channelName } : {}) });
+            }
+            return channels;
+          },
           promptEvent: (input) => agentCoordinator.promptEvent(input),
           logger,
         })

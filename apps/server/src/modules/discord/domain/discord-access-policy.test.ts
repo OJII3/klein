@@ -191,7 +191,7 @@ test("a linked user owns the private session for their own channel", () => {
   );
 });
 
-test("a link to the bot runs every human speaker in the bot's private session", () => {
+test("a link to the bot treats the channel as owner-equivalent while keeping non-owners as bystanders", () => {
   const selfLinks: Readonly<Record<string, string>> = {
     "bot-channel": "bot-123",
     "member-channel": "member-user",
@@ -205,15 +205,26 @@ test("a link to the bot runs every human speaker in the bot's private session", 
   );
   const target = { guildId: "guild", channelId: "bot-channel" };
 
-  assert.equal(selfLinkedPolicy.resolveAccess(target), "allow");
-  assert.equal(selfLinkedPolicy.resolveLinkedUser({ ...target, userId: "owner-user" }), "bot-123");
-  assert.equal(selfLinkedPolicy.resolveLinkedUser({ ...target, userId: "member-user" }), "bot-123");
+  assert.equal(selfLinkedPolicy.resolveAccess(target), "owner");
+  assert.equal(selfLinkedPolicy.isBotChannel?.(target), true);
   assert.equal(
-    selfLinkedPolicy.resolveLinkedUser({ ...target, userId: "member-user", userIsBot: true }),
-    undefined,
+    selfLinkedPolicy.isBotChannel?.({ guildId: "guild", channelId: "member-channel" }),
+    false,
   );
-  assert.equal(selfLinkedPolicy.resolveAdmission({ ...target, userId: "owner-user" }), "linked");
-  assert.equal(selfLinkedPolicy.canUseOwnerFeatures({ ...target, userId: "owner-user" }), false);
+  assert.equal(selfLinkedPolicy.resolveLinkedUser({ ...target, userId: "owner-user" }), undefined);
+  assert.equal(selfLinkedPolicy.resolveAdmission({ ...target, userId: "owner-user" }), "owner");
+  assert.equal(selfLinkedPolicy.canUseOwnerFeatures({ ...target, userId: "owner-user" }), true);
+  assert.equal(selfLinkedPolicy.canReceive({ ...target, userId: "owner-user" }), true);
+  assert.equal(
+    selfLinkedPolicy.resolveAdmission({ ...target, userId: "member-user" }),
+    "bystander",
+  );
+  assert.equal(selfLinkedPolicy.canUseOwnerFeatures({ ...target, userId: "member-user" }), false);
+  assert.equal(selfLinkedPolicy.canReceive({ ...target, userId: "member-user" }), false);
+  assert.equal(
+    selfLinkedPolicy.resolveAdmission({ ...target, userId: "member-user", userIsBot: true }),
+    "denied",
+  );
   assert.equal(
     selfLinkedPolicy.resolveLinkedUser({
       guildId: "guild",

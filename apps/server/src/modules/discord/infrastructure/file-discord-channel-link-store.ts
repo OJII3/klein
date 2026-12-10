@@ -81,6 +81,10 @@ export class FileDiscordChannelLinkStore implements DiscordChannelLinkStore {
     return [...this.links.values()].filter((link) => link.guildId === guildId);
   }
 
+  listAllLinks(): readonly DiscordChannelLink[] {
+    return [...this.links.values()];
+  }
+
   async saveLink(link: DiscordChannelLink): Promise<void> {
     this.links.set(discordChannelLinkLocationKey(link), link);
     this.writeQueue = this.writeQueue.catch(() => undefined).then(() => this.persist());

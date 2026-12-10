@@ -23,7 +23,8 @@ const SKILL_REQUIREMENTS: Readonly<Record<string, SkillToolRequirement>> = {
 };
 
 const CONVERSATION_ONLY_SKILLS = new Set(["honkai-character-dialogue"]);
-const CODING_EXCLUDED_SKILLS = new Set(["capability-guide"]);
+const CODING_EXCLUDED_SKILLS = new Set(["capability-guide", "curiosity"]);
+const OWNER_ONLY_SKILLS = new Set(["curiosity"]);
 
 export function skillRequirements(name: string): readonly SkillToolRequirement[] {
   const requirement = SKILL_REQUIREMENTS[name];
@@ -33,6 +34,7 @@ export function skillRequirements(name: string): readonly SkillToolRequirement[]
 export function excludedSkillNamesFor(
   availability: SkillToolAvailability,
   audience?: SkillAudience,
+  options?: { readonly ownerFeaturesAllowed?: boolean },
 ): ReadonlySet<string> {
   const excluded = Object.entries(SKILL_REQUIREMENTS)
     .filter(([, requirement]) => !availability[requirement])
@@ -42,6 +44,9 @@ export function excludedSkillNamesFor(
   }
   if (audience === "coding") {
     for (const name of CODING_EXCLUDED_SKILLS) excluded.push(name);
+  }
+  if (options?.ownerFeaturesAllowed === false) {
+    for (const name of OWNER_ONLY_SKILLS) excluded.push(name);
   }
   return new Set(excluded);
 }
