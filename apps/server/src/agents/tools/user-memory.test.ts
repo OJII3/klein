@@ -59,7 +59,7 @@ test("gets user memory through the read-only tool", async () => {
     undefined,
     ctx,
   );
-  assert.match(textOf(missing), /まだありません/u);
+  assert.match(textOf(missing), /No user memory/u);
 
   await store.update(
     userId,
@@ -103,5 +103,5 @@ test("reports unknown users", async () => {
     undefined,
     await createStubExtensionToolContext(),
   );
-  assert.match(textOf(missing), /見つかりません/u);
+  assert.match(textOf(missing), /Discord user not found/u);
 });

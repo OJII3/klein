@@ -114,12 +114,12 @@ export function createDiscordChannelHistoryTool(
     async execute(_toolCallId, params) {
       if (!params.channelId) {
         throw new Error(
-          `channelId は必須です。この会話の現在のチャンネルは ${currentChannelId} です。`,
+          `channelId is required. The current channel for this conversation is ${currentChannelId}.`,
         );
       }
       if (params.before && params.after) {
         throw new Error(
-          "before と after は同時に指定できません。どちらか一方でページングしてください。",
+          "before and after cannot be specified together. Page with one or the other.",
         );
       }
 
@@ -144,13 +144,13 @@ export function createDiscordChannelHistoryTool(
 
       const orderedMessages = order === "oldest" ? messages.toReversed() : messages;
       const responseId = store.save({ channelId, order, messages: orderedMessages });
-      const header = `Discordチャンネル履歴: channelId=${channelId}, order=${order}, count=${orderedMessages.length}`;
+      const header = `Discord channel history: channelId=${channelId}, order=${order}, count=${orderedMessages.length}`;
       const body =
         orderedMessages.length > 0
           ? orderedMessages
               .map((message) => formatDiscordChannelHistoryMessage(message))
               .join("\n\n")
-          : "メッセージはありませんでした。";
+          : "No messages found.";
 
       return {
         content: [
@@ -158,8 +158,8 @@ export function createDiscordChannelHistoryTool(
             type: "text",
             text:
               `${header}\n\n${body}\n\n` +
-              `全文（切り詰めていない本文）は responseId "${responseId}" に保存されています。` +
-              `discord_channel_history_content({ responseId: "${responseId}", offset: 0, limit: ${DEFAULT_CHANNEL_HISTORY_LIMIT} }) で取得できます。`,
+              `Full untruncated message bodies are saved under responseId "${responseId}". ` +
+              `Read them with discord_channel_history_content({ responseId: "${responseId}", offset: 0, limit: ${DEFAULT_CHANNEL_HISTORY_LIMIT} }).`,
           },
         ],
         details: {
@@ -189,8 +189,8 @@ export function createDiscordChannelHistoryContentTool(store: DiscordChannelHist
             {
               type: "text",
               text:
-                `responseId "${params.responseId}" の保存内容が見つかりません。` +
-                "discord_channel_history を実行して新しい responseId を取得してください。",
+                `No saved history found for responseId "${params.responseId}". ` +
+                "Run discord_channel_history to obtain a new responseId.",
             },
           ],
           details: { found: false, responseId: params.responseId },
@@ -202,7 +202,7 @@ export function createDiscordChannelHistoryContentTool(store: DiscordChannelHist
           content: [
             {
               type: "text",
-              text: `responseId "${params.responseId}" に保存されたメッセージはありません。`,
+              text: `No messages saved under responseId "${params.responseId}".`,
             },
           ],
           details: {
@@ -221,8 +221,8 @@ export function createDiscordChannelHistoryContentTool(store: DiscordChannelHist
             {
               type: "text",
               text:
-                `offset ${offset} は範囲外です。responseId "${params.responseId}" のメッセージは ` +
-                `0-${stored.messages.length - 1} の範囲で指定してください。`,
+                `offset ${offset} is out of range. Valid range for responseId "${params.responseId}" is ` +
+                `0-${stored.messages.length - 1}.`,
             },
           ],
           details: {
@@ -242,7 +242,7 @@ export function createDiscordChannelHistoryContentTool(store: DiscordChannelHist
         `order=${stored.order} / ${offset + 1}-${end} of ${stored.messages.length}`;
       const footer =
         end < stored.messages.length
-          ? `\n\n続きは discord_channel_history_content({ responseId: "${stored.responseId}", offset: ${end}, limit: ${limit} }) で取得できます。`
+          ? `\n\nContinue reading with discord_channel_history_content({ responseId: "${stored.responseId}", offset: ${end}, limit: ${limit} }).`
           : "";
 
       return {
@@ -273,7 +273,7 @@ function clampChannelHistoryLimit(limit: number | undefined): number {
 }
 
 function describeDiscordChannelHistoryError(error: unknown, channelId: string): string {
-  const context = `Discord の履歴を取得できません (channelId=${channelId})`;
+  const context = `Cannot read Discord history (channelId=${channelId})`;
   const details = isRecord(error) ? error : {};
   const code = typeof details.code === "number" ? details.code : undefined;
   const status = typeof details.status === "number" ? details.status : undefined;
@@ -281,25 +281,25 @@ function describeDiscordChannelHistoryError(error: unknown, channelId: string): 
   const normalized = message.toLowerCase();
 
   if (status === 429 || normalized.includes("rate limit")) {
-    return `${context}: Discord のレート制限に達しました (429)。しばらく待ってからもう一度試してください。`;
+    return `${context}: Discord rate limit reached (429). Wait briefly and try again.`;
   }
   if (code === 50013 || normalized.includes("missing permissions")) {
-    return `${context}: Bot にチャンネル履歴の閲覧権限がありません (Missing Permissions)。チャンネルの権限設定で「メッセージ履歴を読む」を許可してください。`;
+    return `${context}: Bot lacks permission to read channel history (Missing Permissions). Grant "Read Message History" on this channel.`;
   }
   if (code === 50001 || normalized.includes("missing access")) {
-    return `${context}: Bot がこのチャンネルにアクセスできません (Missing Access)。チャンネルIDと権限設定を確認してください。`;
+    return `${context}: Bot cannot access this channel (Missing Access). Check the channel ID and permissions.`;
   }
   if (code === 10003 || normalized.includes("unknown channel")) {
-    return `${context}: チャンネルが見つかりません (Unknown Channel)。チャンネルIDを確認してください。`;
+    return `${context}: Channel not found (Unknown Channel). Check the channel ID.`;
   }
   if (code === 10008 || normalized.includes("unknown message")) {
-    return `${context}: 指定したメッセージが見つかりません (Unknown Message)。before と after のIDを確認してください。`;
+    return `${context}: Referenced message not found (Unknown Message). Check the before and after IDs.`;
   }
   if (normalized.includes("access denied")) {
-    return `${context}: このチャンネルの履歴を読む権限がありません。`;
+    return `${context}: Access denied to read this channel's history.`;
   }
   if (normalized.includes("cannot contain messages")) {
-    return `${context}: このチャンネルはテキストチャンネルではありません。`;
+    return `${context}: This channel is not a text-based channel.`;
   }
   return `${context}: ${message}`;
 }

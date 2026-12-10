@@ -229,13 +229,16 @@ test("marks follow-ups orphaned when their watch or worker disappears", async ()
         channelId: "channel-a",
         accessScope: "owner:123",
       });
+      const listed = await coordinator.listFollowUps("channel-a", "owner:123");
 
       assert.equal((await followUpStore.get("missing-watch"))?.status, "orphaned");
       assert.equal((await followUpStore.get("failed-task"))?.status, "orphaned");
-      assert.equal(context.waitingOn?.split("\n").length, 2);
-      assert.match(context.waitingOn ?? "", /消えた監視/u);
-      assert.match(context.waitingOn ?? "", /失敗したワーカー/u);
-      assert.match(context.waitingOn ?? "", /追跡先なし/u);
+      assert.equal(context.waitingOn, undefined);
+      assert.equal(listed.length, 2);
+      assert.equal(
+        listed.every((entry) => entry.status === "orphaned"),
+        true,
+      );
     },
     { workerInfos: [workerInfo("worker-1", "failed")] },
   );

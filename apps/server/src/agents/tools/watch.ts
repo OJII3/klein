@@ -67,8 +67,8 @@ export function createWatchTools(
       label: "Add Watch",
       description:
         "Run a JavaScript check on a recurring schedule. The script ends by calling `wake()` to notify the agent or `silent()` to do nothing; ending without either is an error. " +
-        "script runs in a QuickJS sandbox: it reads the array `args`, calls the tools listed in the `watch` section (for example `tools.fetch_content({ url })`; that `fetch_content` is a read-only subset of the session tool), and prints with `text()` or `console.*`. " +
-        "Only the tools in the `watch` section are available; normal session tools, timers, files, and process APIs are not. " +
+        "The script runs in a QuickJS sandbox: it reads the array `args`, calls only the watch sandbox tools listed below (for example `tools.fetch_content({ url })`; that `fetch_content` is a read-only subset of the session tool), and prints with `text()` or `console.*`. " +
+        "Normal session tools, timers, files, and process APIs are not available inside a watch script. " +
         "`store(key, value)` and `load(key)` keep JSON values between checks of the same watch; storing `undefined` deletes a key. " +
         "Text printed with `text()` or `console.*` becomes the wake output. " +
         "The wake goes to the session that registered the watch: the conversation agent, or the worker that called this tool. " +
@@ -117,7 +117,7 @@ export function createWatchTools(
           content: [
             {
               type: "text",
-              text: `watch を登録しました。ID: ${watch.id} / ${formatSchedule(watch.schedule)}`,
+              text: `Watch created. ID: ${watch.id} / ${formatSchedule(watch.schedule)}`,
             },
           ],
           details: { id: watch.id, nextRunAt: watch.nextRunAt },
@@ -133,6 +133,7 @@ export function createWatchTools(
         "Changing the schedule or enabling a disabled watch schedules the next check from now. " +
         "Enabling a disabled watch runs the script once first; if that run fails, the watch stays disabled. " +
         "Changing the script or enabling a disabled watch also clears the consecutive failure count and the last error, so the next failure is notified again. " +
+        "When updating `script`, follow the watch sandbox contract (`wake()` or `silent()`, `store()`/`load()`, and only the watch sandbox tools listed below). " +
         "Use watch_list to find the ID.",
       parameters: Type.Object({
         id: Type.String({ minLength: 1 }),
@@ -154,7 +155,7 @@ export function createWatchTools(
             content: [
               {
                 type: "text",
-                text: `この会話にID ${params.id} の watch はありません。`,
+                text: `Watch not found in this conversation: ${params.id}`,
               },
             ],
             details,
@@ -205,7 +206,7 @@ export function createWatchTools(
           content: [
             {
               type: "text",
-              text: `watch を更新しました。\n${formatWatch(updated)}`,
+              text: `Watch updated.\n${formatWatch(updated)}`,
             },
           ],
           details,
@@ -229,7 +230,7 @@ export function createWatchTools(
               type: "text",
               text:
                 watches.length === 0
-                  ? "この会話に watch はありません。"
+                  ? "No watches in this conversation."
                   : watches.map((watch) => formatWatch(watch)).join("\n"),
             },
           ],
@@ -257,7 +258,7 @@ export function createWatchTools(
             content: [
               {
                 type: "text",
-                text: `この会話にID ${params.id} の watch はありません。`,
+                text: `Watch not found in this conversation: ${params.id}`,
               },
             ],
             details,
@@ -294,8 +295,8 @@ export function createWatchTools(
             {
               type: "text",
               text: deleted
-                ? `watch ${params.id} を削除しました。`
-                : `この会話にID ${params.id} の watch はありません。`,
+                ? `Deleted watch ${params.id}.`
+                : `Watch not found in this conversation: ${params.id}`,
             },
           ],
           details: { id: params.id, deleted },
@@ -345,29 +346,29 @@ function serializeWatchListItem(watch: WatchTask): WatchListItem {
 }
 
 function formatWatch(watch: WatchTask): string {
-  const status = watch.lastStatus ? ` / 前回: ${watch.lastStatus}` : "";
-  const error = watch.lastError ? ` / エラー: ${watch.lastError}` : "";
-  const owner = watch.ownerWorkerId ? ` / ワーカー: ${watch.ownerWorkerId}` : "";
+  const status = watch.lastStatus ? ` / last status: ${watch.lastStatus}` : "";
+  const error = watch.lastError ? ` / error: ${watch.lastError}` : "";
+  const owner = watch.ownerWorkerId ? ` / worker: ${watch.ownerWorkerId}` : "";
   const lastTriggeredAt = watch.lastTriggeredAt
-    ? ` / 最終通知: ${formatJapanDateTime(watch.lastTriggeredAt)}`
+    ? ` / last triggered: ${formatJapanDateTime(watch.lastTriggeredAt)}`
     : "";
-  const nextRun = watch.enabled ? `次回: ${formatJapanDateTime(watch.nextRunAt)}` : "停止中";
+  const nextRun = watch.enabled ? `next: ${formatJapanDateTime(watch.nextRunAt)}` : "paused";
   return `- ${watch.id}: ${watch.name} — ${formatSchedule(watch.schedule)} / ${nextRun}${owner}${status}${lastTriggeredAt}${error}`;
 }
 
 function formatWatchDetails(watch: WatchTask): string {
-  const nextRun = watch.enabled ? `次回: ${formatJapanDateTime(watch.nextRunAt)}` : "次回: 停止中";
-  const args = watch.args.length === 0 ? "なし" : JSON.stringify(watch.args);
-  const state = watch.state === undefined ? "なし" : JSON.stringify(watch.state);
+  const nextRun = watch.enabled ? `next: ${formatJapanDateTime(watch.nextRunAt)}` : "next: paused";
+  const args = watch.args.length === 0 ? "none" : JSON.stringify(watch.args);
+  const state = watch.state === undefined ? "none" : JSON.stringify(watch.state);
   return [
     `${watch.id}: ${watch.name}`,
-    `スケジュール: ${formatSchedule(watch.schedule)}`,
+    `schedule: ${formatSchedule(watch.schedule)}`,
     nextRun,
-    ...(watch.ownerWorkerId ? [`登録元ワーカー: ${watch.ownerWorkerId}`] : []),
-    `引数: ${args}`,
-    `通知内容: ${watch.message}`,
-    `保存値: ${state}`,
-    "スクリプト:",
+    ...(watch.ownerWorkerId ? [`owner worker: ${watch.ownerWorkerId}`] : []),
+    `args: ${args}`,
+    `message: ${watch.message}`,
+    `state: ${state}`,
+    "script:",
     "```js",
     watch.script,
     "```",

@@ -19,5 +19,5 @@ Process strictly in this order on the target PR (`gh pr view`, `gh pr checks`, `
 
 ## Boundaries
 
-- Never merge a PR (`gh pr merge`) unless the owner explicitly authorized merging.
+- Never merge a PR (`gh pr merge`) unless authorized by the owner or the conversation agent's standing follow-through policy (once checks pass for Klein changes requested by the conversation agent).
 - For ongoing PR monitoring, pair this playbook with `watch_add` / `watch_list` / `watch_delete`.

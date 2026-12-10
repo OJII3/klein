@@ -42,7 +42,7 @@ export function createUserMemoryTools(store: UserMemoryStore, users: DiscordUser
             content: [
               {
                 type: "text",
-                text: `Discordユーザーが見つかりません。discord_id: ${params.discord_id}。まだメッセージを見ていないユーザーは指定できません。`,
+                text: `Discord user not found: ${params.discord_id}. Only users seen in messages can be resolved.`,
               },
             ],
             details: { resolved: false, found: false, discordId: params.discord_id },
@@ -55,7 +55,7 @@ export function createUserMemoryTools(store: UserMemoryStore, users: DiscordUser
             content: [
               {
                 type: "text",
-                text: `ユーザーメモリはまだありません。discord_id: ${user.username}`,
+                text: `No user memory recorded yet for @${user.username}.`,
               },
             ],
             details: {

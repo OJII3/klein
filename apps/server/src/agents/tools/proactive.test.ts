@@ -122,7 +122,7 @@ test("lists follow-ups one line each or reports an empty ledger", async () => {
   const ctx = await createStubExtensionToolContext();
   const emptyTools = createProactiveTools(createCoordinator(), "channel-a", "owner:123");
   const emptyResult = await emptyTools[1].execute("tool-call", {}, undefined, undefined, ctx);
-  assert.equal(textOf(emptyResult), "この会話に追跡中の約束はありません。");
+  assert.equal(textOf(emptyResult), "No follow-ups in this conversation.");
 
   const tools = createProactiveTools(
     createCoordinator({
@@ -159,8 +159,8 @@ test("lists queued signals and dismisses them by id", async () => {
 
   const list = await tools[3].execute("tool-call", {}, undefined, undefined, ctx);
   assert.deepEqual(textOf(list).split("\n"), [
-    "ID: signal-1 / タイトル: 在庫減少 / 話題: 在庫監視 / 要約: 在庫が3個になりました / 緊急度: today",
-    "ID: signal-2 / タイトル: 在庫減少 / 話題: 在庫監視 / 要約: 二つ目 / 緊急度: today",
+    "ID: signal-1 / title: 在庫減少 / topic: 在庫監視 / summary: 在庫が3個になりました / urgency: today",
+    "ID: signal-2 / title: 在庫減少 / topic: 在庫監視 / summary: 二つ目 / urgency: today",
   ]);
   assert.deepEqual(list.details.signals, [
     {
@@ -181,7 +181,7 @@ test("lists queued signals and dismisses them by id", async () => {
 
   const empty = createProactiveTools(createCoordinator(), "channel-a", "owner:123");
   const emptyResult = await empty[3].execute("tool-call", {}, undefined, undefined, ctx);
-  assert.equal(textOf(emptyResult), "この会話に保留中の候補はありません。");
+  assert.equal(textOf(emptyResult), "No queued signals in this conversation.");
 
   const removed = await tools[4].execute(
     "tool-call",
@@ -190,9 +190,9 @@ test("lists queued signals and dismisses them by id", async () => {
     undefined,
     ctx,
   );
-  assert.equal(textOf(removed), "候補を取り下げました。");
+  assert.equal(textOf(removed), "Dismissed signal signal-1.");
   const missing = await tools[4].execute("tool-call", { id: "missing" }, undefined, undefined, ctx);
-  assert.match(textOf(missing), /ありません/u);
+  assert.match(textOf(missing), /Signal not found/u);
   assert.deepEqual(dismissed, [
     { channelId: "channel-a", accessScope: "owner:123", id: "signal-1" },
     { channelId: "channel-a", accessScope: "owner:123", id: "missing" },
@@ -220,7 +220,7 @@ test("closes a follow-up and distinguishes a missing one", async () => {
     undefined,
     ctx,
   );
-  assert.match(textOf(done), /完了/u);
+  assert.match(textOf(done), /done/u);
   assert.deepEqual(closed, [
     { channelId: "channel-a", accessScope: "owner:123", id: "follow-up-1", status: "done" },
   ]);
@@ -232,5 +232,5 @@ test("closes a follow-up and distinguishes a missing one", async () => {
     undefined,
     ctx,
   );
-  assert.match(textOf(missing), /ありません/u);
+  assert.match(textOf(missing), /Follow-up not found/u);
 });

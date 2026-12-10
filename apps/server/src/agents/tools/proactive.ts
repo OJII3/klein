@@ -43,7 +43,7 @@ export function createProactiveTools(
           content: [
             {
               type: "text",
-              text: `約束を登録しました。ID: ${followUp.id} / ${followUp.cadenceLabel}`,
+              text: `Follow-up created. ID: ${followUp.id} / ${followUp.cadenceLabel}`,
             },
           ],
           details: { id: followUp.id, cadenceLabel: followUp.cadenceLabel },
@@ -60,7 +60,7 @@ export function createProactiveTools(
         const followUps = await coordinator.listFollowUps(channelId, accessScope);
         if (followUps.length === 0) {
           return {
-            content: [{ type: "text", text: "この会話に追跡中の約束はありません。" }],
+            content: [{ type: "text", text: "No follow-ups in this conversation." }],
             details: { followUps: [] },
           };
         }
@@ -105,10 +105,8 @@ export function createProactiveTools(
             {
               type: "text",
               text: closed
-                ? `約束 ${params.id} を${
-                    params.status === "done" ? "完了" : "取り下げ"
-                  }にしました。`
-                : `この会話にID ${params.id} の約束はありません。`,
+                ? `Marked follow-up ${params.id} as ${params.status}.`
+                : `Follow-up not found in this conversation: ${params.id}`,
             },
           ],
           details: { id: params.id, closed },
@@ -126,7 +124,7 @@ export function createProactiveTools(
         const signals = await coordinator.listQueuedSignals(channelId, accessScope);
         if (signals.length === 0) {
           return {
-            content: [{ type: "text", text: "この会話に保留中の候補はありません。" }],
+            content: [{ type: "text", text: "No queued signals in this conversation." }],
             details: { signals: [] },
           };
         }
@@ -164,8 +162,8 @@ export function createProactiveTools(
             {
               type: "text",
               text: dismissed
-                ? "候補を取り下げました。"
-                : `この会話にID ${params.id} の候補はありません。`,
+                ? `Dismissed signal ${params.id}.`
+                : `Signal not found in this conversation: ${params.id}`,
             },
           ],
           details: { id: params.id, dismissed },
@@ -178,10 +176,10 @@ export function createProactiveTools(
 function formatSignalLine(signal: ProactiveSignal): string {
   return [
     `ID: ${signal.id}`,
-    `タイトル: ${normalizeInlineText(signal.title)}`,
-    `話題: ${normalizeInlineText(signal.topic)}`,
-    `要約: ${normalizeInlineText(signal.summary)}`,
-    `緊急度: ${signal.urgency}`,
+    `title: ${normalizeInlineText(signal.title)}`,
+    `topic: ${normalizeInlineText(signal.topic)}`,
+    `summary: ${normalizeInlineText(signal.summary)}`,
+    `urgency: ${signal.urgency}`,
   ].join(" / ");
 }
 

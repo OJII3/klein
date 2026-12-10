@@ -106,7 +106,7 @@ export function createPiCodingBackend(options: PiCodingBackendOptions): CodingBa
     sessionDir,
     projectContext: true,
     skillPaths: await resolveCodingProjectSkillPaths(input.project),
-    excludedSkillNames: excludedSkillNamesFor({ browser: false, coding: false }),
+    excludedSkillNames: excludedSkillNamesFor({ browser: false, coding: false }, "coding"),
     ...(input.sessionName ? { sessionName: input.sessionName } : {}),
     ...(input.sessionFile ? { sessionFile: input.sessionFile } : {}),
   });

@@ -185,11 +185,23 @@ export function isSignalExpired(signal: ProactiveSignal, now: number): boolean {
   return signal.expiresAt !== undefined && Date.parse(signal.expiresAt) <= now;
 }
 
+const SIGNAL_SUMMARY_DISPLAY_LIMIT = 240;
+
 export function formatSignal(signal: ProactiveSignal): string {
   const url = signal.evidence?.url !== undefined ? ` ${signal.evidence.url}` : "";
-  return `[${normalizeInlineText(signal.title)}] ${normalizeInlineText(signal.summary)} (${normalizeInlineText(signal.topic)} / ${
+  const summary = truncateDisplayText(
+    normalizeInlineText(signal.summary),
+    SIGNAL_SUMMARY_DISPLAY_LIMIT,
+  );
+  return `[${normalizeInlineText(signal.title)}] ${summary} (${normalizeInlineText(signal.topic)} / ${
     URGENCY_LABELS[signal.urgency]
   })${url}`;
+}
+
+function truncateDisplayText(value: string, limit: number): string {
+  const chars = Array.from(value);
+  if (chars.length <= limit) return value;
+  return `${chars.slice(0, limit).join("")}…`;
 }
 
 function parseEvidence(value: unknown): NonNullable<ProactiveSignal["evidence"]> | undefined {
