@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 
 import { test } from "bun:test";
 import { Check } from "typebox/value";
 
+import { parseJson } from "@shared/type-guards";
 import { ConfigSchema } from "./config-schema";
 
 function createConfig(
   proactivity?: unknown,
   surfaceRewrite?: unknown,
   workerResultTranslate?: unknown,
+  slackDigest?: unknown,
 ): unknown {
   return {
     version: 1,
@@ -24,6 +28,7 @@ function createConfig(
       sharedMemory: { enabled: false },
       ...(proactivity ? { proactivity } : {}),
       minecraft: { enabled: false },
+      ...(slackDigest ? { slackDigest } : {}),
     },
   };
 }
@@ -217,4 +222,35 @@ test("rejects malformed check-in quiet hours", () => {
     ),
     false,
   );
+});
+
+test("accepts slack digest configuration", () => {
+  assert.equal(
+    Check(ConfigSchema, createConfig(undefined, undefined, undefined, { enabled: false })),
+    true,
+  );
+  assert.equal(
+    Check(
+      ConfigSchema,
+      createConfig(undefined, undefined, undefined, {
+        enabled: true,
+        inboxDir: "/home/ojii3/.local/state/slack-watch/digest-outbox",
+      }),
+    ),
+    true,
+  );
+  assert.equal(
+    Check(
+      ConfigSchema,
+      createConfig(undefined, undefined, undefined, { enabled: true, unknown: true }),
+    ),
+    false,
+  );
+});
+
+test("keeps the example config schema-valid", async () => {
+  const example = parseJson(
+    await readFile(resolve(process.cwd(), "config/config.example.json"), "utf8"),
+  );
+  assert.equal(Check(ConfigSchema, example), true);
 });
