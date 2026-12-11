@@ -78,8 +78,12 @@ test("delivers a digest once and deduplicates the same message id", async () => 
   assert.match(text.text, /<slack-digest-items>/u);
   assert.match(text.text, /"quote":"明日の集合は10時です"/u);
   assert.match(text.text, /You are the one who acts on these items\./u);
-  assert.match(text.text, /^やったこと:$/mu);
-  assert.match(text.text, /^判断してほしいこと:$/mu);
+  assert.match(text.text, /in plain prose/u);
+  assert.match(text.text, /no headings, no labels, no bullet lists/u);
+  assert.match(text.text, /what you actually did/u);
+  assert.match(text.text, /what you want the owner to decide/u);
+  assert.doesNotMatch(text.text, /やったこと:/u);
+  assert.doesNotMatch(text.text, /判断してほしいこと:/u);
   assert.match(text.text, /Escalate only what you cannot do, or what needs the owner's decision:/u);
   assert.match(
     text.text,
