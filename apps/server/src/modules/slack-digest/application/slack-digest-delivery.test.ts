@@ -75,9 +75,13 @@ test("delivers a digest once and deduplicates the same message id", async () => 
   const text = item.event.content[0];
   assert.equal(text?.type, "text");
   if (text?.type !== "text") throw new Error("expected text content");
-  assert.match(text.text, /already posted this digest/u);
+  assert.match(text.text, /posted this digest in this channel as message 123456789012345678/u);
   assert.match(text.text, /<slack-digest-items>/u);
   assert.match(text.text, /"quote":"明日の集合は10時です"/u);
+  assert.match(
+    text.text,
+    /You cannot post to Slack from this turn, so an item that needs a Slack reply goes into the result as something still waiting\./u,
+  );
 
   assert.equal(await inbox.claimNext(conversationKey), undefined);
   assert.deepEqual(await readdir(join(temp.path, "processed")), ["123456789012345678.json"]);
