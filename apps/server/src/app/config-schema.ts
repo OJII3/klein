@@ -268,6 +268,14 @@ const VoiceChatConfigurationSchema = Type.Object(
   { additionalProperties: false },
 );
 
+const SlackDigestConfigurationSchema = Type.Object(
+  {
+    enabled: Type.Boolean(),
+    inboxDir: Type.Optional(Type.String({ minLength: 1 })),
+  },
+  { additionalProperties: false },
+);
+
 const ProfileNameSchema = Type.String({
   minLength: 1,
   pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$",
@@ -338,6 +346,7 @@ export const ConfigSchema = Type.Object(
         webui: Type.Optional(WebUiConfigurationSchema),
         tts: Type.Optional(TtsConfigurationSchema),
         voiceChat: Type.Optional(VoiceChatConfigurationSchema),
+        slackDigest: Type.Optional(SlackDigestConfigurationSchema),
       },
       { additionalProperties: false },
     ),

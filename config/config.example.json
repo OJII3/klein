@@ -148,6 +148,9 @@
         "provider": "cloudflare-workers-ai",
         "model": "@cf/cloudflare/clef-flash"
       }
+    },
+    "slackDigest": {
+      "enabled": false
     }
   }
 }

@@ -118,6 +118,9 @@ import { PiSkillReader } from "@modules/webui/infrastructure/pi-skill-reader";
 import { PiToolUsageReader } from "@modules/webui/infrastructure/pi-tool-usage-reader";
 import { ProactivityStoreReader } from "@modules/webui/infrastructure/proactivity-store-reader";
 import { Sbv2Tts } from "@modules/tts/infrastructure/sbv2-tts";
+import { SlackDigestDelivery } from "@modules/slack-digest/application/slack-digest-delivery";
+import { resolveSlackDigestConfig } from "@modules/slack-digest/application/slack-digest-config";
+import { FileSlackDigestSpool } from "@modules/slack-digest/infrastructure/file-slack-digest-spool";
 import { WebSocketAsrClient } from "@modules/asr/infrastructure/websocket-asr-client";
 import { FileScheduledTaskStore } from "@modules/scheduling/infrastructure/file-scheduled-task-store";
 import { QuickJsWatchCheckRunner } from "@modules/scheduling/infrastructure/quickjs-watch-check-runner";
@@ -158,6 +161,7 @@ type WorkerCommandRunner = (
 export async function bootstrapApplication(): Promise<void> {
   const { sessionMode } = parseCliOptions(process.argv.slice(2));
   const config = await loadConfig();
+  const slackDigestConfig = resolveSlackDigestConfig(config.features.slackDigest);
   const profile = await loadProfile(config.profile);
   const logDirectory = resolveLogDirectory(config);
   const logger = createLogger({ filePath: createLogFilePath(logDirectory) });
@@ -882,6 +886,22 @@ export async function bootstrapApplication(): Promise<void> {
       ? { workerResultTranslateTargetLanguage: workerResultTranslateConfig.targetLanguage }
       : {}),
   });
+  const slackDigestDelivery =
+    slackDigestConfig && ownerUserId
+      ? new SlackDigestDelivery({
+          spool: new FileSlackDigestSpool(slackDigestConfig.inboxDir),
+          operatingState: discordOperatingState,
+          ownerUserId,
+          promptEvent: (input) => agentCoordinator.promptEvent(input),
+          logger,
+        })
+      : undefined;
+  if (slackDigestConfig && !ownerUserId) {
+    logger.warn(
+      { event: "slack_digest_owner_missing" },
+      "Slack digest delivery is disabled because no owner Discord user is configured",
+    );
+  }
   const proactiveCheckInCoordinator =
     proactivityConfig.checkIns.enabled && ownerUserId
       ? new ProactiveCheckInCoordinator({
@@ -1165,15 +1185,26 @@ export async function bootstrapApplication(): Promise<void> {
         );
       });
   };
+  const runSlackDigestDelivery = (): void => {
+    if (!slackDigestDelivery) return;
+    void slackDigestDelivery.deliver().catch((error: unknown) => {
+      logger.warn(
+        { err: error, event: "slack_digest_check_failed" },
+        "Failed to check slack-watch digests",
+      );
+    });
+  };
   void agentCoordinator.deliverDueTasks();
   void agentCoordinator.deliverDueDigests();
   runInitiativeGoalDelivery();
   runInitiativePlan();
   runProactiveCheckIns();
+  runSlackDigestDelivery();
   scheduledTaskCheckInterval = setInterval(() => {
     void agentCoordinator.deliverDueTasks();
     void agentCoordinator.deliverDueDigests();
     runInitiativeGoalDelivery();
+    runSlackDigestDelivery();
   }, SCHEDULED_TASK_CHECK_INTERVAL_MS);
   initiativePlanInterval = setInterval(runInitiativePlan, INITIATIVE_PLAN_CHECK_INTERVAL_MS);
   proactiveCheckInInterval = setInterval(runProactiveCheckIns, PROACTIVE_CHECK_IN_INTERVAL_MS);
