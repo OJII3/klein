@@ -29,7 +29,6 @@ function createDigestFile(): string {
         speaker: "Megu TOKINOYA",
         at: "12/11 23:10",
         quote: "明日の集合は10時です",
-        action: "カレンダーに追加する",
       },
     ],
   });
@@ -82,6 +81,7 @@ test("delivers a digest once and deduplicates the same message id", async () => 
     text.text,
     /You cannot post to Slack from this turn, so an item that needs a Slack reply goes into the result as something still waiting\./u,
   );
+  assert.match(text.text, /only if you actually did something/u);
 
   assert.equal(await inbox.claimNext(conversationKey), undefined);
   assert.deepEqual(await readdir(join(temp.path, "processed")), ["123456789012345678.json"]);

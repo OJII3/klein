@@ -16,7 +16,6 @@ function createDigest(overrides: Record<string, unknown> = {}): unknown {
         at: "12/11 23:10",
         quote: "明日の集合は10時です",
         read: "了解",
-        action: "カレンダーに追加する",
       },
     ],
     ...overrides,
@@ -28,7 +27,6 @@ test("accepts a complete digest", () => {
   assert.equal(digest.version, 1);
   assert.equal(digest.items.length, 1);
   assert.equal(digest.items[0]?.quote, "明日の集合は10時です");
-  assert.equal(digest.items[0]?.action, "カレンダーに追加する");
 });
 
 test("accepts an empty item list and optional item fields", () => {
@@ -39,7 +37,6 @@ test("accepts an empty item list and optional item fields", () => {
     }),
   );
   assert.equal(digest.items[0]?.read, undefined);
-  assert.equal(digest.items[0]?.action, undefined);
 });
 
 test("rejects a wrong version", () => {
@@ -79,15 +76,6 @@ test("rejects malformed items", () => {
   assert.throws(
     () => parseSlackDigest(createDigest({ items: [{ channel: "c", speaker: "s", at: "a" }] })),
     /items\[0\]\.quote/u,
-  );
-  assert.throws(
-    () =>
-      parseSlackDigest(
-        createDigest({
-          items: [{ channel: "c", speaker: "s", at: "a", quote: "q", action: 1 }],
-        }),
-      ),
-    /items\[0\]\.action/u,
   );
   assert.throws(
     () =>

@@ -6,7 +6,6 @@ export interface SlackDigestItem {
   readonly at: string;
   readonly quote: string;
   readonly read?: string;
-  readonly action?: string;
 }
 
 export interface SlackDigest {
@@ -84,7 +83,6 @@ function parseItem(value: unknown, index: number): SlackDigestItem {
     at: requireItemString(value, index, "at"),
     quote,
     ...optionalItemString(value, index, "read"),
-    ...optionalItemString(value, index, "action"),
   };
 }
 
