@@ -66,6 +66,19 @@ test("rejects check-in times outside a valid 24-hour clock", () => {
   }
 });
 
+test("accepts a local OpenAI-compatible provider for the conversation model", () => {
+  assert.equal(
+    Check(ConfigSchema, {
+      version: 1,
+      llm: { provider: "local-qwen", model: "qwen4-35b-a3b-ud-iq4_xs" },
+      runtime: { agentDir: "/tmp/klein-agent" },
+      discord: { access: { default: "deny", directMessages: "deny" } },
+      features: { sharedMemory: { enabled: false }, minecraft: { enabled: false } },
+    }),
+    true,
+  );
+});
+
 test("accepts a surface rewrite model block", () => {
   assert.equal(
     Check(
