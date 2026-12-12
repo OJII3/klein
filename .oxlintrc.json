@@ -69,8 +69,15 @@
           {
             "patterns": [
               {
-                "group": ["**/ports/**", "**/application/**", "**/infrastructure/**"],
-                "message": "domain layer must not import ports, application, or infrastructure"
+                "group": [
+                  "**/ports/**",
+                  "**/application/**",
+                  "**/infrastructure/**",
+                  "@app/**",
+                  "@agents/**",
+                  "@runtime/**"
+                ],
+                "message": "domain layer must not import ports, application, infrastructure, app, agents, or runtime"
               }
             ]
           }
@@ -85,8 +92,14 @@
           {
             "patterns": [
               {
-                "group": ["**/application/**", "**/infrastructure/**"],
-                "message": "ports layer must not import application or infrastructure"
+                "group": [
+                  "**/application/**",
+                  "**/infrastructure/**",
+                  "@app/**",
+                  "@agents/**",
+                  "@runtime/**"
+                ],
+                "message": "ports layer must not import application, infrastructure, app, agents, or runtime"
               }
             ]
           }

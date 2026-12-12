@@ -76,6 +76,10 @@ export class SlackAgent implements ConversationAgent {
     return this.runtime.compactForHandoff?.();
   }
 
+  isSessionBlocked(): boolean {
+    return this.runtime.isSessionBlocked?.() ?? false;
+  }
+
   dispose(): void {
     this.runtime.dispose();
   }

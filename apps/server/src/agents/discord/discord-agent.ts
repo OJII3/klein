@@ -139,6 +139,10 @@ export class DiscordAgent implements DiscordConversationAgent {
     return this.runtime.compactForHandoff?.();
   }
 
+  isSessionBlocked(): boolean {
+    return this.runtime.isSessionBlocked?.() ?? false;
+  }
+
   abort(): Promise<void> {
     return this.runtime.abort?.() ?? Promise.resolve();
   }

@@ -15,7 +15,7 @@ import { ChannelSessionManager } from "./channel-session-manager";
 
 function createHarness(
   initialState: ChannelSessionState,
-  options: { readonly withAccessPolicy?: boolean } = {},
+  options: { readonly withAccessPolicy?: boolean; readonly blockedFirstAgent?: boolean } = {},
 ) {
   const events: string[] = [];
   const createdScopes: (string | undefined)[] = [];
@@ -83,7 +83,10 @@ function createHarness(
       createdScopes.push(accessScope);
       const label = agentCount++ === 0 ? "old" : "new";
       events.push(`create:${label}`);
-      assert.equal(handoffContext, label === "new" ? "handoff summary" : undefined);
+      assert.equal(
+        handoffContext,
+        label === "new" && options.blockedFirstAgent !== true ? "handoff summary" : undefined,
+      );
       const agent: ConversationAgent = {
         async prompt() {},
         async promptEvent() {},
@@ -91,6 +94,9 @@ function createHarness(
         compactForHandoff() {
           events.push(`compact:${label}`);
           return label === "old" ? Promise.resolve("handoff summary") : undefined;
+        },
+        isSessionBlocked() {
+          return options.blockedFirstAgent === true && label === "old";
         },
         dispose() {
           events.push(`dispose:${label}`);
@@ -161,6 +167,34 @@ test("runTurn rotates, clears handoff, and saves state around the turn in order"
     assert.equal(harness.savedStates[0]?.handoffContext, "handoff summary");
     assert.equal(harness.savedStates[1]?.handoffContext, undefined);
     assert.equal(harness.savedStates[2]?.sessionKey, expectedSessionKey);
+  } finally {
+    await harness.manager.dispose();
+  }
+});
+
+test("runTurn resets a session blocked by provider HTTP 400 instead of failing every turn", async () => {
+  const conversationKey: ConversationKey = { kind: "discord", channelId: "channel-a" };
+  const harness = createHarness(createState(), { blockedFirstAgent: true });
+
+  try {
+    await harness.manager.runTurn(conversationKey, "public", async (_agent, state) => {
+      harness.events.push("turn");
+      assert.equal(state.handoffContext, undefined);
+      assert.match(state.sessionKey, /:reset:\d+$/u);
+      harness.completeTurn();
+    });
+
+    assert.deepEqual(harness.events, [
+      "resolve",
+      "create:old",
+      "save:before-turn",
+      "dispose:old",
+      "create:new",
+      "save:before-turn",
+      "turn",
+      "save:finally",
+    ]);
+    assert.notEqual(harness.savedStates[0]?.sessionKey, "discord-channel:channel-a");
   } finally {
     await harness.manager.dispose();
   }

@@ -7,6 +7,7 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { TURN_MARKER_CUSTOM_TYPE } from "@agents/core/agent-turn";
 import { SURFACE_TEXT_REWRITE_CUSTOM_TYPE } from "@agents/core/surface-text-rewriter";
 import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@agents/core/worker-result-translation";
+import { TURN_CONTEXT_CUSTOM_TYPE } from "@runtime/pi/pi-turn-context";
 import { createPiSessionManager } from "@runtime/pi/pi-agent-runtime";
 import { PiSessionReader } from "./pi-session-reader";
 import { createTempDir } from "../../../testing/temp-dir";
@@ -86,6 +87,9 @@ test("lists and reads Pi sessions without exposing image data", async () => {
     eventId: "event-1",
     phase: "started",
   });
+  sessionManager.appendCustomEntry(TURN_CONTEXT_CUSTOM_TYPE, {
+    content: "<user-memory>\nsecret preference\n</user-memory>",
+  });
 
   const secondSessionManager = createPiSessionManager(
     agentDirectory,
@@ -138,6 +142,14 @@ test("lists and reads Pi sessions without exposing image data", async () => {
   assert.equal(detail.items.length, 3);
   assert.equal(
     detail.items.some((item) => item.summary === TURN_MARKER_CUSTOM_TYPE),
+    false,
+  );
+  assert.equal(
+    detail.items.some((item) => item.summary === TURN_CONTEXT_CUSTOM_TYPE),
+    false,
+  );
+  assert.equal(
+    detail.items.some((item) => JSON.stringify(item.content ?? "").includes("secret preference")),
     false,
   );
   assert.equal(detail.items[0]?.role, "user");

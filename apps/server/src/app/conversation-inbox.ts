@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { link, mkdir, readdir, rename, unlink, writeFile } from "node:fs/promises";
+import { link, mkdir, readdir, unlink, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import type { AgentEvent, AgentEventContent } from "@agents/core/agent-event";
@@ -10,6 +10,7 @@ import type {
   DiscordUser,
 } from "@modules/discord/domain/discord-message";
 import { parseAccessScope, type AccessScope } from "@shared/access";
+import { writeFileAtomic } from "@shared/atomic-file";
 import {
   isConversationKey,
   isSameConversationKey,
@@ -177,10 +178,7 @@ export class ConversationInbox implements ConversationInboxStore {
 
   private async write(item: InboxItem): Promise<void> {
     const targetPath = this.getItemPath(item.conversationKey, item.id);
-    await mkdir(this.getConversationDirectory(item.conversationKey), { recursive: true });
-    const temporaryPath = this.getTemporaryPath(targetPath);
-    await writeFile(temporaryPath, serializeItem(item), "utf8");
-    await rename(temporaryPath, targetPath);
+    await writeFileAtomic(targetPath, serializeItem(item));
   }
 
   private getConversationDirectory(conversationKey: ConversationKey): string {

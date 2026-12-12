@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 
+import { writeFileAtomic } from "@shared/atomic-file";
 import { readJsonRecord } from "@shared/record-file";
 import { isFileNotFound } from "@shared/type-guards";
 
@@ -100,10 +100,7 @@ export class FileScheduledTaskStore implements ScheduledTaskStore {
 
   private async write(task: ScheduledTask): Promise<void> {
     const path = this.getFilePath(task.id);
-    const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
-    await mkdir(this.directory, { recursive: true });
-    await writeFile(temporaryPath, `${JSON.stringify(task, null, 2)}\n`, "utf8");
-    await rename(temporaryPath, path);
+    await writeFileAtomic(path, `${JSON.stringify(task, null, 2)}\n`);
   }
 
   private getFilePath(taskId: string): string {

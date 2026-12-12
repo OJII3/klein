@@ -1,9 +1,9 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readdir, rename, unlink, writeFile } from "node:fs/promises";
+import { readdir, unlink } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import type { WorkerResult, WorkerScope, WorkerStatus } from "@agents/core/worker-agent";
 import { parseAccessScope } from "@shared/access";
+import { writeFileAtomic } from "@shared/atomic-file";
 import { isConversationKey } from "@shared/conversation-key";
 import { readJsonRecord } from "@shared/record-file";
 import { isFileNotFound, isRecord } from "@shared/type-guards";
@@ -49,11 +49,7 @@ export class FileWorkerStore implements WorkerStore {
   }
 
   async save(worker: StoredWorker): Promise<void> {
-    await mkdir(this.directory, { recursive: true });
-    const filePath = this.getFilePath(worker.id);
-    const temporaryPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
-    await writeFile(temporaryPath, `${JSON.stringify(worker, null, 2)}\n`, "utf8");
-    await rename(temporaryPath, filePath);
+    await writeFileAtomic(this.getFilePath(worker.id), `${JSON.stringify(worker, null, 2)}\n`);
   }
 
   async delete(id: string): Promise<void> {

@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 
+import { writeFileAtomic } from "@shared/atomic-file";
 import { isFileNotFound, isRecord } from "@shared/type-guards";
 
 import {
@@ -50,14 +50,7 @@ export class FileDiscordUserStore implements DiscordUserStore {
       version: 1,
       users,
     };
-    await mkdir(dirname(this.filePath), { recursive: true });
-    const temporaryPath = `${this.filePath}.${randomUUID()}.tmp`;
-    try {
-      await writeFile(temporaryPath, `${JSON.stringify(document, null, 2)}\n`, "utf8");
-      await rename(temporaryPath, this.filePath);
-    } finally {
-      await unlink(temporaryPath).catch(() => undefined);
-    }
+    await writeFileAtomic(this.filePath, `${JSON.stringify(document, null, 2)}\n`);
   }
 }
 

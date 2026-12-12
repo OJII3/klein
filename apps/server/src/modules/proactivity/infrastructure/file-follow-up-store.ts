@@ -1,8 +1,8 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import type { AccessScope } from "@shared/access";
+import { writeFileAtomic } from "@shared/atomic-file";
 import { readJsonRecord } from "@shared/record-file";
 import { isFileNotFound } from "@shared/type-guards";
 
@@ -80,10 +80,7 @@ export class FileFollowUpStore implements FollowUpStore {
 
   private async write(followUp: FollowUp): Promise<void> {
     const path = this.getFilePath(followUp.id);
-    const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
-    await mkdir(this.directory, { recursive: true });
-    await writeFile(temporaryPath, `${JSON.stringify(followUp, null, 2)}\n`, "utf8");
-    await rename(temporaryPath, path);
+    await writeFileAtomic(path, `${JSON.stringify(followUp, null, 2)}\n`);
   }
 
   private getFilePath(id: string): string {

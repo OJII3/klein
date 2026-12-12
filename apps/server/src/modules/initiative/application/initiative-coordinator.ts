@@ -283,7 +283,7 @@ export class InitiativeCoordinator {
 
   async createGoalFromConversation(input: ConversationGoalInput): Promise<InitiativeGoal> {
     if (input.accessScope === "public") {
-      throw new Error("公開チャンネルでは Goal を作成できません。");
+      throw new Error("Goals cannot be created in public channels.");
     }
     const now = input.now ?? this.now();
     const goals = await this.options.goalStore.listForScope(input.channelId, input.accessScope);
@@ -310,7 +310,7 @@ export class InitiativeCoordinator {
       },
     );
     if (decision.action === "reject") {
-      throw new Error(`Goal を作成しませんでした: ${decision.reason}`);
+      throw new Error(`Goal was not created: ${decision.reason}`);
     }
 
     const goal = this.buildGoal({

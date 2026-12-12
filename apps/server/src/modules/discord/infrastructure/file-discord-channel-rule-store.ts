@@ -1,6 +1,8 @@
-import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
-import { dirname, resolve } from "node:path";
+import { readFile, unlink } from "node:fs/promises";
+import { resolve } from "node:path";
+
+import { writeFileAtomic } from "@shared/atomic-file";
+import { isFileNotFound } from "@shared/type-guards";
 
 import type { DiscordChannelRuleStore } from "../ports/discord-channel-rule-store";
 
@@ -27,14 +29,7 @@ export class FileDiscordChannelRuleStore implements DiscordChannelRuleStore {
       return;
     }
 
-    await mkdir(dirname(filePath), { recursive: true });
-    const temporaryPath = `${filePath}.${randomUUID()}.tmp`;
-    try {
-      await writeFile(temporaryPath, normalizedRule, "utf8");
-      await rename(temporaryPath, filePath);
-    } finally {
-      await unlink(temporaryPath).catch(() => undefined);
-    }
+    await writeFileAtomic(filePath, normalizedRule);
   }
 
   private getFilePath(guildId: string, channelId: string): string {
@@ -44,8 +39,4 @@ export class FileDiscordChannelRuleStore implements DiscordChannelRuleStore {
       `${encodeURIComponent(channelId)}.txt`,
     );
   }
-}
-
-function isFileNotFound(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ENOENT";
 }

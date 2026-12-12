@@ -1,8 +1,8 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readdir, rename, writeFile } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import type { AccessScope } from "@shared/access";
+import { writeFileAtomic } from "@shared/atomic-file";
 import { readJsonRecord } from "@shared/record-file";
 import { isFileNotFound } from "@shared/type-guards";
 
@@ -105,10 +105,7 @@ export class FileProactiveSignalStore implements ProactiveSignalStore {
 
   private async write(signal: ProactiveSignal): Promise<void> {
     const path = this.getFilePath(signal.id);
-    const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
-    await mkdir(this.directory, { recursive: true });
-    await writeFile(temporaryPath, `${JSON.stringify(signal, null, 2)}\n`, "utf8");
-    await rename(temporaryPath, path);
+    await writeFileAtomic(path, `${JSON.stringify(signal, null, 2)}\n`);
   }
 
   private getFilePath(id: string): string {

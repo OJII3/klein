@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { readFile, readdir, stat, unlink } from "node:fs/promises";
+import { join, resolve } from "node:path";
 
+import { writeFileAtomic } from "@shared/atomic-file";
 import { isFileNotFound } from "@shared/type-guards";
 
 import {
@@ -56,14 +56,7 @@ export class MarkdownSharedMemoryStore implements SharedMemoryStore {
     }
 
     const filePath = this.filePath(guildId, scope);
-    await mkdir(dirname(filePath), { recursive: true });
-    const temporaryPath = `${filePath}.${randomUUID()}.tmp`;
-    try {
-      await writeFile(temporaryPath, content, "utf8");
-      await rename(temporaryPath, filePath);
-    } finally {
-      await unlink(temporaryPath).catch(() => undefined);
-    }
+    await writeFileAtomic(filePath, content);
   }
 
   async delete(guildId: string, scope: SharedMemoryScope): Promise<void> {

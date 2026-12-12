@@ -1,10 +1,8 @@
-import { randomUUID } from "node:crypto";
-import { chmod, mkdir, rename, unlink, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
 import { Type } from "typebox";
 import { Check, Errors } from "typebox/value";
 
 import { parseAccessScope } from "@shared/access";
+import { writeFileAtomic } from "@shared/atomic-file";
 import { readJsonRecord } from "@shared/record-file";
 
 import {
@@ -98,18 +96,10 @@ export class FileSecretRequestStore implements SecretRequestStore {
   }
 
   private async persist(): Promise<void> {
-    await mkdir(dirname(this.filePath), { recursive: true, mode: 0o700 });
-    const temporaryPath = `${this.filePath}.${randomUUID()}.tmp`;
-    try {
-      await writeFile(
-        temporaryPath,
-        `${JSON.stringify({ requests: this.list() }, undefined, 2)}\n`,
-        { encoding: "utf8", mode: 0o600 },
-      );
-      await rename(temporaryPath, this.filePath);
-      if (process.platform !== "win32") await chmod(this.filePath, 0o600);
-    } finally {
-      await unlink(temporaryPath).catch(() => undefined);
-    }
+    await writeFileAtomic(
+      this.filePath,
+      `${JSON.stringify({ requests: this.list() }, undefined, 2)}\n`,
+      { mode: 0o600, directoryMode: 0o700 },
+    );
   }
 }

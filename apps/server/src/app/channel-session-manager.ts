@@ -131,8 +131,13 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
 
     try {
       state = await this.ensureConversationState(conversationKey, now, accessScope);
-      state = await this.rotateConversationIfDue(conversationKey, state, now);
-      const agent = await this.getAgent(conversationKey, state);
+      let agent = await this.getAgent(conversationKey, state);
+      if (agent.isSessionBlocked?.() === true) {
+        state = await this.resetBlockedConversation(conversationKey, state, now, agent);
+      } else {
+        state = await this.rotateConversationIfDue(conversationKey, state, now);
+      }
+      agent = await this.getAgent(conversationKey, state);
       state = {
         ...state,
         ...(details.channelName ? { channelName: details.channelName } : {}),
@@ -254,6 +259,37 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
     });
 
     return created;
+  }
+
+  private async resetBlockedConversation(
+    conversationKey: ConversationKey,
+    state: ChannelSessionState,
+    now: number,
+    agent: TAgent,
+  ): Promise<ChannelSessionState> {
+    const rotationBucket = getChannelRotationBucket(now);
+    const sessionKey = createConversationSessionKey(conversationKey, {
+      accessScope: state.accessScope,
+      useAccessScope: !!this.dependencies.accessPolicy,
+      rotationBucket,
+    });
+    const nextState: ChannelSessionState = {
+      ...state,
+      handoffContext: undefined,
+      sessionKey: `${sessionKey}:reset:${now}`,
+      lastRotationDate: rotationBucket,
+      hasActivitySinceRotation: false,
+    };
+    await this.saveConversationState(nextState);
+    agent.dispose();
+    const key = serializeConversationKey(conversationKey);
+    this.agents.delete(key);
+    this.agentSessionKeys.delete(key);
+    this.dependencies.logger.warn(
+      { conversationKey, event: "channel_context_reset_after_provider_400" },
+      "Reset the conversation context because the provider rejected the previous session with HTTP 400",
+    );
+    return nextState;
   }
 
   async rotateConversationIfDue(

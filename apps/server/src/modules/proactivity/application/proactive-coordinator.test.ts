@@ -281,7 +281,7 @@ test("rejects follow-ups for a missing or stopped watcher", async () => {
           subject: "天気を確認する",
           watcher: { kind: "reminder", id: "missing" },
         }),
-        /見つかりません/u,
+        /not found/u,
       );
 
       await assert.rejects(
@@ -291,7 +291,7 @@ test("rejects follow-ups for a missing or stopped watcher", async () => {
           watcher: { kind: "watch", id: "watch-1" },
           subject: " ",
         }),
-        /追跡する内容/u,
+        /subject to follow up on is required/u,
       );
 
       await assert.rejects(
@@ -301,7 +301,7 @@ test("rejects follow-ups for a missing or stopped watcher", async () => {
           subject: "天気を確認する",
           watcher: { kind: "watch", id: "watch-1" },
         }),
-        /停止中/u,
+        /is stopped/u,
       );
     },
     { tasks: [{ ...watchTask, enabled: false }] },
