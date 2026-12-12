@@ -32,3 +32,7 @@ test("reads OpenCode Go usage when the API key is available", () => {
 test("reports no usage when the OpenCode Go API key is missing", () => {
   assert.equal(resolveUsageProvider(createInput({ provider: "opencode-go" })), undefined);
 });
+
+test("reports no usage for local providers", () => {
+  assert.equal(resolveUsageProvider(createInput({ provider: "local-qwen" })), undefined);
+});

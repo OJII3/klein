@@ -21,9 +21,8 @@ export function resolveUsageProvider(
       return input.openCodeGoApiKey
         ? new OpenCodeGoUsageProvider(input.openCodeGoApiKey)
         : undefined;
-    default: {
-      const exhaustive: never = input.provider;
-      throw new Error(`Unsupported LLM provider: ${String(exhaustive)}`);
-    }
+    default:
+      // Why: local and third-party OpenAI-compatible providers expose no usage limit.
+      return undefined;
   }
 }

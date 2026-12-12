@@ -152,16 +152,8 @@
       "required": ["provider", "model"],
       "properties": {
         "provider": {
-          "anyOf": [
-            {
-              "type": "string",
-              "const": "opencode-go"
-            },
-            {
-              "type": "string",
-              "const": "google"
-            }
-          ]
+          "type": "string",
+          "minLength": 1
         },
         "model": {
           "type": "string",
@@ -219,16 +211,8 @@
           "required": ["provider", "model"],
           "properties": {
             "provider": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "const": "opencode-go"
-                },
-                {
-                  "type": "string",
-                  "const": "google"
-                }
-              ]
+              "type": "string",
+              "minLength": 1
             },
             "model": {
               "type": "string",
@@ -485,16 +469,8 @@
               "required": ["provider", "model"],
               "properties": {
                 "provider": {
-                  "anyOf": [
-                    {
-                      "type": "string",
-                      "const": "opencode-go"
-                    },
-                    {
-                      "type": "string",
-                      "const": "google"
-                    }
-                  ]
+                  "type": "string",
+                  "minLength": 1
                 },
                 "model": {
                   "type": "string",
@@ -615,16 +591,8 @@
               "required": ["provider", "model"],
               "properties": {
                 "provider": {
-                  "anyOf": [
-                    {
-                      "type": "string",
-                      "const": "opencode-go"
-                    },
-                    {
-                      "type": "string",
-                      "const": "google"
-                    }
-                  ]
+                  "type": "string",
+                  "minLength": 1
                 },
                 "model": {
                   "type": "string",
@@ -707,16 +675,8 @@
                   "required": ["provider", "model"],
                   "properties": {
                     "provider": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "const": "opencode-go"
-                        },
-                        {
-                          "type": "string",
-                          "const": "google"
-                        }
-                      ]
+                      "type": "string",
+                      "minLength": 1
                     },
                     "model": {
                       "type": "string",
@@ -994,16 +954,8 @@
               "required": ["provider", "model"],
               "properties": {
                 "provider": {
-                  "anyOf": [
-                    {
-                      "type": "string",
-                      "const": "opencode-go"
-                    },
-                    {
-                      "type": "string",
-                      "const": "google"
-                    }
-                  ]
+                  "type": "string",
+                  "minLength": 1
                 },
                 "model": {
                   "type": "string",

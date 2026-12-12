@@ -46,7 +46,7 @@ const McpPermissionsSchema = Type.Object(
   { additionalProperties: false },
 );
 
-const LlmProviderSchema = Type.Union([Type.Literal("opencode-go"), Type.Literal("google")]);
+const LlmProviderSchema = Type.String({ minLength: 1 });
 
 const SurfaceRewriteModeSchema = Type.Union([
   Type.Literal("before-send"),
