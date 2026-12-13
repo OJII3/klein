@@ -20,6 +20,7 @@ export interface AgentRuntime {
   steer?(turn: AgentTurn): Promise<void>;
   abort?(): Promise<void>;
   compactForHandoff?(): Promise<string>;
+  isSessionBlocked?(): boolean;
   getTurnProgress?(eventId: string): AgentTurnProgress;
   /** Leaves a model-visible note that the turn was interrupted after partial output. */
   markInterrupted?(eventId: string): Promise<void>;

@@ -6,5 +6,6 @@ export interface ConversationAgent {
   steer(turn: AgentTurn): Promise<void>;
   abort?(): Promise<void>;
   compactForHandoff(): Promise<string> | undefined;
+  isSessionBlocked?(): boolean;
   dispose(): void;
 }

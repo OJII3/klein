@@ -70,7 +70,7 @@ import { createEvalFeedbackObserver } from "@runtime/pi/session-eval-store";
 import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
-import { resolveVoiceChatConfig } from "@modules/discord/domain/voice-chat-config";
+import { resolveVoiceChatConfig } from "@modules/discord/application/voice-chat-config";
 import { DiscordJsService } from "@modules/discord/infrastructure/discord-js-service";
 import { FileDiscordAccessRuleStore } from "@modules/discord/infrastructure/file-discord-access-rule-store";
 import { FileDiscordAccessRequestStore } from "@modules/discord/infrastructure/file-discord-access-request-store";
@@ -110,7 +110,7 @@ import {
   resolveLogDirectory,
   resolveWebUiConfig,
   resolveWebUiStaticDirectory,
-} from "@modules/webui/domain/webui-config";
+} from "@modules/webui/infrastructure/webui-config";
 import { startWebUi } from "@modules/webui/infrastructure/elysia-webui-app";
 import { PinoJsonlReader } from "@modules/webui/infrastructure/pino-jsonl-reader";
 import { PiSessionReader } from "@modules/webui/infrastructure/pi-session-reader";
@@ -390,7 +390,7 @@ export async function bootstrapApplication(): Promise<void> {
           logger: slackLogger,
           createAgent: (context) =>
             SlackAgent.create(piAgentFactory, context.message.channelId, slackSystemPrompt, {
-              sessionKey: slackConversationKey(context.message),
+              sessionKey: context.sessionKey ?? slackConversationKey(context.message),
               tools: (_toolContext, hooks) =>
                 createSlackAgentTools({
                   replier: slackReplier,

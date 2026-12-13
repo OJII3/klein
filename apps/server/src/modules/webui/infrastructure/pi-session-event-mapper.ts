@@ -3,6 +3,7 @@ import type { SessionEntry, SessionInfo } from "@earendil-works/pi-coding-agent"
 import { TURN_MARKER_CUSTOM_TYPE } from "@agents/core/agent-turn";
 import { SURFACE_TEXT_REWRITE_CUSTOM_TYPE } from "@agents/core/surface-text-rewriter";
 import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@agents/core/worker-result-translation";
+import { TURN_CONTEXT_CUSTOM_TYPE } from "@runtime/pi/pi-turn-context";
 import { parseDiscordChannelId } from "@shared/discord-channel-session-key";
 import { isRecord } from "@shared/type-guards";
 import type {
@@ -15,7 +16,7 @@ import type {
 
 const FIRST_MESSAGE_MAX_LENGTH = 240;
 const EVENT_SUMMARY_MAX_LENGTH = 500;
-const HIDDEN_CUSTOM_TYPES = new Set([TURN_MARKER_CUSTOM_TYPE]);
+const HIDDEN_CUSTOM_TYPES = new Set([TURN_MARKER_CUSTOM_TYPE, TURN_CONTEXT_CUSTOM_TYPE]);
 
 export function isHiddenSessionEntry(entry: SessionEntry): boolean {
   return entry.type === "custom" && HIDDEN_CUSTOM_TYPES.has(entry.customType);

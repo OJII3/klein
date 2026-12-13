@@ -2,6 +2,8 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSyn
 import { dirname, resolve } from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
+import { getErrorCode, isFileNotFound } from "@shared/type-guards";
+
 const KEY_BYTES = 32;
 const IV_BYTES = 12;
 const ALGORITHM = "aes-256-gcm";
@@ -92,19 +94,6 @@ export function secretAdditionalData(userId: string, service: string): string {
   return `${userId}\u0000${service}\u0000${ALGORITHM}`;
 }
 
-function isFileNotFound(error: unknown): boolean {
-  return isErrorCode(error, "ENOENT");
-}
-
 function isAlreadyExists(error: unknown): boolean {
-  return isErrorCode(error, "EEXIST");
-}
-
-function isErrorCode(error: unknown, code: string): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { readonly code?: unknown }).code === code
-  );
+  return getErrorCode(error) === "EEXIST";
 }

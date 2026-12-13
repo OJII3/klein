@@ -1,7 +1,6 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, rename, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 
+import { writeFileAtomic } from "@shared/atomic-file";
 import { readJsonRecord } from "@shared/record-file";
 
 import {
@@ -26,9 +25,6 @@ export class FileProactiveCheckInStateStore implements ProactiveCheckInStateStor
   }
 
   async save(state: ProactiveCheckInState): Promise<void> {
-    const temporaryPath = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
-    await mkdir(dirname(this.filePath), { recursive: true });
-    await writeFile(temporaryPath, `${JSON.stringify(state, null, 2)}\n`, "utf8");
-    await rename(temporaryPath, this.filePath);
+    await writeFileAtomic(this.filePath, `${JSON.stringify(state, null, 2)}\n`);
   }
 }

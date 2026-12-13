@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readdir, rename, writeFile } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
+import { writeFileAtomic } from "@shared/atomic-file";
 import {
   isConversationKey,
   serializeConversationKey,
@@ -140,11 +140,10 @@ export class FileChannelSessionStateStore implements ChannelSessionStateStore {
     };
 
     this.save = async (state: ChannelSessionState): Promise<void> => {
-      await mkdir(directory, { recursive: true });
-      const filePath = getFilePath(state.conversationKey);
-      const temporaryPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
-      await writeFile(temporaryPath, `${JSON.stringify(state, null, 2)}\n`, "utf8");
-      await rename(temporaryPath, filePath);
+      await writeFileAtomic(
+        getFilePath(state.conversationKey),
+        `${JSON.stringify(state, null, 2)}\n`,
+      );
     };
   }
 }

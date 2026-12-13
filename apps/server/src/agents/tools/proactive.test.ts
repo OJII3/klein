@@ -100,7 +100,7 @@ test("creates follow-ups and reports the watcher cadence", async () => {
   const failing = createProactiveTools(
     createCoordinator({
       async createFollowUp() {
-        throw new Error("指定した追跡対象がこの会話に見つかりません。");
+        throw new Error("The requested watch target was not found in this conversation.");
       },
     }),
     "channel-a",
@@ -114,7 +114,7 @@ test("creates follow-ups and reports the watcher cadence", async () => {
       undefined,
       ctx,
     ),
-    /見つかりません/u,
+    /was not found/u,
   );
 });
 

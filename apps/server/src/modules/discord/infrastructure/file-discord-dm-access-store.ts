@@ -1,9 +1,7 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
 import { Type } from "typebox";
 import { Check, Errors } from "typebox/value";
 
+import { writeFileAtomic } from "@shared/atomic-file";
 import { readJsonRecord } from "@shared/record-file";
 
 import type { DiscordDmAccessDecision } from "../domain/discord-access-policy";
@@ -71,18 +69,10 @@ export class FileDiscordDmAccessStore implements DiscordDmAccessStore {
   }
 
   private async persist(): Promise<void> {
-    await mkdir(dirname(this.filePath), { recursive: true });
-    const temporaryPath = `${this.filePath}.${randomUUID()}.tmp`;
-    try {
-      await writeFile(
-        temporaryPath,
-        `${JSON.stringify({ users: Object.fromEntries(this.users) }, undefined, 2)}\n`,
-        "utf8",
-      );
-      await rename(temporaryPath, this.filePath);
-    } finally {
-      await unlink(temporaryPath).catch(() => undefined);
-    }
+    await writeFileAtomic(
+      this.filePath,
+      `${JSON.stringify({ users: Object.fromEntries(this.users) }, undefined, 2)}\n`,
+    );
   }
 }
 

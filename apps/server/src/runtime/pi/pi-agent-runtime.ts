@@ -697,6 +697,10 @@ export class PiAgentRuntime implements AgentRuntime {
     this.session.dispose();
   }
 
+  isSessionBlocked(): boolean {
+    return this.trace?.isSessionBlocked() ?? false;
+  }
+
   private ensureSessionAvailable(): void {
     if (this.trace?.isSessionBlocked()) {
       throw new Error("Pi session is blocked after the provider returned HTTP 400");

@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { readFile, readdir, unlink } from "node:fs/promises";
+import { join, resolve } from "node:path";
 
+import { writeFileAtomic } from "@shared/atomic-file";
 import {
   isValidDiscordUserId,
   isValidDiscordUsername,
@@ -157,10 +157,7 @@ export class MarkdownUserMemoryStore
       recent: resolveSection(patch.recent, existing?.recent, "recent"),
     };
 
-    await mkdir(dirname(filePath), { recursive: true });
-    const temporaryPath = `${filePath}.${randomUUID()}.tmp`;
-    await writeFile(temporaryPath, renderUserMemory(memory), "utf8");
-    await rename(temporaryPath, filePath);
+    await writeFileAtomic(filePath, renderUserMemory(memory));
     return memory;
   }
 

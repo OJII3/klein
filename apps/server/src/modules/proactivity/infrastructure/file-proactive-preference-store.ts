@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
-import { basename, dirname, resolve } from "node:path";
+import { readFile, readdir } from "node:fs/promises";
+import { basename, resolve } from "node:path";
 
+import { writeFileAtomic } from "@shared/atomic-file";
 import { isFileNotFound } from "@shared/type-guards";
 
 import {
@@ -89,10 +89,7 @@ export class FileProactivePreferenceStore implements ProactivePreferenceStore {
   }
 
   private async write(filePath: string, markdown: string): Promise<void> {
-    await mkdir(dirname(filePath), { recursive: true });
-    const temporaryPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
-    await writeFile(temporaryPath, markdown, "utf8");
-    await rename(temporaryPath, filePath);
+    await writeFileAtomic(filePath, markdown);
   }
 
   private getFilePath(target: ProactivePreferenceTarget): string {

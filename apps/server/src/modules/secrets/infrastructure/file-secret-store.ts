@@ -1,10 +1,10 @@
-import { randomUUID } from "node:crypto";
-import { chmod, mkdir, readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { readdir, readFile, unlink } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { Logger } from "pino";
 import { Type } from "typebox";
 import { Check, Errors } from "typebox/value";
 
+import { writeFileAtomic } from "@shared/atomic-file";
 import type { UserEnvironment } from "@shared/user-environment";
 import { isFileNotFound, isRecord, parseJson } from "@shared/type-guards";
 import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/user-environment";
@@ -115,8 +115,6 @@ export class FileSecretStore implements SecretStore {
 
     const environment = this.resolveEnvironment(userId);
     const directory = this.getDirectory(environment);
-    await mkdir(directory, { recursive: true, mode: 0o700 });
-    if (process.platform !== "win32") await chmod(directory, 0o700);
 
     const file: SecretFile = {
       version: 1,
@@ -134,17 +132,10 @@ export class FileSecretStore implements SecretStore {
     };
 
     const path = this.getFilePath(directory, input.service);
-    const temporaryPath = `${path}.${randomUUID()}.tmp`;
-    try {
-      await writeFile(temporaryPath, `${JSON.stringify(file, undefined, 2)}\n`, {
-        encoding: "utf8",
-        mode: 0o600,
-      });
-      await rename(temporaryPath, path);
-      if (process.platform !== "win32") await chmod(path, 0o600);
-    } finally {
-      await unlink(temporaryPath).catch(() => undefined);
-    }
+    await writeFileAtomic(path, `${JSON.stringify(file, undefined, 2)}\n`, {
+      mode: 0o600,
+      directoryMode: 0o700,
+    });
 
     return toSummary(file);
   }

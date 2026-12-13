@@ -1,8 +1,7 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, rename, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { parseAccessScope, type AccessScope } from "@shared/access";
+import { writeFileAtomic } from "@shared/atomic-file";
 import { readJsonRecord } from "@shared/record-file";
 import { isRecord } from "@shared/type-guards";
 
@@ -23,10 +22,7 @@ export class FilePlannerStateStore implements PlannerStateStore {
 
   async save(state: PlannerState): Promise<void> {
     const path = this.getFilePath(state.channelId, state.accessScope);
-    const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
-    await mkdir(this.directory, { recursive: true });
-    await writeFile(temporaryPath, `${JSON.stringify(state, null, 2)}\n`, "utf8");
-    await rename(temporaryPath, path);
+    await writeFileAtomic(path, `${JSON.stringify(state, null, 2)}\n`);
   }
 
   private getFilePath(channelId: string, accessScope: AccessScope): string {

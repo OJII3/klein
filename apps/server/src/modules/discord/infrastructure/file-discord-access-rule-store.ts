@@ -1,8 +1,9 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
 import { Type } from "typebox";
 import { Check, Errors } from "typebox/value";
+
+import { writeFileAtomic } from "@shared/atomic-file";
+import { isFileNotFound } from "@shared/type-guards";
 
 import type {
   DiscordAccessRuleLevel,
@@ -172,23 +173,11 @@ export class FileDiscordAccessRuleStore implements DiscordAccessRuleStore {
   }
 
   private async persist(): Promise<void> {
-    await mkdir(dirname(this.filePath), { recursive: true });
-    const temporaryPath = `${this.filePath}.${randomUUID()}.tmp`;
-    try {
-      await writeFile(
-        temporaryPath,
-        `${JSON.stringify({ guilds: this.guilds }, undefined, 2)}\n`,
-        "utf8",
-      );
-      await rename(temporaryPath, this.filePath);
-    } finally {
-      await unlink(temporaryPath).catch(() => undefined);
-    }
+    await writeFileAtomic(
+      this.filePath,
+      `${JSON.stringify({ guilds: this.guilds }, undefined, 2)}\n`,
+    );
   }
-}
-
-function isFileNotFound(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
 function omitRecordKey<T>(

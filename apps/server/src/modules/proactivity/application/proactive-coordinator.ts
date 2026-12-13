@@ -390,7 +390,7 @@ export class ProactiveCoordinator {
   }): Promise<FollowUp> {
     const subject = input.subject.trim();
     if (subject.length === 0) {
-      throw new Error("追跡する内容を指定してください。");
+      throw new Error("A subject to follow up on is required.");
     }
 
     const resolvedWatcher = await this.resolveWatcher(
@@ -399,10 +399,10 @@ export class ProactiveCoordinator {
       input.accessScope,
     );
     if (!resolvedWatcher) {
-      throw new Error("指定した追跡対象がこの会話に見つかりません。");
+      throw new Error("The requested watch target was not found in this conversation.");
     }
     if (!resolvedWatcher.active) {
-      throw new Error("指定した watch は停止中です。");
+      throw new Error("The requested watch is stopped.");
     }
 
     const existing = (

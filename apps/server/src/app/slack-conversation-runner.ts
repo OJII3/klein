@@ -10,6 +10,7 @@ interface SlackConversationAgent extends ConversationAgent {
 
 export interface SlackReplyContext {
   message: SlackMessage;
+  sessionKey?: string;
 }
 
 export interface SlackConversationRunnerOptions<TAgent extends SlackConversationAgent> {
@@ -30,7 +31,21 @@ export class SlackConversationRunner<TAgent extends SlackConversationAgent> {
     const current = previous
       .catch(() => undefined)
       .then(async () => {
-        const agent = await this.getAgent(key, message);
+        let agent = await this.getAgent(key, message);
+        if (agent.isSessionBlocked?.() === true) {
+          this.options.logger.warn(
+            { event: "slack_session_reset_after_provider_400" },
+            "Reset the Slack conversation because the provider rejected the previous session with HTTP 400",
+          );
+          this.agents.delete(key);
+          this.contexts.delete(key);
+          agent.dispose();
+          agent = await this.getAgent(
+            key,
+            message,
+            `${slackConversationKey(message)}:reset:${Date.now()}`,
+          );
+        }
         await agent.promptMessage(message);
         return undefined;
       });
@@ -63,7 +78,7 @@ export class SlackConversationRunner<TAgent extends SlackConversationAgent> {
     this.queues.clear();
   }
 
-  private getAgent(key: string, message: SlackMessage): Promise<TAgent> {
+  private getAgent(key: string, message: SlackMessage, sessionKey?: string): Promise<TAgent> {
     const existing = this.agents.get(key);
     const context = this.contexts.get(key);
     if (existing && context) {
@@ -71,7 +86,10 @@ export class SlackConversationRunner<TAgent extends SlackConversationAgent> {
       return existing;
     }
 
-    const nextContext: SlackReplyContext = { message };
+    const nextContext: SlackReplyContext = {
+      message,
+      ...(sessionKey ? { sessionKey } : {}),
+    };
     this.contexts.set(key, nextContext);
     const created = this.options.createAgent(nextContext).catch((error: unknown) => {
       this.agents.delete(key);
