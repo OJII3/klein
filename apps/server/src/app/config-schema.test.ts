@@ -13,6 +13,7 @@ function createConfig(
   surfaceRewrite?: unknown,
   workerResultTranslate?: unknown,
   slackDigest?: unknown,
+  worker?: unknown,
 ): unknown {
   return {
     version: 1,
@@ -21,6 +22,7 @@ function createConfig(
       model: "main-model",
       ...(surfaceRewrite === undefined ? {} : { surfaceRewrite }),
       ...(workerResultTranslate === undefined ? {} : { workerResultTranslate }),
+      ...(worker === undefined ? {} : { worker }),
     },
     runtime: { agentDir: "/tmp/klein-agent" },
     discord: { access: { default: "deny", directMessages: "deny" } },
@@ -203,6 +205,50 @@ test("rejects invalid worker result translate configuration", () => {
   ]) {
     assert.equal(
       Check(ConfigSchema, createConfig(undefined, undefined, workerResultTranslate)),
+      false,
+    );
+  }
+});
+
+test("accepts a worker model block", () => {
+  assert.equal(
+    Check(
+      ConfigSchema,
+      createConfig(undefined, undefined, undefined, undefined, {
+        provider: "opencode-go",
+        model: "muse-ember-1.1-free",
+      }),
+    ),
+    true,
+  );
+  assert.equal(
+    Check(
+      ConfigSchema,
+      createConfig(undefined, undefined, undefined, undefined, {
+        provider: "opencode-go",
+        model: "muse-ember-1.1-free",
+        thinkingLevel: "low",
+      }),
+    ),
+    true,
+  );
+});
+
+test("rejects invalid worker model configuration", () => {
+  for (const worker of [
+    {
+      provider: "opencode-go",
+      model: "muse-ember-1.1-free",
+      thinkingLevel: "extreme",
+    },
+    {
+      provider: "opencode-go",
+      model: "muse-ember-1.1-free",
+      unknown: true,
+    },
+  ]) {
+    assert.equal(
+      Check(ConfigSchema, createConfig(undefined, undefined, undefined, undefined, worker)),
       false,
     );
   }

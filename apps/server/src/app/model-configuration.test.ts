@@ -51,6 +51,29 @@ test("collects the models used by the main agent, image, rewrite, worker transla
   ]);
 });
 
+test("collects the worker model when llm.worker is configured", () => {
+  const config = createConfig({
+    llm: {
+      provider: "opencode-go",
+      model: "main-model",
+      worker: { provider: "opencode-go", model: "worker-model", thinkingLevel: "low" },
+      workerResultTranslate: { provider: "local-plamo", model: "plamo-3-translate-8b" },
+    },
+  });
+
+  assert.deepEqual(describeModels(collectModelsInUse(config)), [
+    "opencode-go/main-model",
+    "opencode-go/worker-model",
+    "local-plamo/plamo-3-translate-8b",
+  ]);
+});
+
+test("leaves out the worker model when llm.worker is not configured", () => {
+  const config = createConfig();
+
+  assert.deepEqual(describeModels(collectModelsInUse(config)), ["opencode-go/main-model"]);
+});
+
 test("leaves out models that disabled features would not use", () => {
   const config = createConfig({
     features: {

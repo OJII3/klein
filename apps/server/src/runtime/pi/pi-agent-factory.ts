@@ -103,6 +103,11 @@ export interface PiAgentFactoryOptions {
       readonly thinkingLevel?: NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
     };
   };
+  readonly workerLlm?: {
+    readonly provider: string;
+    readonly model: string;
+    readonly thinkingLevel?: NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
+  };
   readonly surfaceTextRewrite?: {
     readonly provider: string;
     readonly model: string;
@@ -135,6 +140,7 @@ export function createPiAgentFactory({
   agentDir,
   characterName,
   llm,
+  workerLlm,
   logger,
   modelRuntime,
   sessionMode,
@@ -223,11 +229,17 @@ export function createPiAgentFactory({
         );
       }
       const sessionId = sessionManager.getSessionId();
+      const sessionWorkerLlm = options.role.kind === "worker" ? workerLlm : undefined;
+      const sessionThinkingLevel = sessionWorkerLlm
+        ? sessionWorkerLlm.thinkingLevel
+        : llm.thinkingLevel;
       const model = withOpenCodeSessionHeader(
-        withContextWindowRatio(
-          resolveConfiguredModel(llm.provider, llm.model, modelRuntime),
-          llm.contextWindowRatio,
-        ),
+        sessionWorkerLlm
+          ? resolveConfiguredModel(sessionWorkerLlm.provider, sessionWorkerLlm.model, modelRuntime)
+          : withContextWindowRatio(
+              resolveConfiguredModel(llm.provider, llm.model, modelRuntime),
+              llm.contextWindowRatio,
+            ),
         sessionId,
       );
       const sessionImageModel = imageModel
@@ -430,7 +442,7 @@ export function createPiAgentFactory({
         resourceLoader,
         sessionManager,
         settingsManager,
-        thinkingLevel: llm.thinkingLevel,
+        thinkingLevel: sessionThinkingLevel,
         excludeTools: [
           ...(skillReadTool ? [] : ["read"]),
           ...(workerShellTool ? [] : ["bash"]),

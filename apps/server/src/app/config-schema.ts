@@ -83,6 +83,7 @@ const LlmConfigurationSchema = Type.Object(
       ),
     ),
     image: Type.Optional(LlmModelConfigurationSchema),
+    worker: Type.Optional(LlmModelConfigurationSchema),
     surfaceRewrite: Type.Optional(
       Type.Object(
         {
