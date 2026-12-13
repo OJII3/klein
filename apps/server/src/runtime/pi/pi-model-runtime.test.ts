@@ -93,7 +93,7 @@ test("adds the stable session header to OpenCode models", () => {
 });
 
 test("does not add a session header to other providers", () => {
-  const model = resolveConfiguredModel("anthropic", "claude-sonnet-4-5");
+  const model = resolveConfiguredModel("anthropic", "claude-sonnet-4-6");
 
   assert.equal(withOpenCodeSessionHeader(model, "session-123"), model);
 });

@@ -244,6 +244,7 @@ export function createStubExtensionApi(
     sendMessage: () => undefined,
     sendUserMessage: () => undefined,
     appendEntry: () => undefined,
+    appendUsage: () => undefined,
     setSessionName: () => undefined,
     getSessionName: () => undefined,
     setLabel: () => undefined,
