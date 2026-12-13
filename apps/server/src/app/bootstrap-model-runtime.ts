@@ -157,6 +157,7 @@ export async function createModelRuntime(dependencies: ModelRuntimeDependencies)
     agentDir,
     characterName,
     llm,
+    workerLlm: llm.worker,
     surfaceTextRewrite: llm.surfaceRewrite,
     skillsDirectories,
     logger,

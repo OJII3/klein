@@ -29,6 +29,10 @@
       "provider": "opencode-go",
       "model": "deepseek-v4-flash-vision-exp"
     },
+    "worker": {
+      "provider": "opencode-go",
+      "model": "muse-ember-1.1-free"
+    },
     "surfaceRewrite": {
       "provider": "opencode-go",
       "model": "qwen3.8-flash",

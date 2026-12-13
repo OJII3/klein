@@ -28,6 +28,7 @@ export function collectModelsInUse(config: AppConfig): ConfiguredModel[] {
     config.llm,
     config.llm.image,
     config.llm.surfaceRewrite,
+    config.llm.worker,
     config.llm.workerResultTranslate,
     voiceChat?.llm,
     memory.enabled ? memory.llm : undefined,
