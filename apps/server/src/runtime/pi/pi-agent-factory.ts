@@ -1,0 +1,478 @@
+import type { Logger } from "pino";
+
+import {
+  SettingsManager,
+  createAgentSession,
+  type AgentSession,
+  type CreateAgentSessionOptions,
+  type ExtensionFactory,
+  type ModelRuntime,
+  type SessionManager,
+} from "@earendil-works/pi-coding-agent";
+import type { Api, Model } from "@earendil-works/pi-ai";
+
+import type { AgentDefinition } from "@agents/core/agent-definition";
+import type {
+  AgentCreationOptions,
+  AgentFactory,
+  AgentToolContext,
+  AgentToolsFactory,
+} from "@agents/core/agent-factory";
+import type { AgentRuntime } from "@agents/core/agent-runtime";
+import { assertSurfaceToolsAllowed, resolveAgentPolicy } from "@agents/core/agent-role";
+import type { SurfaceTextRewritePrefilter } from "@agents/core/surface-text-rewrite-prefilter";
+import {
+  renderWorkerSecretsSection,
+  renderWorkerDelegationSection,
+} from "@agents/core/worker-agent";
+import { sharedBrowserDisplayManager, type BrowserDisplay } from "@runtime/browser/display";
+import { setPiCodingAgentDir } from "../pi-coding-agent-dir";
+import { accessScopeUserId, parseAccessScope } from "@shared/kernel/access";
+import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/io/user-environment";
+import type { WatchToolCatalog } from "@modules/scheduling/ports/watch-tool";
+import {
+  AGENT_BROWSER_MCP_SERVER_NAME,
+  createAgentBrowserMcpExtension,
+  createAgentBrowserShellEnvironment,
+  enablesAgentBrowser,
+  migrateLegacyAgentBrowserProfile,
+} from "./agent-browser-mcp";
+import { renderWatchToolSection } from "./watch-tool-section";
+import { PiImageAnalyzer } from "./pi-image-analyzer";
+import {
+  resolveConfiguredImageModel,
+  resolveConfiguredModel,
+  withOpenCodeSessionHeader,
+} from "./pi-model-runtime";
+import { PiPlamoSurfaceTextRewriter } from "./pi-plamo-surface-text-rewriter";
+import {
+  DEFAULT_SURFACE_TEXT_REWRITE_CONTEXT_ONLY_TIMEOUT_MS,
+  DEFAULT_SURFACE_TEXT_REWRITE_TIMEOUT_MS,
+  PiSurfaceTextRewriter,
+} from "./pi-surface-text-rewriter";
+import type { PiTool } from "./pi-tool";
+import { PiRuntimeTrace } from "./pi-runtime-trace";
+import { excludedSkillNamesFor } from "./skill-availability";
+import { createSkillReadTool } from "./skill-read-tool";
+import type { SurfaceTextRewriteMode } from "./surface-text-rewrite-extension";
+import { ToolAuthorization, type ToolPermissions } from "./tool-permissions";
+import {
+  createWorkerShellTool,
+  hostHomeDirectory,
+  resolveWorkerShell,
+  workerShellCwd,
+} from "./worker-shell";
+import { createInheritedPiSessionManager, createPiSessionManager } from "./pi-session-manager";
+import { DEFAULT_SKILLS_DIRECTORIES, createResourceLoader } from "./pi-resource-loader";
+import {
+  filterAuthorizedTools,
+  isInitialActiveCustomTool,
+  withWatchToolDeclarations,
+} from "./pi-tool-authorization";
+import { PiAgentRuntime, type PiTurnState } from "./pi-runtime-session";
+import type { SessionMode } from "@shared/contracts/session-mode";
+
+const HANDOFF_CUSTOM_MESSAGE_TYPE = "klein-context-handoff";
+
+const DEFAULT_EXTENSION_TOOL_NAMES = [
+  "codemode",
+  "web_search",
+  "fetch_content",
+  "get_search_content",
+  "tool_search",
+] as const;
+
+export interface PiAgentFactoryOptions {
+  readonly agentDir: string;
+  readonly characterName: string;
+  readonly permissions?: ToolPermissions;
+  readonly skillsDirectories?: readonly string[];
+  readonly modelRuntime: ModelRuntime;
+  readonly sessionMode: SessionMode;
+  readonly llm: {
+    readonly provider: string;
+    readonly model: string;
+    readonly thinkingLevel?: NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
+    readonly contextWindowRatio?: number;
+    readonly compaction?: {
+      readonly backgroundTokens?: number;
+    };
+    readonly image?: {
+      readonly provider: string;
+      readonly model: string;
+      readonly thinkingLevel?: NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
+    };
+  };
+  readonly surfaceTextRewrite?: {
+    readonly provider: string;
+    readonly model: string;
+    readonly thinkingLevel?: NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
+    readonly mode?: SurfaceTextRewriteMode;
+    readonly format?: "json" | "plamo-rewrite";
+    readonly prefilter?: SurfaceTextRewritePrefilter;
+    readonly timeoutMs?: number;
+  };
+  readonly logger: Logger;
+  readonly watchToolCatalog?: WatchToolCatalog;
+  readonly resolveBrowserDisplay?: () => Promise<BrowserDisplay>;
+  readonly extraExtensions?: readonly ExtensionFactory[];
+  readonly onSessionCreated?: (
+    session: AgentSession,
+    context: AgentCreationOptions,
+  ) => (() => void) | void;
+}
+
+export function withContextWindowRatio(model: Model<Api>, ratio?: number): Model<Api> {
+  if (ratio === undefined || ratio === 1) return model;
+
+  return {
+    ...model,
+    contextWindow: Math.max(1, Math.floor(model.contextWindow * ratio)),
+  };
+}
+
+export function createPiAgentFactory({
+  agentDir,
+  characterName,
+  llm,
+  logger,
+  modelRuntime,
+  sessionMode,
+  skillsDirectories = DEFAULT_SKILLS_DIRECTORIES,
+  permissions,
+  surfaceTextRewrite,
+  watchToolCatalog,
+  resolveBrowserDisplay = () => sharedBrowserDisplayManager.ensure(),
+  extraExtensions,
+  onSessionCreated,
+}: PiAgentFactoryOptions): AgentFactory<PiTool> {
+  const resolvedCharacterName = characterName.trim();
+  if (!resolvedCharacterName) {
+    throw new Error("characterName is required");
+  }
+
+  setPiCodingAgentDir(agentDir);
+
+  const imageModel = llm.image
+    ? resolveConfiguredImageModel(llm.image.provider, llm.image.model, modelRuntime)
+    : undefined;
+  const surfaceTextModel = surfaceTextRewrite
+    ? resolveConfiguredModel(surfaceTextRewrite.provider, surfaceTextRewrite.model, modelRuntime)
+    : undefined;
+  const skillReadTool =
+    skillsDirectories.length > 0 ? createSkillReadTool(skillsDirectories) : undefined;
+
+  return {
+    async create(
+      definition: AgentDefinition,
+      createTools: AgentToolsFactory<PiTool>,
+      options: AgentCreationOptions,
+    ): Promise<AgentRuntime> {
+      const trace = new PiRuntimeTrace(
+        logger.child({
+          component: "pi-runtime",
+          role: options.role.kind,
+          sessionKey: options.sessionKey,
+        }),
+      );
+      const linkedUserId = accessScopeUserId(parseAccessScope(options.accessScope));
+      const userEnvironment = linkedUserId
+        ? ensureUserEnvironment(resolveUserEnvironment(agentDir, linkedUserId))
+        : undefined;
+      const workerShell = resolveWorkerShell({
+        role: options.role,
+        ownerFeaturesAllowed: options.ownerFeaturesAllowed === true,
+        environment: userEnvironment,
+        homeDirectory: hostHomeDirectory(),
+      });
+      const sessionCwd = workerShellCwd(workerShell);
+      let sessionManager: SessionManager;
+      if (options.inheritContextFromSessionFile && options.resumeSession !== true) {
+        try {
+          sessionManager = createInheritedPiSessionManager(
+            agentDir,
+            options.sessionKey,
+            sessionCwd,
+            options.role,
+            options.inheritContextFromSessionFile,
+          );
+        } catch (error) {
+          logger.warn(
+            {
+              err: error,
+              event: "session_context_inheritance_failed",
+              sessionKey: options.sessionKey,
+            },
+            "Failed to inherit session context; starting a new session",
+          );
+          sessionManager = createPiSessionManager(
+            agentDir,
+            options.sessionKey,
+            "new",
+            sessionCwd,
+            options.role,
+          );
+        }
+      } else {
+        sessionManager = createPiSessionManager(
+          agentDir,
+          options.sessionKey,
+          options.resumeSession === true ? "resume" : sessionMode,
+          sessionCwd,
+          options.role,
+        );
+      }
+      const sessionId = sessionManager.getSessionId();
+      const model = withOpenCodeSessionHeader(
+        withContextWindowRatio(
+          resolveConfiguredModel(llm.provider, llm.model, modelRuntime),
+          llm.contextWindowRatio,
+        ),
+        sessionId,
+      );
+      const sessionImageModel = imageModel
+        ? withOpenCodeSessionHeader(imageModel, sessionId)
+        : undefined;
+      const imageAnalyzer = sessionImageModel
+        ? new PiImageAnalyzer(modelRuntime, sessionImageModel, llm.image?.thinkingLevel)
+        : undefined;
+      const surfaceTextRewriteMode = surfaceTextRewrite?.mode ?? "before-send";
+      const surfaceTextRewritePrefilter = surfaceTextRewrite?.prefilter ?? "wordlist";
+      const surfaceTextRewriteTimeoutMs =
+        surfaceTextRewrite?.timeoutMs ??
+        (surfaceTextRewriteMode === "context-only"
+          ? DEFAULT_SURFACE_TEXT_REWRITE_CONTEXT_ONLY_TIMEOUT_MS
+          : DEFAULT_SURFACE_TEXT_REWRITE_TIMEOUT_MS);
+      const surfaceTextRewriter = surfaceTextModel
+        ? surfaceTextRewrite?.format === "plamo-rewrite"
+          ? new PiPlamoSurfaceTextRewriter(
+              modelRuntime,
+              withOpenCodeSessionHeader(surfaceTextModel, sessionId),
+              { timeoutMs: surfaceTextRewriteTimeoutMs, prefilter: surfaceTextRewritePrefilter },
+            )
+          : new PiSurfaceTextRewriter(
+              modelRuntime,
+              withOpenCodeSessionHeader(surfaceTextModel, sessionId),
+              {
+                ...(surfaceTextRewrite?.thinkingLevel
+                  ? { thinkingLevel: surfaceTextRewrite.thinkingLevel }
+                  : {}),
+                timeoutMs: surfaceTextRewriteTimeoutMs,
+                prefilter: surfaceTextRewritePrefilter,
+              },
+            )
+        : undefined;
+      const turnState: PiTurnState = {};
+      let agentSession: AgentSession | undefined;
+      const toolContext: AgentToolContext = {
+        ...(imageAnalyzer
+          ? {
+              analyzeImage: (prompt) => {
+                if (trace.isSessionBlocked()) {
+                  throw new Error("Pi session is blocked after the provider returned HTTP 400");
+                }
+                return imageAnalyzer.analyze(prompt);
+              },
+            }
+          : {}),
+        requesterId: () => turnState.requesterId,
+        sessionFilePath: () => agentSession?.sessionManager.getSessionFile(),
+      };
+
+      const authorization = new ToolAuthorization(
+        options.ownerFeaturesAllowed === true ? "owner" : linkedUserId ? "user" : "public",
+        permissions,
+        skillReadTool ? new Set([skillReadTool.name]) : undefined,
+        linkedUserId ? { [AGENT_BROWSER_MCP_SERVER_NAME]: "user" } : undefined,
+      );
+      const sessionBrowserAvailable =
+        enablesAgentBrowser(options.role, linkedUserId) &&
+        authorization.allowsServer(AGENT_BROWSER_MCP_SERVER_NAME);
+      const browserDisplay = sessionBrowserAvailable
+        ? await resolveBrowserDisplay().catch((error: unknown) => {
+            logger.warn(
+              { err: error, event: "browser_display_unavailable" },
+              "The headful browser display is unavailable; browser sessions will run headless. Install Xvfb and restart Klein to enable headful browsing.",
+            );
+            return undefined;
+          })
+        : undefined;
+      const browserProfileDirectory =
+        sessionBrowserAvailable && userEnvironment
+          ? migrateLegacyAgentBrowserProfile(agentDir, userEnvironment)
+          : undefined;
+      const workerShellTool = workerShell
+        ? createWorkerShellTool(
+            workerShell,
+            browserProfileDirectory
+              ? createAgentBrowserShellEnvironment(browserProfileDirectory, browserDisplay?.display)
+              : {},
+          )
+        : undefined;
+      const allowedTools = filterAuthorizedTools(
+        [
+          ...createTools(toolContext),
+          ...(skillReadTool ? [skillReadTool] : []),
+          ...(workerShellTool ? [workerShellTool] : []),
+        ],
+        authorization,
+        { role: options.role, linkedUserId },
+      );
+      const watchToolSection = watchToolCatalog
+        ? renderWatchToolSection(watchToolCatalog, {
+            ownerFeaturesAllowed: options.ownerFeaturesAllowed === true,
+          })
+        : undefined;
+      const customTools = withWatchToolDeclarations(allowedTools, watchToolSection);
+      assertSurfaceToolsAllowed(options.role, customTools);
+      const policy = resolveAgentPolicy(options.role);
+      const surfaceTools = customTools.filter((tool) => tool.surface === true);
+      const hasWatchAdd = customTools.some((tool) => tool.name === "watch_add");
+      const hasWorkerStart = customTools.some((tool) => tool.name === "worker_start");
+      const hasSecretRequest = customTools.some((tool) => tool.name === "secret_request");
+      const hasAuthRequest = customTools.some((tool) => tool.name === "auth_request");
+      const hasVoiceSpeak = surfaceTools.some((tool) => tool.name === "discord_speak");
+      const workerBrowserAvailable =
+        enablesAgentBrowser({ kind: "worker", workerId: "" }, linkedUserId) &&
+        authorization.allowsServer(AGENT_BROWSER_MCP_SERVER_NAME);
+      const workerCodingAvailable =
+        options.ownerFeaturesAllowed === true && authorization.allowsTool("coding_session_start");
+      const workerSecretsAvailable = linkedUserId !== undefined;
+      const sessionCodingAvailable =
+        options.role.kind === "worker" &&
+        customTools.some((tool) => tool.name === "coding_session_start");
+      const excludedSkillNames = excludedSkillNamesFor(
+        {
+          browser: sessionBrowserAvailable,
+          coding: sessionCodingAvailable,
+        },
+        options.role.kind === "worker" ? "worker" : "conversation",
+        { ownerFeaturesAllowed: options.ownerFeaturesAllowed === true },
+      );
+      const delegatedWorkerShell = userEnvironment
+        ? options.ownerFeaturesAllowed === true
+          ? "host"
+          : "sandbox"
+        : undefined;
+      const workerDelegationSection =
+        hasWorkerStart && !hasVoiceSpeak
+          ? renderWorkerDelegationSection({
+              browserAvailable: workerBrowserAvailable,
+              codingAvailable: workerCodingAvailable,
+              shell: delegatedWorkerShell,
+              secretsAvailable: workerSecretsAvailable,
+              watchAvailable: hasWatchAdd,
+            })
+          : undefined;
+      const workerSecretsSection =
+        hasSecretRequest || hasAuthRequest
+          ? renderWorkerSecretsSection({ authAvailable: hasAuthRequest })
+          : undefined;
+      const systemPrompt = [
+        definition.systemPrompt,
+        ...(workerDelegationSection ? [workerDelegationSection] : []),
+        ...(workerSecretsSection ? [workerSecretsSection] : []),
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+      /**
+       * Security: Sessions can run in a linked user's writable workspace, so project
+       * settings are never trusted even though the repository's own are.
+       */
+      const settingsManager = SettingsManager.create(process.cwd(), agentDir, {
+        projectTrusted: false,
+      });
+      const resourceLoader = createResourceLoader(
+        agentDir,
+        systemPrompt,
+        settingsManager,
+        logger,
+        skillsDirectories,
+        trace,
+        authorization,
+        {
+          characterName: resolvedCharacterName,
+          normalizeAssistantText: policy.assistantText === "none",
+          surfaceTools,
+          surfaceTextRewriter,
+          surfaceTextRewriteMode,
+          backgroundCompactionLeadTokens: llm.compaction?.backgroundTokens,
+          excludedSkillNames,
+          extraExtensions: [
+            ...(extraExtensions ?? []),
+            ...(sessionBrowserAvailable && userEnvironment && browserProfileDirectory
+              ? [
+                  createAgentBrowserMcpExtension(
+                    userEnvironment.userId,
+                    browserProfileDirectory,
+                    browserDisplay?.display,
+                  ),
+                ]
+              : []),
+          ],
+        },
+      );
+      await resourceLoader.reload();
+      // Why: Select the initial tools without restricting MCP tools registered after startup.
+      // Why: defaultTools overrides exposure gating, so deferred/codemode tools must be omitted here.
+      settingsManager.applyOverrides({
+        defaultTools: [
+          ...DEFAULT_EXTENSION_TOOL_NAMES,
+          ...customTools.filter((tool) => isInitialActiveCustomTool(tool)).map((tool) => tool.name),
+        ],
+      });
+
+      const { session } = await createAgentSession({
+        agentDir,
+        customTools,
+        model,
+        modelRuntime,
+        resourceLoader,
+        sessionManager,
+        settingsManager,
+        thinkingLevel: llm.thinkingLevel,
+        excludeTools: [
+          ...(skillReadTool ? [] : ["read"]),
+          ...(workerShellTool ? [] : ["bash"]),
+          "edit",
+          "write",
+          "grep",
+          "find",
+          "ls",
+          "powershell",
+          "source_check",
+        ],
+      });
+      agentSession = session;
+      await session.bindExtensions({});
+
+      if (
+        options.initialContext &&
+        !session.sessionManager.getBranch().some((entry) => {
+          return (
+            entry.type === "custom_message" && entry.customType === HANDOFF_CUSTOM_MESSAGE_TYPE
+          );
+        })
+      ) {
+        await session.sendCustomMessage({
+          content: options.initialContext,
+          customType: HANDOFF_CUSTOM_MESSAGE_TYPE,
+          display: false,
+        });
+      }
+
+      const onSessionDispose = onSessionCreated?.(session, options);
+
+      return new PiAgentRuntime(
+        session,
+        imageAnalyzer,
+        trace,
+        modelRuntime,
+        typeof onSessionDispose === "function" ? onSessionDispose : undefined,
+        policy.assistantText,
+        turnState,
+        resolvedCharacterName,
+      );
+    },
+  };
+}

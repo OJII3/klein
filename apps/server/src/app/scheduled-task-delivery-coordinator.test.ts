@@ -2,30 +2,27 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import pino from "pino";
 
-import type { AgentEvent } from "@agents/core/agent-event";
-import type { WorkerInfo, WorkerScope, WorkerStartInput } from "@agents/core/worker-agent";
-import {
-  createStubDiscordChannelApi,
-  InMemoryScheduledTaskStore,
-} from "@agents/testing/test-stubs";
+import type { AgentEvent } from "@shared/contracts/agent-event";
+import type { WorkerInfo, WorkerScope, WorkerStartInput } from "@shared/contracts/worker-control";
+import { createStubDiscordChannelApi, InMemoryScheduledTaskStore } from "../testing/test-stubs";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import type {
-  ProactiveCoordinator,
+  ProactiveWatchDelivery,
   WatchSignalInput,
   WatchSignalResult,
-} from "@modules/proactivity/application/proactive-coordinator";
+} from "@modules/proactivity/ports/proactive-operations";
 import type { ProactiveDeliveryMode } from "@modules/proactivity/domain/proactive-preference";
 import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
 import type { ReminderTask, WatchTask } from "@modules/scheduling/domain/scheduled-task";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
-import type { AccessScope } from "@shared/access";
-import type { ConversationKey } from "./channel-session-state-store";
+import type { AccessScope } from "@shared/kernel/access";
+import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
 import {
   MAX_REMINDER_WORKER_ATTEMPTS,
   reminderWorkerId,
   ScheduledTaskDeliveryCoordinator,
 } from "./scheduled-task-delivery-coordinator";
-import { TaskCoordinator } from "./task-coordinator";
+import { TaskCoordinator } from "@shared/contracts/task-coordinator";
 
 const DUE_AT = Date.parse("2026-10-14T00:05:00.000Z");
 
@@ -89,7 +86,7 @@ interface HarnessOptions {
 
 interface EnqueuedEvent {
   readonly event: AgentEvent;
-  readonly conversationKey: ConversationKey;
+  readonly conversationKey: DiscordConversationKey;
   readonly accessScope: AccessScope;
 }
 
@@ -123,10 +120,7 @@ function createHarness(options: HarnessOptions = {}) {
     async markWatcherCompleted(kind: "watch" | "reminder" | "worker", id: string): Promise<void> {
       completedWatchers.push({ kind, id });
     },
-  } satisfies Pick<
-    ProactiveCoordinator,
-    "ingestWatchSignal" | "markSignalsSurfaced" | "markWatcherCompleted"
-  >;
+  } satisfies ProactiveWatchDelivery;
   const workerSends: {
     readonly workerId: string;
     readonly message: string;

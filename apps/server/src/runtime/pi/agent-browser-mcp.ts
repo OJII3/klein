@@ -4,22 +4,22 @@ import { resolve } from "node:path";
 import type { ExtensionFactory, McpServerConfig } from "@earendil-works/pi-coding-agent";
 
 import type { AgentRole } from "@agents/core/agent-role";
-import { userEnvironmentKey, type UserEnvironment } from "@shared/user-environment";
+import { userEnvironmentKey, type UserEnvironment } from "@shared/io/user-environment";
 
-/** Server tools are named `mcp__agent_browser__<tool>`. */
+/** Format: Server tools are named `mcp__agent_browser__<tool>`. */
 export const AGENT_BROWSER_MCP_SERVER_NAME = "agent_browser";
 
-/** Keeps a single page read from filling the worker's context. */
+/** Why: Keeps a single page read from filling the worker's context. */
 const MAX_PAGE_OUTPUT_CHARS = 20_000;
 
-/** Gives the model time to read a snapshot before the daemon exits. */
+/** Why: Gives the model time to read a snapshot before the daemon exits. */
 const DAEMON_IDLE_TIMEOUT_MS = 10 * 60 * 1_000;
 
-/** Keeps Klein's daemons apart from agent-browser sessions started by hand. */
+/** Why: Keeps Klein's daemons apart from agent-browser sessions started by hand. */
 const AGENT_BROWSER_NAMESPACE = "klein";
 
 /**
- * Browser use reaches the open web and local services, so it stays limited to
+ * Security: Browser use reaches the open web and local services, so it stays limited to
  * workers whose conversation belongs to a linked Discord user. The conversation
  * agent delegates browsing to a worker instead of holding a browser itself.
  */
@@ -27,12 +27,12 @@ export function enablesAgentBrowser(role: AgentRole, browserUserId: string | und
   return role.kind === "worker" && browserUserId !== undefined;
 }
 
-/** The profile dir keeps cookies, storage, and service workers between runs. */
+/** Why: The profile dir keeps cookies, storage, and service workers between runs. */
 export function agentBrowserProfileDirectory(environment: UserEnvironment): string {
   return resolve(environment.credentialsDirectory, "browser");
 }
 
-/** Moves a profile written before per-user environments so existing logins survive. */
+/** Why: Moves a profile written before per-user environments so existing logins survive. */
 export function migrateLegacyAgentBrowserProfile(
   agentDir: string,
   environment: UserEnvironment,

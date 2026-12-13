@@ -20,7 +20,7 @@ export interface DiscordChoiceQuestionView {
   readonly channelId: string;
   readonly question: string;
   readonly options: readonly string[];
-  /** Custom ids for the buttons, in the same order as {@link options}. */
+  /** Format: Custom ids for the buttons, in the same order as {@link options}. */
   readonly buttonIds: readonly string[];
 }
 

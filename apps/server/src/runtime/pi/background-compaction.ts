@@ -24,7 +24,6 @@ import {
   HANDOFF_SUMMARY_MAX_TOKENS,
 } from "./handoff-summary";
 
-/** Start preparing a summary this many tokens before Pi's compaction threshold. */
 export const BACKGROUND_COMPACTION_LEAD_TOKENS = 32_768;
 
 export interface BackgroundCompactionOptions {
@@ -46,7 +45,7 @@ export type BackgroundCompactionSummarizer = (
 type ContextMessages = ReturnType<typeof sessionEntryToContextMessages>;
 type ResolvedCompactionSettings = ReturnType<SettingsManager["getCompactionSettings"]>;
 
-/** Local copy of the preparation shape because Pi does not export that type. */
+/** External: Local copy of the preparation shape because Pi does not export that type. */
 export interface BackgroundCompactionPreparation {
   readonly firstKeptEntryId: string;
   readonly messagesToSummarize: ContextMessages;
@@ -71,7 +70,7 @@ interface CompactionState {
 }
 
 /**
- * Prepare Pi's normal compaction summary while the session is otherwise idle.
+ * Why: Prepare Pi's normal compaction summary while the session is otherwise idle.
  * The actual session mutation is still performed by AgentSession through the
  * session_before_compact hook, keeping Pi's history and lifecycle events intact.
  */

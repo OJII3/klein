@@ -12,9 +12,9 @@ import {
   type ModalBuilder,
 } from "discord.js";
 
-import type { SecretRequestLifecycle } from "../../secrets/application/secret-service";
+import type { SecretRequestLifecycle } from "../../secrets/ports/secret-request-service";
 import type { SecretRequest, SecretRequestDraft } from "../../secrets/domain/secret-request";
-import { isRecord } from "@shared/type-guards";
+import { isRecord } from "@shared/kernel/type-guards";
 import { createDiscordAccessPolicy } from "../domain/discord-access-policy";
 import type { DiscordMessage } from "../domain/discord-message";
 import type { DiscordReactionEvent } from "../domain/discord-reaction";
@@ -372,18 +372,11 @@ function readRuleModal(modal: ModalBuilder): {
 test("forwards guild messages without a bot mention", async () => {
   const fakeClient = new FakeDiscordClient();
   fakeClient.user = createBotUser();
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    createClient: () => fakeClient,
+  });
 
   const received: DiscordMessage[] = [];
 
@@ -404,18 +397,11 @@ test("forwards guild messages without a bot mention", async () => {
 test("ignores only messages sent by this bot", async () => {
   const fakeClient = new FakeDiscordClient();
   fakeClient.user = createBotUser();
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    createClient: () => fakeClient,
+  });
 
   const received: DiscordMessage[] = [];
 
@@ -444,18 +430,11 @@ test("ignores only messages sent by this bot", async () => {
 test("forwards image attachments, including image-only messages", async () => {
   const fakeClient = new FakeDiscordClient();
   fakeClient.user = createBotUser();
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    createClient: () => fakeClient,
+  });
 
   const received: DiscordMessage[] = [];
   const originalFetch = globalThis.fetch;
@@ -500,18 +479,11 @@ test("sets the bot activity", async () => {
   fakeClient.user = createBotUser({
     setActivity: (name) => activities.push(name),
   });
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    createClient: () => fakeClient,
+  });
 
   try {
     service.setActivity("65.5%/month (reset in 17 days)");
@@ -525,18 +497,12 @@ test("pauses message handling while the bot is idle", async () => {
   const fakeClient = new FakeDiscordClient();
   fakeClient.user = createBotUser();
   const operatingState = new DiscordOperatingState();
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    operatingState,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    operatingState: operatingState,
+    createClient: () => fakeClient,
+  });
 
   const received: DiscordMessage[] = [];
 
@@ -562,18 +528,12 @@ test("changes the Discord presence when the operating mode changes", async () =>
     setStatus: (status) => statuses.push(status),
   });
   const operatingState = new DiscordOperatingState();
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    operatingState,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    operatingState: operatingState,
+    createClient: () => fakeClient,
+  });
 
   try {
     service.setOperatingMode("paused");
@@ -590,18 +550,12 @@ test("handles status slash subcommands for members with Manage Server", async ()
   const fakeClient = new FakeDiscordClient();
   fakeClient.user = createBotUser();
   const operatingState = new DiscordOperatingState();
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    operatingState,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    operatingState: operatingState,
+    createClient: () => fakeClient,
+  });
   const replies: Array<{ content: string | undefined; flags: number | undefined }> = [];
   let subcommand = "idle";
   const interaction = createChatInputInteraction({
@@ -661,9 +615,9 @@ test("lists explicitly allowed channels and threads via /access list even in a d
         : undefined;
     },
   };
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy(
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy(
       { default: "deny", directMessages: "allow" },
       "owner-user",
       accessRuleStore,
@@ -672,15 +626,9 @@ test("lists explicitly allowed channels and threads via /access list even in a d
           ? "owner-user"
           : undefined,
     ),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    accessRuleStore,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+    accessRuleStore: accessRuleStore,
+    createClient: () => fakeClient,
+  });
   let content: string | undefined;
   let flags: number | undefined;
   const interaction = createChatInputInteraction({
@@ -797,22 +745,16 @@ test("registers a channel through /access link even when the channel is denied",
     listAllLinks: () => [],
   };
   const linkRequestStore = createLinkRequestStore();
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "deny", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    accessRuleStore,
-    "owner-123",
-    accessRequestStore,
-    {
-      createClient: () => fakeClient,
-      channelLinkStore,
-      channelLinkRequestStore: linkRequestStore,
-    },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "deny", directMessages: "allow" }),
+    accessRuleStore: accessRuleStore,
+    ownerUserId: "owner-123",
+    accessRequestStore: accessRequestStore,
+    createClient: () => fakeClient,
+    channelLinkStore,
+    channelLinkRequestStore: linkRequestStore,
+  });
 
   let deferred: { ephemeral: boolean } | undefined;
   let deleted = false;
@@ -901,22 +843,16 @@ test("removes a channel link and resets access through /access unlink for the bo
         : [],
     listAllLinks: () => [],
   };
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "deny", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    accessRuleStore,
-    "user-123",
-    accessRequestStore,
-    {
-      createClient: () => fakeClient,
-      channelLinkStore,
-      channelLinkRequestStore: createLinkRequestStore(),
-    },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "deny", directMessages: "allow" }),
+    accessRuleStore: accessRuleStore,
+    ownerUserId: "user-123",
+    accessRequestStore: accessRequestStore,
+    createClient: () => fakeClient,
+    channelLinkStore,
+    channelLinkRequestStore: createLinkRequestStore(),
+  });
 
   let replyContent: string | undefined;
   const interaction = createChatInputInteraction({
@@ -976,28 +912,21 @@ test("links the bot itself through /access link for the bot owner", async () => 
     listLinks: () => [],
     listAllLinks: () => [],
   };
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy(
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy(
       { default: "deny", directMessages: "allow" },
       "user-123",
       undefined,
       undefined,
       () => "bot-123",
     ),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    accessRuleStore,
-    "user-123",
-    undefined,
-    {
-      createClient: () => fakeClient,
-      channelLinkStore,
-      channelLinkRequestStore: createLinkRequestStore(),
-    },
-  );
+    accessRuleStore: accessRuleStore,
+    ownerUserId: "user-123",
+    createClient: () => fakeClient,
+    channelLinkStore,
+    channelLinkRequestStore: createLinkRequestStore(),
+  });
 
   let replyContent: string | undefined;
   const interaction = createChatInputInteraction({
@@ -1097,27 +1026,21 @@ test("handles /access status, allow, deny, and reset for owner and non-owner", a
     listAllLinks: () => [],
   };
 
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy(
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy(
       { default: "deny", directMessages: "allow" },
       "owner-123",
       accessRuleStore,
       (target) => channelLinkStore.getLink(target)?.userId,
     ),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    accessRuleStore,
-    "owner-123",
-    accessRequestStore,
-    {
-      createClient: () => fakeClient,
-      channelLinkStore,
-      channelLinkRequestStore: createLinkRequestStore(),
-    },
-  );
+    accessRuleStore: accessRuleStore,
+    ownerUserId: "owner-123",
+    accessRequestStore: accessRequestStore,
+    createClient: () => fakeClient,
+    channelLinkStore,
+    channelLinkRequestStore: createLinkRequestStore(),
+  });
 
   const replies: Array<{ content?: string; flags?: number }> = [];
   const reply = async (response: InteractionReplyOptions) => {
@@ -1234,18 +1157,14 @@ test("handles /access status, allow, deny, and reset for owner and non-owner", a
 
 test("owner channels forward the owner and bystanders but never bots", async () => {
   const fakeClient = new FakeDiscordClient();
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "owner", directMessages: "owner" }, "user-123"),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy(
+      { default: "owner", directMessages: "owner" },
+      "user-123",
+    ),
+    createClient: () => fakeClient,
+  });
   const received: DiscordMessage[] = [];
   try {
     await service.start(async (message) => {
@@ -1281,9 +1200,9 @@ test("message reads enforce inherited access and trusted requester identity", as
       },
     },
   });
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy(
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy(
       {
         default: "deny",
         directMessages: "deny",
@@ -1301,15 +1220,8 @@ test("message reads enforce inherited access and trusted requester identity", as
       },
       (target) => (target.threadId === "private-thread" ? "user-123" : undefined),
     ),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+    createClient: () => fakeClient,
+  });
   const locator = { channelId: "private-thread", messageId: "message-123" };
   try {
     for (const requester of [
@@ -1360,18 +1272,11 @@ test("reads channel history with pagination options", async () => {
       }),
     },
   });
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    createClient: () => fakeClient,
+  });
 
   try {
     const messages = await service.readMessages({
@@ -1424,9 +1329,9 @@ test("channel history reads enforce inherited access", async () => {
       }),
     },
   });
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy(
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy(
       { default: "deny", directMessages: "deny" },
       "user-123",
       {
@@ -1441,15 +1346,8 @@ test("channel history reads enforce inherited access", async () => {
       },
       (target) => (target.threadId === "private-thread" ? "user-123" : undefined),
     ),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+    createClient: () => fakeClient,
+  });
 
   try {
     await assert.rejects(
@@ -1480,18 +1378,11 @@ test("resolves current channel locations, including thread parents and direct me
       isThread: () => id === "thread",
     };
   };
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    createClient: () => fakeClient,
+  });
   try {
     assert.deepEqual(await service.getChannelLocation("channel"), {
       guildId: "guild-123",
@@ -1526,18 +1417,11 @@ test("opens and caches direct message channels per user", async () => {
     opened.push(userId);
     return { id: `dm-${userId}`, send: async () => undefined };
   };
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    createClient: () => fakeClient,
+  });
   try {
     assert.equal(await service.getOrCreateDirectMessageChannel("user-1"), "dm-user-1");
     assert.equal(await service.getOrCreateDirectMessageChannel("user-1"), "dm-user-1");
@@ -1555,18 +1439,11 @@ test("returns undefined when a direct message channel cannot be opened", async (
     attempts += 1;
     throw new Error("Cannot open DM");
   };
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    createClient: () => fakeClient,
+  });
   try {
     assert.equal(await service.getOrCreateDirectMessageChannel("user-1"), undefined);
     assert.equal(await service.getOrCreateDirectMessageChannel("user-1"), undefined);
@@ -1580,18 +1457,11 @@ test("lists cached guild names", async () => {
   const fakeClient = new FakeDiscordClient();
   fakeClient.guilds.cache.set("guild-123", { name: "テストサーバー" });
   fakeClient.guilds.cache.set("guild-456", {});
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    createClient: () => fakeClient,
+  });
   try {
     assert.deepEqual([...service.listGuildNames()], [["guild-123", "テストサーバー"]]);
   } finally {
@@ -1605,23 +1475,17 @@ test("opens the rule modal with the channel's own rule and a fresh custom id", a
     ["channel-a", "チャンネルAのルール"],
     ["channel-b", "チャンネルBのルール"],
   ]);
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    {
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    channelRuleStore: {
       async get(_guildId, channelId) {
         return rules.get(channelId);
       },
       async set() {},
     },
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+    createClient: () => fakeClient,
+  });
   const modals: Array<{ customId: string; inputCustomId?: string; inputValue?: string }> = [];
   const interactionFor = (channelId: string, interactionId: string) =>
     createChatInputInteraction({
@@ -1653,13 +1517,10 @@ test("opens the rule modal with the channel's own rule and a fresh custom id", a
 test("saves a submitted rule under the interaction's channel", async () => {
   const fakeClient = new FakeDiscordClient();
   const saved: Array<{ guildId: string; channelId: string; rule: string }> = [];
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    {
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    channelRuleStore: {
       async get() {
         return undefined;
       },
@@ -1667,11 +1528,8 @@ test("saves a submitted rule under the interaction's channel", async () => {
         saved.push({ guildId, channelId, rule });
       },
     },
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+    createClient: () => fakeClient,
+  });
   const replies: Array<string | undefined> = [];
   const interaction = createModalSubmitInteraction({
     id: "interaction-c",
@@ -1736,18 +1594,14 @@ test("asks the owner when mentioned in a channel that is not allowed and shows a
     async save() {},
     async remove() {},
   };
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "deny", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    accessRuleStore,
-    "owner-123",
-    accessRequestStore,
-    { createClient: () => fakeClient },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "deny", directMessages: "allow" }),
+    accessRuleStore: accessRuleStore,
+    ownerUserId: "owner-123",
+    accessRequestStore: accessRequestStore,
+    createClient: () => fakeClient,
+  });
 
   const received: DiscordMessage[] = [];
 
@@ -1836,22 +1690,16 @@ test("reconciles stored approval requests at startup", async () => {
     listLinks: () => [],
     listAllLinks: () => [],
   };
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "deny", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    accessRuleStore,
-    "owner-123",
-    accessRequestStore,
-    {
-      createClient: () => fakeClient,
-      channelLinkStore,
-      channelLinkRequestStore: linkRequestStore,
-    },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "deny", directMessages: "allow" }),
+    accessRuleStore: accessRuleStore,
+    ownerUserId: "owner-123",
+    accessRequestStore: accessRequestStore,
+    createClient: () => fakeClient,
+    channelLinkStore,
+    channelLinkRequestStore: linkRequestStore,
+  });
 
   await service.reconcileApprovals();
 
@@ -1887,18 +1735,14 @@ test("does not ask the owner when a denied channel message does not mention the 
     async save() {},
     async remove() {},
   };
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "deny", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    accessRuleStore,
-    "owner-123",
-    accessRequestStore,
-    { createClient: () => fakeClient },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "deny", directMessages: "allow" }),
+    accessRuleStore: accessRuleStore,
+    ownerUserId: "owner-123",
+    accessRequestStore: accessRequestStore,
+    createClient: () => fakeClient,
+  });
 
   try {
     await service.start(async () => undefined);
@@ -1918,18 +1762,11 @@ test("returns sent message IDs from sendMessage", async () => {
     isTextBased: () => true,
     send: async () => ({ id: `sent-${++counter}` }),
   });
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    createClient: () => fakeClient,
+  });
 
   try {
     const ids = await service.sendMessage("channel-123", `${"a".repeat(2_000)}b`);
@@ -1950,18 +1787,11 @@ test("sends an image attachment with an optional caption and returns its message
       return { id: `image-${++counter}` };
     },
   });
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    createClient: () => fakeClient,
+  });
 
   try {
     const withCaption = await service.sendImage(
@@ -1997,9 +1827,9 @@ test("sends an image attachment with an optional caption and returns its message
 test("forwards reactions on bot messages after resolving partials and filters unauthorized reactions", async () => {
   const fakeClient = new FakeDiscordClient();
   fakeClient.user = createBotUser();
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy(
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy(
       {
         default: "deny",
         directMessages: "allow",
@@ -2015,15 +1845,8 @@ test("forwards reactions on bot messages after resolving partials and filters un
             : undefined,
       },
     ),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+    createClient: () => fakeClient,
+  });
 
   const received: DiscordReactionEvent[] = [];
 
@@ -2156,41 +1979,23 @@ test("enables reaction intents, partials, and MessageReactionAdd listener only w
   let defaultOptions: ClientOptions | undefined;
   let optInOptions: ClientOptions | undefined;
 
-  const defaultService = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    {
-      createClient: (options) => {
-        defaultOptions = options;
-        return defaultClient;
-      },
+  const defaultService = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    createClient: (options) => {
+      defaultOptions = options;
+      return defaultClient;
     },
-  );
-  const optInService = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    {
-      enableReactions: true,
-      createClient: (options) => {
-        optInOptions = options;
-        return optInClient;
-      },
+  });
+  const optInService = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    enableReactions: true,
+    createClient: (options) => {
+      optInOptions = options;
+      return optInClient;
     },
-  );
+  });
 
   try {
     assert.ok(defaultOptions);
@@ -2265,18 +2070,11 @@ test("reads a user profile with the current server's member fields", async () =>
       },
     },
   });
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    createClient: () => fakeClient,
+  });
 
   const profile = await service.readUserProfile(userId, guildId);
 
@@ -2322,18 +2120,12 @@ test("requestSecret はリンク済みユーザーにDMを送り、そのメッ�
       attached.push({ requestId, dmChannelId, dmMessageId });
     },
   });
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient, secrets },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    createClient: () => fakeClient,
+    secrets,
+  });
 
   const outcome = await service.requestSecret(createSecretRequestDraft());
 
@@ -2346,18 +2138,11 @@ test("requestSecret はリンク済みユーザーにDMを送り、そのメッ�
 
 test("requestSecret はシークレット機能が無い場合に unavailable を返す", async () => {
   const fakeClient = new FakeDiscordClient();
-  const service = new DiscordJsService(
-    "token",
-    createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { createClient: () => fakeClient },
-  );
+  const service = new DiscordJsService({
+    token: "token",
+    accessPolicy: createDiscordAccessPolicy({ default: "allow", directMessages: "allow" }),
+    createClient: () => fakeClient,
+  });
 
   assert.deepEqual(await service.requestSecret(createSecretRequestDraft()), {
     kind: "unavailable",

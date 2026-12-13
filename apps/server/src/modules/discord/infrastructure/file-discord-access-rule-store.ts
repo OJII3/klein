@@ -1,9 +1,6 @@
-import { readFile } from "node:fs/promises";
 import { Type } from "typebox";
-import { Check, Errors } from "typebox/value";
 
-import { writeFileAtomic } from "@shared/atomic-file";
-import { isFileNotFound } from "@shared/type-guards";
+import { JsonFileStore } from "@shared/io/json-file-store";
 
 import type {
   DiscordAccessRuleLevel,
@@ -54,52 +51,34 @@ const DiscordAccessFileSchema = Type.Object(
   { additionalProperties: false },
 );
 
-export class FileDiscordAccessRuleStore implements DiscordAccessRuleStore {
-  private guilds: Readonly<Record<string, DiscordGuildAccessRule>> = {};
-  private writeQueue: Promise<void> = Promise.resolve();
+type DiscordAccessState = Readonly<Record<string, DiscordGuildAccessRule>>;
 
-  constructor(private readonly filePath: string) {}
+export class FileDiscordAccessRuleStore implements DiscordAccessRuleStore {
+  private readonly store: JsonFileStore<DiscordAccessState, typeof DiscordAccessFileSchema>;
+
+  constructor(filePath: string) {
+    this.store = new JsonFileStore<DiscordAccessState, typeof DiscordAccessFileSchema>({
+      path: filePath,
+      schema: DiscordAccessFileSchema,
+      label: "Discord access rules",
+      initial: () => ({}),
+      parse: (value) => value.guilds ?? {},
+      serialize: (guilds) => ({ guilds }),
+      throwOnInvalid: true,
+    });
+  }
 
   async load(): Promise<void> {
-    let content: string;
-    try {
-      content = await readFile(this.filePath, "utf8");
-    } catch (error) {
-      if (isFileNotFound(error)) {
-        this.guilds = {};
-        return;
-      }
-
-      throw new Error(`Failed to read Discord access rules: ${this.filePath}`, { cause: error });
-    }
-
-    let value: unknown;
-    try {
-      value = JSON.parse(content);
-    } catch (error) {
-      throw new Error(`Discord access rules are not valid JSON: ${this.filePath}`, {
-        cause: error,
-      });
-    }
-
-    if (!Check(DiscordAccessFileSchema, value)) {
-      const errors = Errors(DiscordAccessFileSchema, value)
-        .slice(0, 5)
-        .map((error) => `${error.instancePath || "$"}: ${error.message}`)
-        .join("; ");
-
-      throw new Error(`Discord access rules are invalid: ${this.filePath}. ${errors}`);
-    }
-
-    this.guilds = value.guilds ?? {};
+    await this.store.load();
   }
 
   getGuildRule(guildId: string): DiscordGuildAccessRule | undefined {
-    return this.guilds[guildId];
+    return this.store.getState()[guildId];
   }
 
   async setAccess(target: DiscordAccessRuleTarget, access: DiscordAccessRuleLevel): Promise<void> {
-    const guild = this.guilds[target.guildId] ?? {};
+    const guilds = this.store.getState();
+    const guild = guilds[target.guildId] ?? {};
     const channel = guild.channels?.[target.channelId] ?? {};
     const nextChannel: DiscordChannelAccessRule = target.threadId
       ? {
@@ -111,19 +90,19 @@ export class FileDiscordAccessRuleStore implements DiscordAccessRuleStore {
         }
       : { ...channel, access };
 
-    this.guilds = {
-      ...this.guilds,
+    const nextGuilds = {
+      ...guilds,
       [target.guildId]: {
         ...guild,
         channels: { ...guild.channels, [target.channelId]: nextChannel },
       },
     };
-
-    await this.enqueuePersist();
+    await this.store.update(() => nextGuilds);
   }
 
   async clearAccess(target: DiscordAccessRuleTarget): Promise<void> {
-    const guild = this.guilds[target.guildId];
+    const guilds = this.store.getState();
+    const guild = guilds[target.guildId];
     const channel = guild?.channels?.[target.channelId];
     if (!guild || !channel) return;
 
@@ -152,31 +131,18 @@ export class FileDiscordAccessRuleStore implements DiscordAccessRuleStore {
       : omitRecordKey(existingChannels, target.channelId);
     const hasChannels = Object.keys(nextChannels).length > 0;
 
-    if (guild.access !== undefined || hasChannels) {
-      this.guilds = {
-        ...this.guilds,
-        [target.guildId]: {
-          ...(guild.access !== undefined ? { access: guild.access } : {}),
-          ...(hasChannels ? { channels: nextChannels } : {}),
-        },
-      };
-    } else {
-      this.guilds = omitRecordKey(this.guilds, target.guildId);
-    }
+    const nextGuilds =
+      guild.access !== undefined || hasChannels
+        ? {
+            ...guilds,
+            [target.guildId]: {
+              ...(guild.access !== undefined ? { access: guild.access } : {}),
+              ...(hasChannels ? { channels: nextChannels } : {}),
+            },
+          }
+        : omitRecordKey(guilds, target.guildId);
 
-    await this.enqueuePersist();
-  }
-
-  private async enqueuePersist(): Promise<void> {
-    this.writeQueue = this.writeQueue.catch(() => undefined).then(() => this.persist());
-    await this.writeQueue;
-  }
-
-  private async persist(): Promise<void> {
-    await writeFileAtomic(
-      this.filePath,
-      `${JSON.stringify({ guilds: this.guilds }, undefined, 2)}\n`,
-    );
+    await this.store.update(() => nextGuilds);
   }
 }
 

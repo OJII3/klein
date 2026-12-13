@@ -19,7 +19,6 @@ export interface DiscordContainerMessage {
   readonly flags: MessageFlags.IsComponentsV2;
 }
 
-/** A components v2 interaction reply that only the invoking user can see. */
 export interface DiscordEphemeralContainerMessage {
   readonly components: ContainerBuilder[];
   readonly flags: NonNullable<InteractionReplyOptions["flags"]>;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createStubExtensionToolContext } from "@agents/testing/test-stubs";
+import { createStubExtensionToolContext } from "../../../testing/test-stubs";
 import { createDiscordAskTool } from "./discord-ask";
 
 test("posts the question with the triggering user as the answerer", async () => {

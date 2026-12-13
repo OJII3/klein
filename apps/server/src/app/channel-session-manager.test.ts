@@ -5,12 +5,12 @@ import pino from "pino";
 import type { ConversationAgent } from "@agents/core/conversation-agent";
 import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import {
-  getChannelRotationBucket,
-  type ChannelSessionState,
-  type ChannelSessionStateStore,
-  type ConversationKey,
-} from "./channel-session-state-store";
+import type {
+  ChannelSessionState,
+  ChannelSessionStateStore,
+} from "@shared/contracts/channel-session-state";
+import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
+import { getChannelRotationBucket } from "./channel-session-state-store";
 import { ChannelSessionManager } from "./channel-session-manager";
 
 function createHarness(
@@ -133,7 +133,7 @@ function createState(overrides: Partial<ChannelSessionState> = {}): ChannelSessi
 }
 
 test("runTurn rotates, clears handoff, and saves state around the turn in order", async () => {
-  const conversationKey: ConversationKey = { kind: "discord", channelId: "channel-a" };
+  const conversationKey: DiscordConversationKey = { kind: "discord", channelId: "channel-a" };
   const harness = createHarness(
     createState({
       lastActivityAt: Date.now() - 2 * 60 * 60 * 1_000,
@@ -173,7 +173,7 @@ test("runTurn rotates, clears handoff, and saves state around the turn in order"
 });
 
 test("runTurn resets a session blocked by provider HTTP 400 instead of failing every turn", async () => {
-  const conversationKey: ConversationKey = { kind: "discord", channelId: "channel-a" };
+  const conversationKey: DiscordConversationKey = { kind: "discord", channelId: "channel-a" };
   const harness = createHarness(createState(), { blockedFirstAgent: true });
 
   try {

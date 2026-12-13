@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createStubExtensionToolContext } from "@agents/testing/test-stubs";
-import type { SecretQuery, SecretRequestIntake } from "@modules/secrets/application/secret-service";
+import { createStubExtensionToolContext } from "../../testing/test-stubs";
+import type {
+  SecretQuery,
+  SecretRequestIntake,
+} from "@modules/secrets/ports/secret-request-service";
 import type { SecretSummary, SecretValues } from "@modules/secrets/domain/secret";
 import type { SecretRequest } from "@modules/secrets/domain/secret-request";
 import { createSecretTools, type SecretCommandRunner } from "./secrets";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createStubExtensionToolContext } from "@agents/testing/test-stubs";
+import { createStubExtensionToolContext } from "../../testing/test-stubs";
 import type { SiteLoginOutcome } from "@modules/site-login/domain/site-login";
 import { createSiteLoginTools, type SiteLoginEnsurer } from "./site-login";
 

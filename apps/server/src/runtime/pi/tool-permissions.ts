@@ -4,7 +4,7 @@ import type {
   ExtensionToolContext,
   ToolLoadout,
 } from "@earendil-works/pi-coding-agent";
-import { isRecord } from "@shared/type-guards";
+import { isRecord } from "@shared/kernel/type-guards";
 
 const MCP_RESOURCE_TOOLS = new Set([
   "list_mcp_resources",
@@ -14,7 +14,6 @@ const MCP_RESOURCE_TOOLS = new Set([
 
 export type ToolSessionAccess = "public" | "user" | "owner";
 
-/** Permission level for a tool or MCP server. `user` includes the owner. */
 export type ToolAccess = "allow" | "deny" | "user" | "owner";
 
 export interface ToolPermissions {
@@ -28,14 +27,13 @@ export interface ToolPermissions {
   };
 }
 
-/** Session permissions are trusted application metadata, never model arguments. */
+/** Security: Session permissions are trusted application metadata, never model arguments. */
 export class ToolAuthorization {
   private readonly servers = new Set<string>();
   constructor(
     readonly sessionAccess: ToolSessionAccess,
     private readonly permissions: ToolPermissions = {},
     private readonly alwaysAllowedTools: ReadonlySet<string> = new Set(),
-    /** Application-registered servers and the level they require by default. */
     private readonly builtinServerAccess: Readonly<Record<string, ToolAccess>> = {},
   ) {}
   rememberServers(names: readonly string[]): void {
@@ -45,7 +43,6 @@ export class ToolAuthorization {
     if (isRecord(input) && typeof input.server === "string") {
       return this.allowsServer(input.server);
     }
-    // Listings only include servers exposed by the session's filtered MCP API.
     return true;
   }
   allowsServer(name: string): boolean {

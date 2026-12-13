@@ -1,6 +1,6 @@
 import type { Logger } from "pino";
 
-import { isRecord } from "@shared/type-guards";
+import { isRecord } from "@shared/kernel/type-guards";
 
 import { SlackMessageIngest } from "../application/slack-message-ingest";
 import type { SlackApi } from "../ports/slack-api";

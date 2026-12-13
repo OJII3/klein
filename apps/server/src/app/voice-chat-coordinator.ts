@@ -10,7 +10,7 @@ import type {
   VoiceChatConversationFactory,
 } from "@modules/discord/ports/voice-chat-conversation";
 import type { VoiceTranscriptQueueSelector } from "@modules/discord/ports/voice-transcript-queue-selector";
-import type { UserMemoryCoordinator } from "@modules/user-memory/application/user-memory-coordinator";
+import type { UserMemoryObserver } from "@modules/user-memory/ports/user-memory-observer";
 import { VoiceTranscriptQueue } from "./voice-transcript-queue";
 
 export interface VoiceChatCoordinatorDependencies {
@@ -22,7 +22,7 @@ export interface VoiceChatCoordinatorDependencies {
   readonly logger: Logger;
   readonly discordUserDirectory?: DiscordUserDirectory;
   readonly transcriptQueueSelector?: VoiceTranscriptQueueSelector;
-  readonly userMemoryCoordinator?: UserMemoryCoordinator;
+  readonly userMemoryCoordinator?: UserMemoryObserver;
 }
 
 export class VoiceChatCoordinator implements VoiceChatConversationFactory {

@@ -5,11 +5,12 @@ import test from "node:test";
 
 import { createTempDir } from "../../../testing/temp-dir";
 import { FileSecretStore } from "./file-secret-store";
-import { SecretCipher, secretAdditionalData, secretKeyPath } from "./secret-cipher";
+import { secretAdditionalData } from "../ports/secret-cipher";
+import { SecretCipher, secretKeyPath } from "./secret-cipher";
 
 test("encrypts every secret value and lists only metadata", async () => {
   await using temp = await createTempDir("klein-secret-store-");
-  const store = new FileSecretStore(temp.path);
+  const store = new FileSecretStore(temp.path, new SecretCipher(secretKeyPath(temp.path)));
 
   const summary = await store.save("123", {
     service: "github",
@@ -56,7 +57,7 @@ test("encrypts every secret value and lists only metadata", async () => {
 
 test("replaces a service and deletes it", async () => {
   await using temp = await createTempDir("klein-secret-store-replace-");
-  const store = new FileSecretStore(temp.path);
+  const store = new FileSecretStore(temp.path, new SecretCipher(secretKeyPath(temp.path)));
   const base = {
     service: "example",
     label: "Example",

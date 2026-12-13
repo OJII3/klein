@@ -1,4 +1,4 @@
-import type { AccessScope } from "@shared/access";
+import type { AccessScope } from "@shared/kernel/access";
 
 import type { InitiativeGoal } from "../domain/initiative-goal";
 

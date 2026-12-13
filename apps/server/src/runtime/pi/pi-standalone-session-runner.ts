@@ -68,7 +68,7 @@ export interface PiSession {
 }
 
 /**
- * Runs standalone agents against Pi. A standalone agent belongs to no
+ * Why: Runs standalone agents against Pi. A standalone agent belongs to no
  * conversation: it never writes to a conversation surface, and its result
  * returns to the caller. One-shot completions keep the caller's prompt and
  * parsing; agent sessions get a persisted session file under

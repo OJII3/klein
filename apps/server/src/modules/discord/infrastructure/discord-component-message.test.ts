@@ -3,7 +3,6 @@ import test from "node:test";
 
 import { MessageFlags } from "discord.js";
 
-import { DISCORD_TEXT_DISPLAY_LIMIT, truncateTextLines } from "../domain/discord-text";
 import {
   createEphemeralTextContainerMessage,
   createTextContainerMessage,
@@ -39,17 +38,4 @@ test("marks the message ephemeral when asked", () => {
   const message = createEphemeralTextContainerMessage("確認しています", "warning");
 
   assert.equal(message.flags, MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral);
-});
-
-test("truncates long lists and reports the remaining line count", () => {
-  assert.equal(truncateTextLines(["a", "b", "c"], 2), "a\n…ほか 2 件");
-  assert.equal(truncateTextLines(["a", "b"], 10), "a\nb");
-});
-
-test("keeps every line that fits within the text display limit", () => {
-  const lines = Array.from({ length: 100 }, (_, index) => `line-${index}`);
-  const text = truncateTextLines(lines);
-
-  assert.equal(text, lines.join("\n"));
-  assert.ok(text.length <= DISCORD_TEXT_DISPLAY_LIMIT);
 });

@@ -1,7 +1,10 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { SecretQuery, SecretRequestIntake } from "@modules/secrets/application/secret-service";
+import type {
+  SecretQuery,
+  SecretRequestIntake,
+} from "@modules/secrets/ports/secret-request-service";
 import {
   SECRET_ENVIRONMENT_ALIAS_PATTERN,
   SECRET_FIELD_KEY_PATTERN,
@@ -9,7 +12,7 @@ import {
   secretEnvironmentVariableName,
   type SecretSummary,
 } from "@modules/secrets/domain/secret";
-import type { AccessScope } from "@shared/access";
+import type { AccessScope } from "@shared/kernel/access";
 
 export interface SecretCommandOptions {
   readonly timeoutSeconds?: number;
@@ -290,7 +293,7 @@ function formatSecretLine(secret: SecretSummary): string {
   return `- ${secret.service}: ${secret.label}; fields: ${fields}; updated: ${secret.updatedAt}`;
 }
 
-/** Defense against a command that prints an injected value. */
+/** Security: Defense against a command that prints an injected value. */
 function redactSecretValues(output: string, values: readonly string[]): string {
   let redacted = output;
   for (const value of values) {

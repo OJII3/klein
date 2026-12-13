@@ -33,7 +33,7 @@ export async function createPiModelRuntime(agentDir: string): Promise<ModelRunti
 }
 
 /**
- * Refresh the catalog once when a configured model is missing, then fail with the
+ * Why: Refresh the catalog once when a configured model is missing, then fail with the
  * missing models instead of substituting hand-maintained model metadata.
  */
 export async function ensureConfiguredModels(

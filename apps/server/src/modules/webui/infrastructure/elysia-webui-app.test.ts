@@ -4,11 +4,11 @@ import test from "node:test";
 import { join } from "node:path";
 
 import { createPiSessionManager } from "@runtime/pi/pi-agent-runtime";
-import { isRecord, parseJson } from "@shared/type-guards";
+import { isRecord, parseJson } from "@shared/kernel/type-guards";
 import { createWebUiApp } from "./elysia-webui-app";
 import { PinoJsonlReader } from "./pino-jsonl-reader";
-import { PiSessionReader } from "./pi-session-reader";
-import { PiToolUsageReader } from "./pi-tool-usage-reader";
+import { PiSessionReader } from "./pi/pi-session-reader";
+import { PiToolUsageReader } from "./pi/pi-tool-usage-reader";
 import { createTempDir } from "../../../testing/temp-dir";
 
 test("serves health, logs, Pi sessions, and scoped memory through Elysia", async () => {

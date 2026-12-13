@@ -2,8 +2,9 @@ import type { Logger } from "pino";
 
 import { slackReplyThreadTs, type SlackMessage } from "../domain/slack-message";
 import type { SlackApi, SlackPostedMessage } from "../ports/slack-api";
+import type { SlackThreadReplier as SlackThreadReplierPort } from "../ports/slack-thread-replier";
 
-export class SlackThreadReplier {
+export class SlackThreadReplier implements SlackThreadReplierPort {
   constructor(
     private readonly api: Pick<SlackApi, "postThreadReply">,
     private readonly logger?: Logger,

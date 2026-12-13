@@ -84,7 +84,7 @@ for (const entry of await readdir(outdir)) {
 const bundlePortabilityPlugin: BunPlugin = {
   name: "klein-bundle-portability",
   setup(build) {
-    // Statically re-export Pi internals so Bun.build bundles them without node_modules paths.
+    // External: Statically re-export Pi internals so Bun.build bundles them without node_modules paths.
     build.onLoad({ filter: new RegExp(`^${escapeRegex(piInternalsPath)}$`) }, () => {
       const mcpConfigPath = JSON.stringify(resolve(piPackageDir, "dist/extensions/mcp/config.js"));
       const mcpCliPath = JSON.stringify(resolve(piPackageDir, "dist/extensions/mcp/cli.js"));
@@ -99,7 +99,7 @@ const bundlePortabilityPlugin: BunPlugin = {
       };
     });
 
-    // Keep @snazzah/davey's native .node lookup anchored to the bundle directory.
+    // External: Keep @snazzah/davey's native .node lookup anchored to the bundle directory.
     build.onLoad({ filter: new RegExp(`^${escapeRegex(daveyEntryPath)}$`) }, async (args) => {
       const contents = replaceOnce(
         await readFile(args.path, "utf8"),
@@ -110,7 +110,7 @@ const bundlePortabilityPlugin: BunPlugin = {
       return { contents, loader: "js" };
     });
 
-    // prism-media probes optional ffmpeg-static inside try/catch; fail cleanly without npm install.
+    // External: prism-media probes optional ffmpeg-static inside try/catch; fail cleanly without npm install.
     build.onResolve({ filter: /^ffmpeg-static$/ }, () => ({
       path: "ffmpeg-static",
       namespace: "klein-missing-optional",
@@ -121,7 +121,7 @@ const bundlePortabilityPlugin: BunPlugin = {
       loader: "js",
     }));
 
-    // Resolve opusscript WASM next to the bundle instead of the build machine's node_modules.
+    // External: Resolve opusscript WASM next to the bundle instead of the build machine's node_modules.
     build.onLoad({ filter: new RegExp(`^${escapeRegex(opusScriptWasmJsPath)}$`) }, async (args) => {
       const contents = replaceOnce(
         await readFile(args.path, "utf8"),
@@ -132,7 +132,7 @@ const bundlePortabilityPlugin: BunPlugin = {
       return { contents, loader: "js" };
     });
 
-    // Resolve photon WASM next to the bundle instead of the build machine's node_modules.
+    // External: Resolve photon WASM next to the bundle instead of the build machine's node_modules.
     build.onLoad({ filter: new RegExp(`^${escapeRegex(photonJsPath)}$`) }, async (args) => {
       const contents = replaceOnce(
         await readFile(args.path, "utf8"),
@@ -156,7 +156,7 @@ await Bun.build({
   throw: true,
 });
 
-// Build the QuickJS codemode worker alongside dist/klein so defaultWorkerUrl() resolves ./worker.js.
+// Why: Build the QuickJS codemode worker alongside dist/klein so defaultWorkerUrl() resolves ./worker.js.
 const codemodeWorkerEntry = fileURLToPath(
   import.meta.resolve("@earendil-works/pi-codemode/worker"),
 );

@@ -1,13 +1,14 @@
 import { readFile, readdir, unlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
-import { writeFileAtomic } from "@shared/atomic-file";
+import { writeFileAtomic } from "@shared/io/atomic-file";
+import { WriteQueue } from "@shared/io/json-file-store";
 import {
   isValidDiscordUserId,
   isValidDiscordUsername,
   normalizeDiscordUsername,
 } from "@modules/discord/domain/discord-user";
-import { isFileNotFound } from "@shared/type-guards";
+import { isFileNotFound } from "@shared/kernel/type-guards";
 import {
   clampImpression,
   USER_MEMORY_DEFAULT_SECTION_CONTENT,
@@ -17,7 +18,7 @@ import {
   type UserMemorySectionKey,
   type UserMemorySummary,
 } from "../domain/user-memory";
-import { parseUserMemory, renderUserMemory } from "../domain/user-memory-format";
+import { parseUserMemory, renderUserMemory } from "./markdown-user-memory-format";
 import type {
   UserMemoryEditor,
   UserMemoryReader,
@@ -30,7 +31,7 @@ export class MarkdownUserMemoryStore
   implements UserMemoryStore, UserMemoryReader, UserMemoryEditor
 {
   private readonly directory: string;
-  private writeQueue: Promise<void> = Promise.resolve();
+  private readonly writeQueue = new WriteQueue();
 
   constructor(directory: string) {
     this.directory = resolve(directory);
@@ -72,7 +73,7 @@ export class MarkdownUserMemoryStore
       try {
         memory = await this.read(userId);
       } catch {
-        // A malformed file is left out of the listing so it cannot hide every other user.
+        // Why: A malformed file is left out of the listing so it cannot hide every other user.
         continue;
       }
       if (!memory) continue;
@@ -169,12 +170,7 @@ export class MarkdownUserMemoryStore
   }
 
   private runWrite<T>(operation: () => Promise<T>): Promise<T> {
-    const current = this.writeQueue.catch(() => undefined).then(operation);
-    this.writeQueue = current.then(
-      () => undefined,
-      () => undefined,
-    );
-    return current;
+    return this.writeQueue.enqueue(operation);
   }
 }
 

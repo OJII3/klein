@@ -1,7 +1,7 @@
 import type { ContextEvent, ExtensionFactory, SessionEntry } from "@earendil-works/pi-coding-agent";
 
 import type { AgentTurnContext } from "@agents/core/agent-turn";
-import { isRecord } from "@shared/type-guards";
+import { isRecord } from "@shared/kernel/type-guards";
 
 export const TURN_CONTEXT_CUSTOM_TYPE = "klein-turn-context";
 
@@ -17,7 +17,7 @@ export function renderTurnContext(context: AgentTurnContext): string | undefined
 }
 
 /**
- * Injects the newest turn context into the request without keeping it in the transcript. The
+ * Why: Injects the newest turn context into the request without keeping it in the transcript. The
  * context is recorded as a custom entry, so the viewer can show it, but only the current turn's
  * entry is read. An entry with no content clears the context for that turn.
  */

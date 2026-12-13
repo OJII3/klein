@@ -1,7 +1,7 @@
 import type { Logger } from "pino";
 
-import { IdleBatchQueue } from "@app/idle-batch-queue";
-import type { TaskCoordinator } from "@app/task-coordinator";
+import { IdleBatchQueue } from "@shared/contracts/idle-batch-queue";
+import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
 import {
   formatDiscordMessage,
   type DiscordMessage,
@@ -9,6 +9,7 @@ import {
 } from "@modules/discord/domain/discord-message";
 import type { UserMemoryIdentity, UserMemoryMessage } from "../domain/user-memory";
 import type { UserMemoryProcessor } from "../ports/user-memory-processor";
+import type { UserMemoryObserver } from "../ports/user-memory-observer";
 import type { UserMemoryStore } from "../ports/user-memory-store";
 
 const DEFAULT_IDLE_SECONDS = 180;
@@ -25,7 +26,7 @@ export interface UserMemoryCoordinatorOptions {
   readonly maxBatchMessages?: number;
 }
 
-export class UserMemoryCoordinator {
+export class UserMemoryCoordinator implements UserMemoryObserver {
   private readonly logger: Logger;
   private readonly queue: IdleBatchQueue<string, DiscordMessage>;
   private disposed = false;

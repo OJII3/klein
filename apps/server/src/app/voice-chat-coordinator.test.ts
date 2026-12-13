@@ -4,7 +4,7 @@ import pino from "pino";
 
 import type { DiscordConversationAgent } from "@agents/discord/discord-agent";
 import type { DiscordMessage } from "@modules/discord/domain/discord-message";
-import { isRecord, parseJson } from "@shared/type-guards";
+import { isRecord, parseJson } from "@shared/kernel/type-guards";
 import { createLogger as createAppLogger } from "./logger";
 import { VoiceChatCoordinator } from "./voice-chat-coordinator";
 

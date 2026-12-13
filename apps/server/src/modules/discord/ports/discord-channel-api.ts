@@ -19,8 +19,7 @@ export interface DiscordChannelLocation {
 }
 
 /**
- * Discord への読み書きだけを持つ境界。
- * Gateway 接続や operating state には依存しない。
+ * External: boundary with only Discord read/write; it does not depend on the gateway connection or operating state.
  */
 export interface DiscordChannelApi {
   getChannelLocation(channelId: string): Promise<DiscordChannelLocation>;
@@ -39,7 +38,7 @@ export interface DiscordChannelApi {
     locator: DiscordMessageLocator,
     requester?: DiscordMessageRequester,
   ): Promise<DiscordMessage>;
-  /** Reads recent messages newest first. limit must be between 1 and 100. */
+  /** Format: Reads recent messages newest first. limit must be between 1 and 100. */
   readMessages(
     request: DiscordChannelHistoryPageRequest,
     requester?: DiscordMessageRequester,

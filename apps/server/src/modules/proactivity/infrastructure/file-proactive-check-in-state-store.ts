@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 
-import { writeFileAtomic } from "@shared/atomic-file";
-import { readJsonRecord } from "@shared/record-file";
+import { writeFileAtomic } from "@shared/io/atomic-file";
+import { readJsonRecord } from "@shared/io/record-file";
 
 import {
   EMPTY_PROACTIVE_CHECK_IN_STATE,

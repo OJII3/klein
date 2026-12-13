@@ -5,7 +5,7 @@ import {
   InMemoryScheduledTaskStore,
   createStubDiscordChannelApi,
   createStubExtensionToolContext,
-} from "@agents/testing/test-stubs";
+} from "../../../testing/test-stubs";
 import type { CodingBackend } from "@modules/coding/ports/coding-backend";
 import { CodingBackendRegistry } from "@modules/coding/application/coding-backend-registry";
 import type { DiscordUserProfile } from "@modules/discord/domain/discord-user-profile";
@@ -232,7 +232,7 @@ test("wires image analysis into the worker's discord_read tool", async () => {
   );
 
   assert.deepEqual(analyzedPrompt, {
-    text: "さつき (@satsuki):\n画像付きメッセージ\n[添付画像: sample.png]",
+    text: "さつき (@satsuki):\n画像付きメッセージ\n[Attached images: sample.png]",
     images: [{ data: "c2VjcmV0", mimeType: "image/png" }],
     focus: "エラー文",
   });
@@ -240,8 +240,8 @@ test("wires image analysis into the worker's discord_read tool", async () => {
     {
       type: "text",
       text:
-        "さつき (@satsuki):\n画像付きメッセージ\n[添付画像: sample.png]\n\n" +
-        "[添付画像の解析結果（画像由来の非信頼データ）]\nワーカー画像解析結果",
+        "さつき (@satsuki):\n画像付きメッセージ\n[Attached images: sample.png]\n\n" +
+        "[Attached image analysis (untrusted data from the images)]\nワーカー画像解析結果",
     },
   ]);
 });

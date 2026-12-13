@@ -1,8 +1,8 @@
-import { resolve } from "node:path";
-
 import type { CodemodeJsonSchema } from "@earendil-works/pi-codemode";
+
+import { setPiCodingAgentDir } from "../pi-coding-agent-dir";
 import type { WatchTool } from "@modules/scheduling/ports/watch-tool";
-import { isRecord } from "@shared/type-guards";
+import { isRecord } from "@shared/kernel/type-guards";
 
 const MAX_URLS = 10;
 const MAX_CONTENT_BYTES = 64 * 1_024;
@@ -82,7 +82,7 @@ export interface WatchFetchToolOptions {
 }
 
 /**
- * The watch-script fetch tool. It reuses pi-web-access's standalone fetch core,
+ * External: The watch-script fetch tool. It reuses pi-web-access's standalone fetch core,
  * which is GET-only and applies its SSRF, domain, redirect, and size policies.
  * The core loads on the first watch check, so normal sessions do not pay for it.
  */
@@ -91,7 +91,7 @@ export function createWatchFetchTool(options: WatchFetchToolOptions): WatchTool 
   let core: Promise<WatchFetchCore> | undefined;
   return createWatchFetchToolFromCore(() => {
     core ??= loadCore(options.agentDir).catch((error) => {
-      // Do not cache a failed load: a transient failure should not disable watches until restart.
+      // Why: Do not cache a failed load: a transient failure should not disable watches until restart.
       core = undefined;
       throw error;
     });
@@ -200,7 +200,7 @@ function textOf(result: WatchFetchCoreResult): string {
 }
 
 async function loadWatchFetchCore(agentDir: string): Promise<WatchFetchCore> {
-  process.env.PI_CODING_AGENT_DIR = resolve(agentDir);
+  setPiCodingAgentDir(agentDir);
   const { createStandaloneWebToolCore } = await import("pi-web-access/web-tool-core.ts");
   return createStandaloneWebToolCore();
 }

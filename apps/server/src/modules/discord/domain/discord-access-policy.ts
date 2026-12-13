@@ -1,4 +1,4 @@
-import { isAccessAllowed, type AccessLevel } from "@shared/access";
+import { isAccessAllowed, type AccessLevel } from "@shared/kernel/access";
 
 import type { DiscordChannelLinkTarget } from "./discord-channel-link";
 
@@ -41,7 +41,6 @@ export type DiscordChannelOwnerResolver = (target: DiscordChannelLinkTarget) => 
 
 export interface DiscordAccessTarget {
   readonly guildId?: string;
-  /** The guild channel, or the parent channel when the target is a thread. */
   readonly channelId: string;
   readonly threadId?: string;
   readonly userId?: string;

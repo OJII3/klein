@@ -1,18 +1,13 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { ProactiveCoordinator } from "@modules/proactivity/application/proactive-coordinator";
+import type { ProactiveToolOperations } from "@modules/proactivity/ports/proactive-operations";
 import { formatFollowUp } from "@modules/proactivity/domain/follow-up";
 import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
-import type { AccessScope } from "@shared/access";
-
-export type ProactiveToolCoordinator = Pick<
-  ProactiveCoordinator,
-  "createFollowUp" | "listFollowUps" | "closeFollowUp" | "listQueuedSignals" | "dismissSignal"
->;
+import type { AccessScope } from "@shared/kernel/access";
 
 export function createProactiveTools(
-  coordinator: ProactiveToolCoordinator,
+  coordinator: ProactiveToolOperations,
   channelId: string,
   accessScope: AccessScope,
 ) {

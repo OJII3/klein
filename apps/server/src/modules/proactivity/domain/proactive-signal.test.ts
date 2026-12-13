@@ -63,37 +63,67 @@ test("falls back to the normalized topic when a stored signal has no title", () 
 });
 
 test("rejects malformed signal records", () => {
-  assert.throws(() => parseProactiveSignal(null), /保存形式/u);
-  assert.throws(() => parseProactiveSignal({ ...signal, version: 2 }), /保存形式/u);
-  assert.throws(() => parseProactiveSignal({ ...signal, id: "" }), /保存内容/u);
-  assert.throws(() => parseProactiveSignal({ ...signal, accessScope: "public:1" }), /保存内容/u);
-  assert.throws(() => parseProactiveSignal({ ...signal, audience: "everyone" }), /保存内容/u);
-  assert.throws(() => parseProactiveSignal({ ...signal, source: { kind: "cron" } }), /保存内容/u);
+  assert.throws(() => parseProactiveSignal(null), /invalid_stored_signal_format/u);
+  assert.throws(
+    () => parseProactiveSignal({ ...signal, version: 2 }),
+    /invalid_stored_signal_format/u,
+  );
+  assert.throws(() => parseProactiveSignal({ ...signal, id: "" }), /invalid_stored_signal/u);
+  assert.throws(
+    () => parseProactiveSignal({ ...signal, accessScope: "public:1" }),
+    /invalid_stored_signal/u,
+  );
+  assert.throws(
+    () => parseProactiveSignal({ ...signal, audience: "everyone" }),
+    /invalid_stored_signal/u,
+  );
+  assert.throws(
+    () => parseProactiveSignal({ ...signal, source: { kind: "cron" } }),
+    /invalid_stored_signal/u,
+  );
   assert.throws(
     () => parseProactiveSignal({ ...signal, source: { kind: "watch", ref: "" } }),
-    /保存内容/u,
+    /invalid_stored_signal/u,
   );
-  assert.throws(() => parseProactiveSignal({ ...signal, topic: "" }), /保存内容/u);
-  assert.throws(() => parseProactiveSignal({ ...signal, title: "" }), /保存内容/u);
-  assert.throws(() => parseProactiveSignal({ ...signal, title: 1 }), /保存内容/u);
-  assert.throws(() => parseProactiveSignal({ ...signal, urgency: "soon" }), /保存内容/u);
-  assert.throws(() => parseProactiveSignal({ ...signal, dedupeKey: "" }), /保存内容/u);
-  assert.throws(() => parseProactiveSignal({ ...signal, observedAt: "now" }), /保存内容/u);
-  assert.throws(() => parseProactiveSignal({ ...signal, status: "waiting" }), /保存内容/u);
-  assert.throws(() => parseProactiveSignal({ ...signal, evidence: { url: "" } }), /根拠/u);
-  assert.throws(() => parseProactiveSignal({ ...signal, evidence: { text: 1 } }), /根拠/u);
-  assert.throws(() => parseProactiveSignal({ ...signal, requestedMode: "shout" }), /要求配信方法/u);
+  assert.throws(() => parseProactiveSignal({ ...signal, topic: "" }), /invalid_stored_signal/u);
+  assert.throws(() => parseProactiveSignal({ ...signal, title: "" }), /invalid_stored_signal/u);
+  assert.throws(() => parseProactiveSignal({ ...signal, title: 1 }), /invalid_stored_signal/u);
+  assert.throws(
+    () => parseProactiveSignal({ ...signal, urgency: "soon" }),
+    /invalid_stored_signal/u,
+  );
+  assert.throws(() => parseProactiveSignal({ ...signal, dedupeKey: "" }), /invalid_stored_signal/u);
+  assert.throws(
+    () => parseProactiveSignal({ ...signal, observedAt: "now" }),
+    /invalid_stored_signal/u,
+  );
+  assert.throws(
+    () => parseProactiveSignal({ ...signal, status: "waiting" }),
+    /invalid_stored_signal/u,
+  );
+  assert.throws(
+    () => parseProactiveSignal({ ...signal, evidence: { url: "" } }),
+    /invalid_evidence_url/u,
+  );
+  assert.throws(
+    () => parseProactiveSignal({ ...signal, evidence: { text: 1 } }),
+    /invalid_evidence_text/u,
+  );
+  assert.throws(
+    () => parseProactiveSignal({ ...signal, requestedMode: "shout" }),
+    /invalid_requested_mode/u,
+  );
   assert.throws(
     () => parseProactiveSignal({ ...signal, delivery: { mode: "shout" } }),
-    /配信内容/u,
+    /invalid_delivery/u,
   );
   assert.throws(
     () => parseProactiveSignal({ ...signal, delivery: { mode: "attach", surfacedAt: "now" } }),
-    /配信日時/u,
+    /invalid_delivery_time/u,
   );
   assert.throws(
     () => parseProactiveSignal({ ...signal, delivery: { mode: "attach", messageIds: [] } }),
-    /メッセージID/u,
+    /invalid_delivery_message_ids/u,
   );
 });
 

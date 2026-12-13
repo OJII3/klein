@@ -5,7 +5,7 @@ import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import type { ToolCallEvent } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import { isRecord } from "@shared/type-guards";
+import { isRecord } from "@shared/kernel/type-guards";
 import type { AgentTool } from "@agents/core/agent-tool";
 import { DISCORD_ASK_TEXT_ADAPTER } from "@agents/discord/tools/discord-ask";
 import { singleTextField } from "@agents/core/surface-text-adapter";

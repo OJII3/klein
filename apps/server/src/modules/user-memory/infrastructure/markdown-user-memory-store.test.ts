@@ -4,7 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { createTempDir } from "../../../testing/temp-dir";
-import { renderUserMemory } from "../domain/user-memory-format";
+import { renderUserMemory } from "./markdown-user-memory-format";
 import {
   MarkdownUserMemoryStore,
   USER_MEMORY_HISTORY_WRITE_LIMIT,

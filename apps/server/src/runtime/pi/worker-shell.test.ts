@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { delimiter, resolve } from "node:path";
 import test from "node:test";
 
-import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/user-environment";
+import { ShellCommandTimeoutError } from "@shared/kernel/shell-command-error";
+import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/io/user-environment";
 import { createTempDir } from "../../testing/temp-dir";
 import { hostShellEnvironment, resolveWorkerShell, runHostCommand } from "./worker-shell";
 
@@ -121,4 +122,18 @@ test("runs host commands in the home with only allowed variables", async () => {
     if (previousToken === undefined) delete process.env.DISCORD_BOT_TOKEN;
     else process.env.DISCORD_BOT_TOKEN = previousToken;
   }
+});
+
+test("reports a host command timeout as a typed shell command timeout", async () => {
+  await using temp = await createTempDir("klein-host-shell-timeout-");
+
+  await assert.rejects(
+    runHostCommand(temp.path, "sleep 10", { timeoutSeconds: 0.2 }),
+    (error: unknown) => {
+      assert.ok(error instanceof ShellCommandTimeoutError);
+      assert.equal(error.code, "timeout");
+      assert.equal(error.message, "timeout:0.2");
+      return true;
+    },
+  );
 });

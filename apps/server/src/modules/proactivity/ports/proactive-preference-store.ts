@@ -5,7 +5,6 @@ import type {
 import type { ProactivePreferenceTarget } from "../domain/proactive-preference-scope";
 
 export interface StoredProactivePreferences {
-  /** File key such as `user-123` or `channel-456`. */
   readonly key: string;
   readonly preferences: ProactivePreferences;
 }

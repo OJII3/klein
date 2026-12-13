@@ -32,16 +32,72 @@ export interface BrowserDisplayOptions {
   readonly spawnXvfb?: SpawnXvfb;
 }
 
-let pendingDisplay: Promise<BrowserDisplay> | undefined;
-let activeChild: ChildProcess | undefined;
+export class BrowserDisplayManager {
+  #pendingDisplay: Promise<BrowserDisplay> | undefined;
+  #activeChild: ChildProcess | undefined;
 
-export function ensureBrowserDisplay(options: BrowserDisplayOptions = {}): Promise<BrowserDisplay> {
-  pendingDisplay ??= startBrowserDisplay(options).catch((error: unknown) => {
-    pendingDisplay = undefined;
-    throw error;
-  });
-  return pendingDisplay;
+  ensure(options: BrowserDisplayOptions = {}): Promise<BrowserDisplay> {
+    this.#pendingDisplay ??= this.start(options).catch((error: unknown) => {
+      this.#pendingDisplay = undefined;
+      throw error;
+    });
+    return this.#pendingDisplay;
+  }
+
+  async start(options: BrowserDisplayOptions = {}): Promise<BrowserDisplay> {
+    const socketDirectory = options.socketDirectory ?? X11_SOCKET_DIRECTORY;
+    const configuredDisplay = process.env.DISPLAY;
+    const configuredSocket = configuredDisplay
+      ? displaySocketPath(configuredDisplay, socketDirectory)
+      : undefined;
+    if (
+      configuredDisplay &&
+      configuredSocket &&
+      (await isDisplaySocketLive(configuredSocket, options.socketProbeTimeoutMs))
+    ) {
+      return { display: configuredDisplay };
+    }
+
+    const firstDisplayNumber = options.firstDisplayNumber ?? DISPLAY_NUMBER;
+    for (let number = firstDisplayNumber; number < firstDisplayNumber + 1_000; number += 1) {
+      const display = `:${number}`;
+      const socketPath = `${socketDirectory}/X${number}`;
+      if (existsSync(socketPath)) continue;
+      await this.#startXvfb(display, socketPath, options);
+      return { display };
+    }
+    throw new Error(
+      `No free X display between :${firstDisplayNumber} and :${firstDisplayNumber + 999}.`,
+    );
+  }
+
+  async #startXvfb(
+    display: string,
+    socketPath: string,
+    options: BrowserDisplayOptions,
+  ): Promise<void> {
+    const logFile = options.logFile ?? resolve(process.cwd(), RUNTIME_DIRECTORY, LOG_FILE_NAME);
+    mkdirSync(dirname(logFile), { recursive: true });
+    const logDescriptor = openSync(logFile, "a");
+    const spawnXvfb: SpawnXvfb = options.spawnXvfb ?? spawn;
+    const child = spawnXvfb("Xvfb", [display, "-screen", "0", SCREEN_SIZE, "-nolisten", "tcp"], {
+      detached: true,
+      stdio: ["ignore", logDescriptor, logDescriptor],
+    });
+    closeSync(logDescriptor);
+    this.#activeChild = child;
+    child.once("exit", () => {
+      if (this.#activeChild !== child) return;
+      this.#activeChild = undefined;
+      this.#pendingDisplay = undefined;
+    });
+    child.unref();
+
+    await waitForSocket(child, socketPath, logFile, display, options);
+  }
 }
+
+export const sharedBrowserDisplayManager = new BrowserDisplayManager();
 
 export function displaySocketPath(
   display: string,
@@ -71,60 +127,6 @@ export function isDisplaySocketLive(
     socket.once("connect", () => finish(true));
     socket.once("error", () => finish(false));
   });
-}
-
-export async function startBrowserDisplay(
-  options: BrowserDisplayOptions = {},
-): Promise<BrowserDisplay> {
-  const socketDirectory = options.socketDirectory ?? X11_SOCKET_DIRECTORY;
-  const configuredDisplay = process.env.DISPLAY;
-  const configuredSocket = configuredDisplay
-    ? displaySocketPath(configuredDisplay, socketDirectory)
-    : undefined;
-  if (
-    configuredDisplay &&
-    configuredSocket &&
-    (await isDisplaySocketLive(configuredSocket, options.socketProbeTimeoutMs))
-  ) {
-    return { display: configuredDisplay };
-  }
-
-  const firstDisplayNumber = options.firstDisplayNumber ?? DISPLAY_NUMBER;
-  for (let number = firstDisplayNumber; number < firstDisplayNumber + 1_000; number += 1) {
-    const display = `:${number}`;
-    const socketPath = `${socketDirectory}/X${number}`;
-    if (existsSync(socketPath)) continue;
-    await startXvfb(display, socketPath, options);
-    return { display };
-  }
-  throw new Error(
-    `No free X display between :${firstDisplayNumber} and :${firstDisplayNumber + 999}.`,
-  );
-}
-
-async function startXvfb(
-  display: string,
-  socketPath: string,
-  options: BrowserDisplayOptions,
-): Promise<void> {
-  const logFile = options.logFile ?? resolve(process.cwd(), RUNTIME_DIRECTORY, LOG_FILE_NAME);
-  mkdirSync(dirname(logFile), { recursive: true });
-  const logDescriptor = openSync(logFile, "a");
-  const spawnXvfb: SpawnXvfb = options.spawnXvfb ?? spawn;
-  const child = spawnXvfb("Xvfb", [display, "-screen", "0", SCREEN_SIZE, "-nolisten", "tcp"], {
-    detached: true,
-    stdio: ["ignore", logDescriptor, logDescriptor],
-  });
-  closeSync(logDescriptor);
-  activeChild = child;
-  child.once("exit", () => {
-    if (activeChild !== child) return;
-    activeChild = undefined;
-    pendingDisplay = undefined;
-  });
-  child.unref();
-
-  await waitForSocket(child, socketPath, logFile, display, options);
 }
 
 function waitForSocket(

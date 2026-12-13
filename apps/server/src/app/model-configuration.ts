@@ -10,9 +10,15 @@ export interface ConfiguredModel {
 }
 
 export function collectModelsInUse(config: AppConfig): ConfiguredModel[] {
-  const memory = resolveSharedMemoryConfig(config);
-  const userMemory = resolveUserMemoryConfig(config);
-  const voiceChat = resolveVoiceChatConfig(config);
+  const memory = resolveSharedMemoryConfig({
+    sharedMemory: config.features.sharedMemory,
+    llm: config.llm,
+  });
+  const userMemory = resolveUserMemoryConfig({
+    userMemory: config.features.userMemory,
+    llm: config.llm,
+  });
+  const voiceChat = resolveVoiceChatConfig(config.features.voiceChat);
   const proactivity = config.features.proactivity;
   const initiative =
     proactivity?.enabled && proactivity.initiative?.enabled

@@ -28,7 +28,7 @@ export interface PiRuntimeTraceOptions {
   readonly now?: () => number;
 }
 
-/** Observe Pi without recording prompts, tool arguments, or HTTP headers. */
+/** Security: Observe Pi without recording prompts, tool arguments, or HTTP headers. */
 export class PiRuntimeTrace {
   private sessionId?: string;
   private runId?: string;
@@ -96,8 +96,10 @@ export class PiRuntimeTrace {
       });
     });
     pi.on("cache_warming_decision", (event) => {
-      // Warming reuses the main request's callbacks. Do not assign its timings to
-      // the active LLM turn; normalized generation/tool events remain traceable.
+      /**
+       * Why: Warming reuses the main request's callbacks. Do not assign its timings to
+       * the active LLM turn; normalized generation/tool events remain traceable.
+       */
       this.providerTimingAmbiguous = true;
       this.log("pi_provider_timing_ambiguous", {
         reason: "cache_warming_decision",

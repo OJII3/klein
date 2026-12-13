@@ -5,10 +5,14 @@ import pino from "pino";
 import { DiscordAgent } from "@agents/discord/discord-agent";
 import type { AgentFactory } from "@agents/core/agent-factory";
 import type { AgentRuntime, AgentTurnProgress } from "@agents/core/agent-runtime";
-import type { AgentEvent } from "@agents/core/agent-event";
+import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { AgentTurn } from "@agents/core/agent-turn";
 import type { DiscordMessage } from "@modules/discord/domain/discord-message";
-import type { WorkerControl, WorkerScope, WorkerStartInput } from "@agents/core/worker-agent";
+import type {
+  WorkerControl,
+  WorkerScope,
+  WorkerStartInput,
+} from "@shared/contracts/worker-control";
 
 import {
   createDiscordAccessPolicy,
@@ -18,7 +22,7 @@ import { DiscordOperatingState } from "@modules/discord/domain/discord-operating
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type { ProactiveDigestBatch } from "@modules/proactivity/application/proactive-coordinator";
 import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
-import type { InitiativeGoalResult } from "@modules/initiative/application/initiative-coordinator";
+import type { InitiativeGoalResult } from "@modules/initiative/ports/initiative-operations";
 import type { InitiativeGoal } from "@modules/initiative/domain/initiative-goal";
 import type { UserMemory } from "@modules/user-memory/domain/user-memory";
 
@@ -30,8 +34,8 @@ import type {
 } from "@modules/scheduling/domain/scheduled-task";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
-import { isOwnerAccessScope, parseAccessScope } from "@shared/access";
-import { TaskCoordinator } from "./task-coordinator";
+import { isOwnerAccessScope, parseAccessScope } from "@shared/kernel/access";
+import { TaskCoordinator } from "@shared/contracts/task-coordinator";
 import { MAX_CONSECUTIVE_BOT_REPLIES } from "./conversation-pacing";
 import { AgentCoordinator, type AgentCoordinatorDependencies } from "./agent-coordinator";
 import {

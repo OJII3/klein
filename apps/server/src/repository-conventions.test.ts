@@ -49,6 +49,7 @@ test("keeps non-character Discord replies in container messages", () => {
   const files = [
     ...listFiles(join(repositoryRoot, "apps/server/src/modules/discord")),
     ...listFiles(join(repositoryRoot, "apps/server/src/modules/secrets")),
+    ...listFiles(join(repositoryRoot, "apps/server/src/modules/auth-requests")),
   ].filter((file) => file.endsWith(".ts"));
 
   const violations = files.flatMap((file) => {

@@ -14,11 +14,13 @@ import type {
   SiteLoginPageState,
   SiteLoginBrowser,
 } from "../ports/site-login-browser";
+import type { Sha1Hasher } from "../ports/sha1-hasher";
 import type { SiteLoginStore } from "../ports/site-login-store";
 
 export interface SiteLoginServiceDependencies {
   readonly logins: SiteLoginStore;
   readonly browser: SiteLoginBrowser;
+  readonly sha1Hasher: Sha1Hasher;
   readonly now?: () => Date;
   readonly logger?: Logger;
 }
@@ -172,7 +174,9 @@ export class SiteLoginService {
           }
           let code: string;
           try {
-            code = generateTotp(login.credentials.totpSecret, this.now());
+            code = generateTotp(login.credentials.totpSecret, this.now(), (data) =>
+              this.dependencies.sha1Hasher.hash(data),
+            );
           } catch {
             return this.markFailed(userId, login, "totp-required", state);
           }

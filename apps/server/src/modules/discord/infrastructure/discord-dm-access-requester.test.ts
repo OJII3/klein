@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isRecord } from "@shared/type-guards";
+import { isRecord } from "@shared/kernel/type-guards";
 
 import type { DiscordDmAccessDecision } from "../domain/discord-access-policy";
 import type { PendingDiscordDmAccessRequest } from "../domain/discord-dm-access-request";

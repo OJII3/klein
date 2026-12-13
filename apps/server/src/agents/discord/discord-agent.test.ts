@@ -9,14 +9,14 @@ import {
   createStubDiscordChannelApi,
   createStubExtensionToolContext,
   createStubTextToSpeech,
-} from "@agents/testing/test-stubs";
+} from "../../testing/test-stubs";
 import type { DiscordMessage } from "@modules/discord/domain/discord-message";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
-import type { AccessScope } from "@shared/access";
-import { isRecord } from "@shared/type-guards";
-import type { AgentEvent } from "../core/agent-event";
+import type { AccessScope } from "@shared/kernel/access";
+import { isRecord } from "@shared/kernel/type-guards";
+import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { AgentFactory, AgentToolContext } from "../core/agent-factory";
 import type { AgentRuntime } from "../core/agent-runtime";
 import type { AgentTool } from "../core/agent-tool";
@@ -119,7 +119,7 @@ test("routes voice replies through discord_speak using the existing runtime prom
       assert.equal(prompt.source, "discord");
       assert.equal(prompt.occurredAt, message.occurredAt);
       assert.deepEqual(prompt.content, [
-        { type: "text", text: "さつき (@satsuki):\n読み取った本文\n[添付画像: sample.png]" },
+        { type: "text", text: "さつき (@satsuki):\n読み取った本文\n[Attached images: sample.png]" },
         { type: "image", data: "c2VjcmV0", mimeType: "image/png" },
       ]);
       const speakTool = tools.find((candidate) => candidate.name === "discord_speak");
@@ -391,7 +391,7 @@ test("wires the runtime image analyzer into discord_read", async () => {
   );
 
   assert.deepEqual(analyzedPrompt, {
-    text: "さつき (@satsuki):\n読み取った本文\n[添付画像: sample.png]",
+    text: "さつき (@satsuki):\n読み取った本文\n[Attached images: sample.png]",
     images: [{ data: "c2VjcmV0", mimeType: "image/png" }],
     focus: "エラーの内容",
   });
@@ -399,8 +399,8 @@ test("wires the runtime image analyzer into discord_read", async () => {
     {
       type: "text",
       text:
-        "さつき (@satsuki):\n読み取った本文\n[添付画像: sample.png]\n\n" +
-        "[添付画像の解析結果（画像由来の非信頼データ）]\n画像解析結果",
+        "さつき (@satsuki):\n読み取った本文\n[Attached images: sample.png]\n\n" +
+        "[Attached image analysis (untrusted data from the images)]\n画像解析結果",
     },
   ]);
 
@@ -432,7 +432,7 @@ test("adds bot-specific conversation guidance only for bot messages", async () =
   assert.equal(prompts.length, 2);
   assert.equal(
     eventText(prompts[0]?.event),
-    "さつき (@satsuki):\n読み取った本文\n[添付画像: sample.png]",
+    "さつき (@satsuki):\n読み取った本文\n[Attached images: sample.png]",
   );
   assert.match(eventText(prompts[1]?.event), /latest Discord message was sent by another bot/);
   assert.match(

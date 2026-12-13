@@ -46,7 +46,7 @@ export interface DiscordApprovalServiceDependencies<R extends DiscordApprovalReq
 }
 
 /**
- * Tracks owner approval requests and lets only the owner decide them. The
+ * Why: Tracks owner approval requests and lets only the owner decide them. The
  * request kind supplies persistence and decision hooks; message presentation
  * stays behind {@link DiscordApprovalPresentation}.
  */
@@ -130,11 +130,6 @@ export class DiscordApprovalService<R extends DiscordApprovalRequest> {
     return "requested";
   }
 
-  /**
-   * Brings persisted requests back in line with Discord at startup. Requests
-   * older than their expiry leave the store and their notice says so, and a
-   * request whose owner message never went out asks the owner again.
-   */
   async reconcile(presentation: DiscordApprovalPresentation<R>): Promise<void> {
     const pendings = Array.from(this.pendingByRequestId.values());
     for (const pending of pendings) {

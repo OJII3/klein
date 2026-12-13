@@ -1,14 +1,10 @@
-import { readdir, unlink } from "node:fs/promises";
-import { resolve } from "node:path";
+import type { WorkerResult, WorkerScope, WorkerStatus } from "@shared/contracts/worker-control";
+import { parseAccessScope } from "@shared/kernel/access";
+import { isDiscordConversationKey } from "@shared/contracts/discord-conversation-key";
+import { JsonRecordStore } from "@shared/io/json-file-store";
+import { isRecord } from "@shared/kernel/type-guards";
 
-import type { WorkerResult, WorkerScope, WorkerStatus } from "@agents/core/worker-agent";
-import { parseAccessScope } from "@shared/access";
-import { writeFileAtomic } from "@shared/atomic-file";
-import { isConversationKey } from "@shared/conversation-key";
-import { readJsonRecord } from "@shared/record-file";
-import { isFileNotFound, isRecord } from "@shared/type-guards";
-
-/** The worker metadata that outlives the process. The Pi session itself lives in `sessions/worker/`. */
+/** Why: The worker metadata that outlives the process. The Pi session itself lives in `sessions/worker/`. */
 export interface StoredWorker extends WorkerScope {
   readonly id: string;
   readonly ownerFeaturesAllowed: boolean;
@@ -17,9 +13,7 @@ export interface StoredWorker extends WorkerScope {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly closeAfterResult: boolean;
-  /** The last prompt result, kept until the conversation receives it. */
   readonly lastResult?: WorkerResult;
-  /** When `lastResult` was delivered to the conversation. */
   readonly resultDeliveredAt?: string;
 }
 
@@ -29,39 +23,26 @@ export interface WorkerStore {
   delete(id: string): Promise<void>;
 }
 export class FileWorkerStore implements WorkerStore {
-  constructor(private readonly directory: string) {}
+  private readonly records: JsonRecordStore<StoredWorker>;
+
+  constructor(directory: string) {
+    this.records = new JsonRecordStore<StoredWorker>({
+      directory,
+      parse: parseStoredWorker,
+      keyOf: (worker) => worker.id,
+    });
+  }
 
   async list(): Promise<readonly StoredWorker[]> {
-    let entries;
-    try {
-      entries = await readdir(this.directory, { withFileTypes: true });
-    } catch (error) {
-      if (isFileNotFound(error)) return [];
-      throw error;
-    }
-
-    const paths = entries
-      .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
-      .map((entry) => resolve(this.directory, entry.name));
-
-    const workers = await Promise.all(paths.map((path) => readJsonRecord(path, parseStoredWorker)));
-    return workers.filter((worker): worker is StoredWorker => worker !== undefined);
+    return this.records.listAll();
   }
 
   async save(worker: StoredWorker): Promise<void> {
-    await writeFileAtomic(this.getFilePath(worker.id), `${JSON.stringify(worker, null, 2)}\n`);
+    await this.records.save(worker);
   }
 
   async delete(id: string): Promise<void> {
-    try {
-      await unlink(this.getFilePath(id));
-    } catch (error) {
-      if (!isFileNotFound(error)) throw error;
-    }
-  }
-
-  private getFilePath(id: string): string {
-    return resolve(this.directory, `${encodeURIComponent(id)}.json`);
+    await this.records.delete(id);
   }
 }
 
@@ -75,7 +56,7 @@ function isStoredWorker(value: unknown): value is StoredWorker {
   return (
     typeof value.id === "string" &&
     value.id.length > 0 &&
-    isConversationKey(value.conversationKey) &&
+    isDiscordConversationKey(value.conversationKey) &&
     parseAccessScope(value.accessScope) !== undefined &&
     typeof value.ownerFeaturesAllowed === "boolean" &&
     typeof value.prompt === "string" &&

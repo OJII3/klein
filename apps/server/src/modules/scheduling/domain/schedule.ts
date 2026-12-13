@@ -1,52 +1,89 @@
-import { isRecord } from "@shared/type-guards";
+import {
+  formatJapanDateTime,
+  JAPAN_TIME_ZONE_OFFSET_MS,
+  japanDateKey,
+  japanLocalParts,
+  japanTimestampForDateTime,
+  JapanTimeError,
+  parseJapanTime,
+} from "@shared/kernel/japan-time";
+import { isRecord } from "@shared/kernel/type-guards";
 
-export const SCHEDULE_WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
+import {
+  MAX_SCHEDULE_INTERVAL_MINUTES,
+  SCHEDULE_WEEKDAYS,
+  type RecurringSchedule,
+  type ScheduleInput,
+  type ScheduleWeekday,
+  type StoredSchedule,
+} from "./schedule-schema";
 
-/** One year. Keeps every interval well inside the range of a JavaScript Date. */
-export const MAX_SCHEDULE_INTERVAL_MINUTES = 525_600;
-
-export type ScheduleWeekday = (typeof SCHEDULE_WEEKDAYS)[number];
-
-export type RecurringSchedule =
-  | { readonly type: "daily"; readonly time: string }
-  | {
-      readonly type: "weekly";
-      readonly time: string;
-      readonly weekdays: readonly ScheduleWeekday[];
-    }
-  | { readonly type: "every"; readonly minutes: number };
-
-export type StoredSchedule = { readonly type: "once"; readonly at: string } | RecurringSchedule;
-
-export type ScheduleInput =
-  | { readonly type: "after"; readonly minutes: number }
-  | { readonly type: "at"; readonly date?: string; readonly time: string }
-  | RecurringSchedule;
+export {
+  MAX_SCHEDULE_INTERVAL_MINUTES,
+  RecurringScheduleSchema,
+  ScheduleSchema,
+  SCHEDULE_WEEKDAYS,
+  StoredScheduleSchema,
+} from "./schedule-schema";
+export type {
+  RecurringSchedule,
+  ScheduleInput,
+  ScheduleWeekday,
+  StoredSchedule,
+} from "./schedule-schema";
+export { formatJapanDateTime };
 
 export interface ResolvedSchedule {
   readonly schedule: StoredSchedule;
   readonly nextRunAt: string;
 }
 
-const JAPAN_TIME_ZONE_OFFSET_MS = 9 * 60 * 60 * 1_000;
+export type ScheduleErrorCode =
+  | "relative_minutes_too_small"
+  | "relative_minutes_too_large"
+  | "datetime_in_past"
+  | "invalid_schedule_type"
+  | "invalid_stored_schedule"
+  | "invalid_once_datetime"
+  | "time_required"
+  | "weekly_weekdays_required"
+  | "interval_minutes_required"
+  | "interval_too_small"
+  | "interval_too_large"
+  | "invalid_datetime_format"
+  | "invalid_datetime"
+  | "invalid_time_format"
+  | "invalid_time"
+  | "next_run_uncomputable";
+
+// Format: domain errors carry only a machine-readable code; callers render English messages.
+export class ScheduleError extends Error {
+  constructor(
+    readonly code: ScheduleErrorCode,
+    readonly detail?: string,
+  ) {
+    super(code);
+    this.name = "ScheduleError";
+  }
+}
 
 export function resolveSchedule(input: ScheduleInput, now: number): ResolvedSchedule {
   switch (input.type) {
     case "after": {
       if (!Number.isInteger(input.minutes) || input.minutes < 1) {
-        throw new Error("相対時間は1分以上で指定してください。");
+        throw new ScheduleError("relative_minutes_too_small");
       }
       if (input.minutes > MAX_SCHEDULE_INTERVAL_MINUTES) {
-        throw new Error("相対時間は1年以内で指定してください。");
+        throw new ScheduleError("relative_minutes_too_large");
       }
       const at = new Date(now + input.minutes * 60_000).toISOString();
       return { schedule: { type: "once", at }, nextRunAt: at };
     }
     case "at": {
-      const date = input.date ?? getJapanDate(now);
+      const date = input.date ?? japanDateKey(now);
       let timestamp = parseJapanDateTime(date, input.time);
       if (!input.date && timestamp <= now) timestamp += 24 * 60 * 60 * 1_000;
-      if (input.date && timestamp <= now) throw new Error("指定した日時は未来にしてください。");
+      if (input.date && timestamp <= now) throw new ScheduleError("datetime_in_past");
       const at = new Date(timestamp).toISOString();
       return { schedule: { type: "once", at }, nextRunAt: at };
     }
@@ -58,7 +95,7 @@ export function resolveSchedule(input: ScheduleInput, now: number): ResolvedSche
     }
     default: {
       const exhaustive: never = input;
-      throw new Error(`スケジュールの種類が不正です: ${String(exhaustive)}`);
+      throw new ScheduleError("invalid_schedule_type", String(exhaustive));
     }
   }
 }
@@ -77,54 +114,41 @@ export function formatSchedule(schedule: StoredSchedule): string {
     case "once":
       return `${formatJapanDateTime(schedule.at)} JST`;
     case "daily":
-      return `毎日 ${schedule.time} JST`;
+      return `daily ${schedule.time} JST`;
     case "weekly":
-      return `毎週 ${schedule.weekdays.join(",")} ${schedule.time} JST`;
+      return `weekly ${schedule.weekdays.join(",")} ${schedule.time} JST`;
     case "every":
-      return `${schedule.minutes}分ごと`;
+      return schedule.minutes === 1 ? "every 1 minute" : `every ${schedule.minutes} minutes`;
     default: {
       const exhaustive: never = schedule;
-      throw new Error(`スケジュールの種類が不正です: ${String(exhaustive)}`);
+      throw new ScheduleError("invalid_schedule_type", String(exhaustive));
     }
   }
 }
 
-export function formatJapanDateTime(timestamp: string): string {
-  return new Intl.DateTimeFormat("ja-JP", {
-    timeZone: "Asia/Tokyo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    weekday: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(new Date(timestamp));
-}
-
 export function parseStoredSchedule(value: unknown): StoredSchedule {
   if (!isRecord(value)) {
-    throw new TypeError("スケジュールの保存形式が不正です。");
+    throw new ScheduleError("invalid_stored_schedule");
   }
   switch (value.type) {
     case "once":
       if (typeof value.at !== "string" || !Number.isFinite(Date.parse(value.at))) {
-        throw new TypeError("一回だけのスケジュールには有効な日時が必要です。");
+        throw new ScheduleError("invalid_once_datetime");
       }
       return { type: "once", at: value.at };
     case "daily":
       if (typeof value.time !== "string") {
-        throw new TypeError("毎日のスケジュールには時刻が必要です。");
+        throw new ScheduleError("time_required");
       }
       parseTime(value.time);
       return { type: "daily", time: value.time };
     case "weekly": {
       if (typeof value.time !== "string") {
-        throw new TypeError("毎週のスケジュールには時刻が必要です。");
+        throw new ScheduleError("time_required");
       }
       parseTime(value.time);
       if (!isScheduleWeekdays(value.weekdays)) {
-        throw new Error("毎週のスケジュールには1つ以上の曜日が必要です。");
+        throw new ScheduleError("weekly_weekdays_required");
       }
       return {
         type: "weekly",
@@ -134,17 +158,17 @@ export function parseStoredSchedule(value: unknown): StoredSchedule {
     }
     case "every":
       if (typeof value.minutes !== "number") {
-        throw new TypeError("間隔スケジュールには数値の分が必要です。");
+        throw new ScheduleError("interval_minutes_required");
       }
       if (!Number.isInteger(value.minutes) || value.minutes < 1) {
-        throw new Error("間隔スケジュールは1分以上で指定してください。");
+        throw new ScheduleError("interval_too_small");
       }
       if (value.minutes > MAX_SCHEDULE_INTERVAL_MINUTES) {
-        throw new Error("間隔スケジュールは1年以内で指定してください。");
+        throw new ScheduleError("interval_too_large");
       }
       return { type: "every", minutes: value.minutes };
     default:
-      throw new Error("スケジュールの種類が不正です。");
+      throw new ScheduleError("invalid_schedule_type");
   }
 }
 
@@ -160,15 +184,15 @@ function getNextRecurringTimestamp(schedule: RecurringSchedule, now: number): nu
       return getNextWeeklyTimestamp(schedule.time, schedule.weekdays, now);
     case "every":
       if (!Number.isInteger(schedule.minutes) || schedule.minutes < 1) {
-        throw new Error("間隔は1分以上で指定してください。");
+        throw new ScheduleError("interval_too_small");
       }
       if (schedule.minutes > MAX_SCHEDULE_INTERVAL_MINUTES) {
-        throw new Error("間隔は1年以内で指定してください。");
+        throw new ScheduleError("interval_too_large");
       }
       return now + schedule.minutes * 60_000;
     default: {
       const exhaustive: never = schedule;
-      throw new Error(`スケジュールの種類が不正です: ${String(exhaustive)}`);
+      throw new ScheduleError("invalid_schedule_type", String(exhaustive));
     }
   }
 }
@@ -186,61 +210,42 @@ function isScheduleWeekday(value: unknown): value is ScheduleWeekday {
 }
 
 function parseJapanDateTime(date: string, time: string): number {
-  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(date);
-  const timeMatch = /^(\d{2}):(\d{2})$/u.exec(time);
-  if (!dateMatch || !timeMatch) throw new Error("日時はYYYY-MM-DDとHH:mmで指定してください。");
-
-  const [, year, month, day] = dateMatch;
-  const [, hour, minute] = timeMatch;
-  const timestamp = Date.UTC(
-    Number(year),
-    Number(month) - 1,
-    Number(day),
-    Number(hour),
-    Number(minute),
-  );
-  const parsed = new Date(timestamp);
-  if (
-    parsed.getUTCFullYear() !== Number(year) ||
-    parsed.getUTCMonth() + 1 !== Number(month) ||
-    parsed.getUTCDate() !== Number(day) ||
-    Number(hour) > 23 ||
-    Number(minute) > 59
-  ) {
-    throw new Error("有効な日付と時刻を指定してください。");
+  try {
+    return japanTimestampForDateTime(date, time);
+  } catch (error) {
+    throw toScheduleError(error);
   }
-  return timestamp - JAPAN_TIME_ZONE_OFFSET_MS;
-}
-
-function getJapanDate(timestamp: number): string {
-  const localDate = new Date(timestamp + JAPAN_TIME_ZONE_OFFSET_MS);
-  return [
-    localDate.getUTCFullYear().toString().padStart(4, "0"),
-    (localDate.getUTCMonth() + 1).toString().padStart(2, "0"),
-    localDate.getUTCDate().toString().padStart(2, "0"),
-  ].join("-");
 }
 
 function parseTime(time: string): { readonly hour: number; readonly minute: number } {
-  const match = /^(\d{2}):(\d{2})$/u.exec(time);
-  if (!match) throw new Error("時刻はHH:mmで指定してください。");
-  const hour = Number(match[1]);
-  const minute = Number(match[2]);
-  if (hour > 23 || minute > 59) throw new Error("有効な時刻を指定してください。");
-  return { hour, minute };
+  try {
+    return parseJapanTime(time);
+  } catch (error) {
+    throw toScheduleError(error);
+  }
+}
+
+function toScheduleError(error: unknown): ScheduleError {
+  if (error instanceof JapanTimeError) return new ScheduleError(error.code);
+  return error instanceof Error
+    ? new ScheduleError("invalid_datetime", error.message)
+    : new ScheduleError("invalid_datetime");
 }
 
 function getNextDailyTimestamp(time: string, now: number): number {
   const { hour, minute } = parseTime(time);
-  const localNow = new Date(now + JAPAN_TIME_ZONE_OFFSET_MS);
-  let timestamp = Date.UTC(
-    localNow.getUTCFullYear(),
-    localNow.getUTCMonth(),
-    localNow.getUTCDate(),
-    hour,
-    minute,
+  const localNow = japanLocalParts(now);
+  let timestamp = Date.UTC(localNow.year, localNow.month - 1, localNow.day, hour, minute);
+  const wallNow = Date.UTC(
+    localNow.year,
+    localNow.month - 1,
+    localNow.day,
+    localNow.hour,
+    localNow.minute,
+    localNow.second,
+    localNow.millisecond,
   );
-  if (timestamp <= now + JAPAN_TIME_ZONE_OFFSET_MS) timestamp += 24 * 60 * 60 * 1_000;
+  if (timestamp <= wallNow) timestamp += 24 * 60 * 60 * 1_000;
   return timestamp - JAPAN_TIME_ZONE_OFFSET_MS;
 }
 
@@ -249,22 +254,28 @@ function getNextWeeklyTimestamp(
   weekdays: readonly ScheduleWeekday[],
   now: number,
 ): number {
-  if (weekdays.length === 0) throw new Error("毎週の曜日を1つ以上指定してください。");
+  if (weekdays.length === 0) throw new ScheduleError("weekly_weekdays_required");
   const { hour, minute } = parseTime(time);
-  const localNow = new Date(now + JAPAN_TIME_ZONE_OFFSET_MS);
-  const today = Date.UTC(localNow.getUTCFullYear(), localNow.getUTCMonth(), localNow.getUTCDate());
+  const localNow = japanLocalParts(now);
+  const today = Date.UTC(localNow.year, localNow.month - 1, localNow.day);
+  const wallNow = Date.UTC(
+    localNow.year,
+    localNow.month - 1,
+    localNow.day,
+    localNow.hour,
+    localNow.minute,
+    localNow.second,
+    localNow.millisecond,
+  );
   const weekdayNumbers = new Set(weekdays.map((weekday) => SCHEDULE_WEEKDAYS.indexOf(weekday)));
 
   for (let daysAhead = 0; daysAhead <= 7; daysAhead += 1) {
     const date = today + daysAhead * 24 * 60 * 60 * 1_000;
     const timestamp = date + (hour * 60 + minute) * 60_000;
-    if (
-      timestamp > now + JAPAN_TIME_ZONE_OFFSET_MS &&
-      weekdayNumbers.has(new Date(date).getUTCDay())
-    ) {
+    if (timestamp > wallNow && weekdayNumbers.has(new Date(date).getUTCDay())) {
       return timestamp - JAPAN_TIME_ZONE_OFFSET_MS;
     }
   }
 
-  throw new Error("次回のスケジュール日時を計算できませんでした。");
+  throw new ScheduleError("next_run_uncomputable");
 }

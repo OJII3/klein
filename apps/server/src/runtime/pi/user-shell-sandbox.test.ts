@@ -6,7 +6,11 @@ import { join } from "node:path";
 import test from "node:test";
 
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
-import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/user-environment";
+import {
+  ShellCommandOutputLimitError,
+  ShellCommandTimeoutError,
+} from "@shared/kernel/shell-command-error";
+import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/io/user-environment";
 import { createTempDir } from "../../testing/temp-dir";
 import {
   buildBubblewrapArguments,
@@ -206,7 +210,12 @@ test("stops a command when the timeout expires", { skip: sandboxSkip }, async ()
       onData() {},
       timeout: 0.2,
     }),
-    /timeout:0.2/,
+    (error: unknown) => {
+      assert.ok(error instanceof ShellCommandTimeoutError);
+      assert.equal(error.code, "timeout");
+      assert.equal(error.message, "timeout:0.2");
+      return true;
+    },
   );
 });
 
@@ -219,7 +228,12 @@ test("applies the default timeout", { skip: sandboxSkip }, async () => {
 
   await assert.rejects(
     operations.exec("sleep 10", environment.workspaceDirectory, { onData() {} }),
-    /timeout:0.2/,
+    (error: unknown) => {
+      assert.ok(error instanceof ShellCommandTimeoutError);
+      assert.equal(error.code, "timeout");
+      assert.equal(error.message, "timeout:0.2");
+      return true;
+    },
   );
 });
 
@@ -230,7 +244,12 @@ test("stops a command that exceeds the output limit", { skip: sandboxSkip }, asy
 
   await assert.rejects(
     operations.exec("yes x", environment.workspaceDirectory, { onData() {} }),
-    /output limit exceeded/,
+    (error: unknown) => {
+      assert.ok(error instanceof ShellCommandOutputLimitError);
+      assert.equal(error.code, "output_limit_exceeded");
+      assert.equal(error.message, "output limit exceeded: 4096 bytes");
+      return true;
+    },
   );
 });
 

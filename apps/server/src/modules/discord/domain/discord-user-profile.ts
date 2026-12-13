@@ -9,12 +9,12 @@ export interface DiscordUserGuildProfile {
   readonly nickname?: string;
   readonly joinedAt?: string;
   readonly boostingSince?: string;
-  /** Highest roles first. The @everyone role is omitted. */
+  /** External: Highest roles first. The @everyone role is omitted. */
   readonly roles: readonly DiscordUserProfileRole[];
 }
 
 /**
- * The profile fields Discord exposes to a bot. About Me (bio) and presence are
+ * External: The profile fields Discord exposes to a bot. About Me (bio) and presence are
  * not part of the bot API surface, so they never appear here.
  */
 export interface DiscordUserProfile {

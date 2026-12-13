@@ -31,7 +31,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import { isRecord } from "@shared/type-guards";
+import { isRecord } from "@shared/kernel/type-guards";
 import type { PiRuntimeSession } from "./pi-agent-runtime";
 import type { PiTraceSession } from "./pi-runtime-trace";
 

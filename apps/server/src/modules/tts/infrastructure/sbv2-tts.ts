@@ -1,3 +1,4 @@
+// Why: this module has no domain layer because it is a single external HTTP synthesis adapter; the shared contract is the port in ports/text-to-speech.ts.
 import type { TextToSpeech } from "../ports/text-to-speech";
 
 export class Sbv2Tts implements TextToSpeech {

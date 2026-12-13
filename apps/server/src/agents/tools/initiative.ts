@@ -1,14 +1,9 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { InitiativeCoordinator } from "@modules/initiative/application/initiative-coordinator";
+import type { InitiativeGoalTools } from "@modules/initiative/ports/initiative-operations";
 import { formatGoal, isActiveGoal } from "@modules/initiative/domain/initiative-goal";
-import type { AccessScope } from "@shared/access";
-
-export type InitiativeToolCoordinator = Pick<
-  InitiativeCoordinator,
-  "createGoalFromConversation" | "listGoals" | "dismissGoal"
->;
+import type { AccessScope } from "@shared/kernel/access";
 
 const goalDeliverySchema = Type.Union([
   Type.Literal("interrupt"),
@@ -18,7 +13,7 @@ const goalDeliverySchema = Type.Union([
 ]);
 
 export function createInitiativeTools(
-  coordinator: InitiativeToolCoordinator,
+  coordinator: InitiativeGoalTools,
   channelId: string,
   accessScope: AccessScope,
 ) {

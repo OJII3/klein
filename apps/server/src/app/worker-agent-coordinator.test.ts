@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import pino from "pino";
 
-import type { WorkerScope, WorkerStartInput } from "@agents/core/worker-agent";
-import type { AccessScope } from "@shared/access";
+import type { WorkerScope, WorkerStartInput } from "@shared/contracts/worker-control";
+import type { AccessScope } from "@shared/kernel/access";
 import type {
   AgentCreationOptions,
   AgentFactory,
@@ -21,7 +21,7 @@ import {
   type ClosedWorker,
 } from "./worker-agent-coordinator";
 import type { WorkerStore, StoredWorker } from "./worker-store";
-import { TaskCoordinator } from "./task-coordinator";
+import { TaskCoordinator } from "@shared/contracts/task-coordinator";
 
 function scope(channelId: string, accessScope: AccessScope = "public"): WorkerScope {
   return {

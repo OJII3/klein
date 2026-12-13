@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "bun:test";
 
 import {
+  FollowUpError,
   formatFollowUp,
   isFollowUpExpired,
   markFollowUpDone,
@@ -50,22 +51,46 @@ test("accepts a linked user scope", () => {
 });
 
 test("rejects malformed follow-up records", () => {
-  assert.throws(() => parseFollowUp(null), /保存形式/u);
-  assert.throws(() => parseFollowUp({ ...followUp, version: 2 }), /保存形式/u);
-  assert.throws(() => parseFollowUp({ ...followUp, id: "" }), /保存内容/u);
-  assert.throws(() => parseFollowUp({ ...followUp, accessScope: "group:1" }), /保存内容/u);
+  assert.throws(() => parseFollowUp(null), /invalid_stored_follow_up_format/u);
+  assert.throws(
+    () => parseFollowUp({ ...followUp, version: 2 }),
+    /invalid_stored_follow_up_format/u,
+  );
+  assert.throws(() => parseFollowUp({ ...followUp, id: "" }), /invalid_stored_follow_up/u);
+  assert.throws(
+    () => parseFollowUp({ ...followUp, accessScope: "group:1" }),
+    /invalid_stored_follow_up/u,
+  );
   assert.throws(
     () => parseFollowUp({ ...followUp, watcher: { kind: "cron", id: "x" } }),
-    /保存内容/u,
+    /invalid_stored_follow_up/u,
   );
   assert.throws(
     () => parseFollowUp({ ...followUp, watcher: { kind: "watch", id: "" } }),
-    /保存内容/u,
+    /invalid_stored_follow_up/u,
   );
-  assert.throws(() => parseFollowUp({ ...followUp, status: "waiting" }), /保存内容/u);
-  assert.throws(() => parseFollowUp({ ...followUp, createdAt: "yesterday" }), /保存内容/u);
-  assert.throws(() => parseFollowUp({ ...followUp, expiresAt: "later" }), /expiresAt/u);
-  assert.throws(() => parseFollowUp({ ...followUp, originMessageId: "" }), /originMessageId/u);
+  assert.throws(
+    () => parseFollowUp({ ...followUp, status: "waiting" }),
+    /invalid_stored_follow_up/u,
+  );
+  assert.throws(
+    () => parseFollowUp({ ...followUp, createdAt: "yesterday" }),
+    /invalid_stored_follow_up/u,
+  );
+  assert.throws(
+    () => parseFollowUp({ ...followUp, expiresAt: "later" }),
+    (error: unknown) =>
+      error instanceof FollowUpError &&
+      error.code === "invalid_follow_up_field" &&
+      error.detail === "expiresAt",
+  );
+  assert.throws(
+    () => parseFollowUp({ ...followUp, originMessageId: "" }),
+    (error: unknown) =>
+      error instanceof FollowUpError &&
+      error.code === "invalid_follow_up_field" &&
+      error.detail === "originMessageId",
+  );
 });
 
 test("marks a follow-up notified with one timestamp", () => {
@@ -110,18 +135,18 @@ test("expires a follow-up at or after its expiry", () => {
 test("formats a follow-up as one line with its status", () => {
   assert.equal(
     formatFollowUp({ ...followUp, subject: "  牛乳\nを確認 " }),
-    "牛乳 を確認（5分ごと / 追跡中）",
+    "牛乳 を確認 (5分ごと / active)",
   );
   assert.equal(
     formatFollowUp({ ...followUp, status: "done" }),
-    "牛乳の買い置きを確認する（5分ごと / 完了）",
+    "牛乳の買い置きを確認する (5分ごと / done)",
   );
   assert.equal(
     formatFollowUp({ ...followUp, status: "orphaned" }),
-    "牛乳の買い置きを確認する（5分ごと / 追跡先なし）",
+    "牛乳の買い置きを確認する (5分ごと / orphaned)",
   );
   assert.equal(
     formatFollowUp({ ...followUp, status: "dismissed" }),
-    "牛乳の買い置きを確認する（5分ごと / 取り下げ）",
+    "牛乳の買い置きを確認する (5分ごと / dismissed)",
   );
 });

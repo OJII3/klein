@@ -12,6 +12,18 @@ export interface CodingBackendCapabilities {
   readonly worktree: boolean;
 }
 
+export interface ResolvedCodingSession {
+  readonly backend: CodingBackend;
+  readonly sessionId: string;
+}
+
+export interface CodingBackendLookup {
+  readonly defaultId: string;
+  list(): readonly CodingBackend[];
+  get(id?: string): CodingBackend;
+  resolve(sessionRef: string): ResolvedCodingSession;
+}
+
 export interface CodingBackend {
   readonly id: string;
   readonly label: string;

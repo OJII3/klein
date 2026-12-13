@@ -4,7 +4,7 @@ import test from "node:test";
 import {
   InMemoryScheduledTaskStore,
   createStubExtensionToolContext,
-} from "@agents/testing/test-stubs";
+} from "../../testing/test-stubs";
 import { createReminderTools } from "./reminder";
 
 test("provides deferred add, list, and delete tools scoped to the conversation", async () => {

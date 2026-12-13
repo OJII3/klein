@@ -1,8 +1,8 @@
 import { readFile, readdir, stat, unlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
-import { writeFileAtomic } from "@shared/atomic-file";
-import { isFileNotFound } from "@shared/type-guards";
+import { writeFileAtomic } from "@shared/io/atomic-file";
+import { isFileNotFound } from "@shared/kernel/type-guards";
 
 import {
   sharedMemoryRelativePath,

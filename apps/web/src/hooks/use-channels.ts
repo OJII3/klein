@@ -15,7 +15,7 @@ export function useChannels(active: boolean): ReadonlyMap<string, string> {
         if (!current) return;
         setChannelNames(new Map(response.items.map((item) => [item.channelId, item.name])));
       } catch {
-        // Channel names only label other data, so a failure keeps the raw ids.
+        // Why: Channel names only label other data, so a failure keeps the raw ids.
       }
     })();
 

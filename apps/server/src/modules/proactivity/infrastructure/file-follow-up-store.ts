@@ -1,45 +1,38 @@
-import { readdir, rm } from "node:fs/promises";
-import { resolve } from "node:path";
-
-import type { AccessScope } from "@shared/access";
-import { writeFileAtomic } from "@shared/atomic-file";
-import { readJsonRecord } from "@shared/record-file";
-import { isFileNotFound } from "@shared/type-guards";
+import type { AccessScope } from "@shared/kernel/access";
+import { JsonRecordStore } from "@shared/io/json-file-store";
 
 import { parseFollowUp, type FollowUp, type FollowUpWatcher } from "../domain/follow-up";
 import type { FollowUpStore } from "../ports/follow-up-store";
 
 export class FileFollowUpStore implements FollowUpStore {
-  private readonly directory: string;
+  private readonly records: JsonRecordStore<FollowUp>;
 
   constructor(directory: string) {
-    this.directory = resolve(directory);
+    this.records = new JsonRecordStore<FollowUp>({
+      directory,
+      parse: parseFollowUp,
+      keyOf: (followUp) => followUp.id,
+    });
   }
 
   async create(followUp: FollowUp): Promise<void> {
-    await this.write(followUp);
+    await this.records.save(followUp);
   }
 
   async update(followUp: FollowUp): Promise<void> {
-    await this.write(followUp);
+    await this.records.save(followUp);
   }
 
   async delete(id: string): Promise<boolean> {
-    try {
-      await rm(this.getFilePath(id));
-      return true;
-    } catch (error) {
-      if (isFileNotFound(error)) return false;
-      throw error;
-    }
+    return this.records.delete(id);
   }
 
   async get(id: string): Promise<FollowUp | undefined> {
-    return readJsonRecord(this.getFilePath(id), parseFollowUp);
+    return this.records.get(id);
   }
 
   async listForScope(channelId: string, accessScope: AccessScope): Promise<readonly FollowUp[]> {
-    const followUps = await this.readAll();
+    const followUps = await this.records.listAll();
     return followUps
       .filter(
         (followUp) => followUp.channelId === channelId && followUp.accessScope === accessScope,
@@ -48,43 +41,14 @@ export class FileFollowUpStore implements FollowUpStore {
   }
 
   async listAll(): Promise<readonly FollowUp[]> {
-    return (await this.readAll()).toSorted(compareFollowUps);
+    return (await this.records.listAll()).toSorted(compareFollowUps);
   }
 
   async listByWatcher(kind: FollowUpWatcher["kind"], id: string): Promise<readonly FollowUp[]> {
-    const followUps = await this.readAll();
+    const followUps = await this.records.listAll();
     return followUps
       .filter((followUp) => followUp.watcher.kind === kind && followUp.watcher.id === id)
       .toSorted(compareFollowUps);
-  }
-
-  private async readAll(): Promise<FollowUp[]> {
-    const paths = await this.getFiles();
-    const followUps = await Promise.all(paths.map((path) => readJsonRecord(path, parseFollowUp)));
-    return followUps.filter((followUp): followUp is FollowUp => followUp !== undefined);
-  }
-
-  private async getFiles(): Promise<string[]> {
-    let entries;
-    try {
-      entries = await readdir(this.directory, { withFileTypes: true });
-    } catch (error) {
-      if (isFileNotFound(error)) return [];
-      throw error;
-    }
-
-    return entries
-      .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
-      .map((entry) => resolve(this.directory, entry.name));
-  }
-
-  private async write(followUp: FollowUp): Promise<void> {
-    const path = this.getFilePath(followUp.id);
-    await writeFileAtomic(path, `${JSON.stringify(followUp, null, 2)}\n`);
-  }
-
-  private getFilePath(id: string): string {
-    return resolve(this.directory, `${encodeURIComponent(id)}.json`);
   }
 }
 

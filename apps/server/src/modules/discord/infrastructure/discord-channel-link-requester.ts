@@ -273,7 +273,7 @@ export class DiscordChannelLinkRequester {
 
     switch (outcome) {
       case "requested":
-        // The pending notice in the channel already tells the requester what happens next.
+        // Why: The pending notice in the channel already tells the requester what happens next.
         await interaction.deleteReply();
         return undefined;
       case "pending":

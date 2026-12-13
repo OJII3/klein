@@ -1,17 +1,22 @@
 import { readFile, readdir } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 
-import { writeFileAtomic } from "@shared/atomic-file";
-import { isFileNotFound } from "@shared/type-guards";
+import { writeFileAtomic } from "@shared/io/atomic-file";
+import { WriteQueue } from "@shared/io/json-file-store";
+import { isFileNotFound } from "@shared/kernel/type-guards";
 
+import { renderProactivePreferences } from "../application/proactive-preference-renderer";
 import {
   DEFAULT_PROACTIVE_PREFERENCES,
-  parseProactivePreferences,
-  renderProactivePreferences,
-  updateProactivePreferences,
+  ProactivePreferenceError,
   type ProactivePreferenceChange,
+  type ProactivePreferenceErrorCode,
   type ProactivePreferences,
 } from "../domain/proactive-preference";
+import {
+  parseProactivePreferences,
+  updateProactivePreferences,
+} from "./markdown-proactive-preference-format";
 import {
   proactivePreferenceKey,
   type ProactivePreferenceTarget,
@@ -23,7 +28,7 @@ import type {
 
 export class FileProactivePreferenceStore implements ProactivePreferenceStore {
   private readonly directory: string;
-  private writeQueue: Promise<void> = Promise.resolve();
+  private readonly writeQueue = new WriteQueue();
 
   constructor(directory: string) {
     this.directory = resolve(directory);
@@ -53,15 +58,22 @@ export class FileProactivePreferenceStore implements ProactivePreferenceStore {
     target: ProactivePreferenceTarget,
     change: ProactivePreferenceChange,
   ): Promise<ProactivePreferences> {
-    return this.runWrite(async () => {
-      const filePath = this.getFilePath(target);
-      const markdown =
-        (await this.readMarkdown(filePath)) ??
-        renderProactivePreferences(DEFAULT_PROACTIVE_PREFERENCES);
-      const updated = updateProactivePreferences(markdown, change);
-      await this.write(filePath, updated);
-      return parseProactivePreferences(updated);
-    });
+    try {
+      return await this.runWrite(async () => {
+        const filePath = this.getFilePath(target);
+        const markdown =
+          (await this.readMarkdown(filePath)) ??
+          renderProactivePreferences(DEFAULT_PROACTIVE_PREFERENCES);
+        const updated = updateProactivePreferences(markdown, change);
+        await this.write(filePath, updated);
+        return parseProactivePreferences(updated);
+      });
+    } catch (error) {
+      if (error instanceof ProactivePreferenceError) {
+        throw new TypeError(describeProactivePreferenceError(error.code), { cause: error });
+      }
+      throw error;
+    }
   }
 
   private async readMarkdown(filePath: string): Promise<string | undefined> {
@@ -97,11 +109,35 @@ export class FileProactivePreferenceStore implements ProactivePreferenceStore {
   }
 
   private runWrite<T>(operation: () => Promise<T>): Promise<T> {
-    const current = this.writeQueue.catch(() => undefined).then(operation);
-    this.writeQueue = current.then(
-      () => undefined,
-      () => undefined,
-    );
-    return current;
+    return this.writeQueue.enqueue(operation);
+  }
+}
+
+function describeProactivePreferenceError(code: ProactivePreferenceErrorCode): string {
+  switch (code) {
+    case "topic_required":
+      return "Specify a topic.";
+    case "note_required":
+      return "Specify a note.";
+    case "invalid_change_kind":
+      return "Invalid preference change kind.";
+    case "invalid_delivery_key":
+      return "Invalid delivery preference key.";
+    case "invalid_delivery_mode":
+      return "Specify the delivery mode as one of interrupt, attach, digest, or silent.";
+    case "invalid_quiet_hours":
+      return "Specify quiet hours as HH:mm-HH:mm.";
+    case "invalid_digest_at":
+      return "Specify the digest time as HH:mm.";
+    case "invalid_max_per_day":
+      return "Specify the daily maximum as a non-negative integer.";
+    case "invalid_until":
+      return "Specify the expiry as YYYY-MM-DD or an ISO date-time.";
+    case "invalid_preference_target":
+      return "Invalid preference target.";
+    default: {
+      const exhaustive: never = code;
+      throw new Error(`Invalid preference error code: ${String(exhaustive)}`);
+    }
   }
 }

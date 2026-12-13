@@ -4,7 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import type { AgentRole } from "@agents/core/agent-role";
-import { resolveUserEnvironment, userEnvironmentKey } from "@shared/user-environment";
+import { resolveUserEnvironment, userEnvironmentKey } from "@shared/io/user-environment";
 import { createTempDir } from "../../testing/temp-dir";
 import {
   agentBrowserProfileDirectory,

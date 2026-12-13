@@ -1,8 +1,6 @@
 import { Type } from "typebox";
-import { Check, Errors } from "typebox/value";
 
-import { writeFileAtomic } from "@shared/atomic-file";
-import { readJsonRecord } from "@shared/record-file";
+import { JsonFileStore } from "@shared/io/json-file-store";
 
 import type { DiscordDmAccessDecision } from "../domain/discord-access-policy";
 import type { DiscordDmAccessStore } from "../ports/discord-dm-access-store";
@@ -32,19 +30,28 @@ interface DiscordDmAccessRecord {
   readonly decidedAt: string;
 }
 
-export class FileDiscordDmAccessStore implements DiscordDmAccessStore {
-  private users = new Map<string, DiscordDmAccessRecord>();
-  private writeQueue: Promise<void> = Promise.resolve();
+type DiscordDmAccessState = Readonly<Record<string, DiscordDmAccessRecord>>;
 
-  constructor(private readonly filePath: string) {}
+export class FileDiscordDmAccessStore implements DiscordDmAccessStore {
+  private readonly store: JsonFileStore<DiscordDmAccessState, typeof DiscordDmAccessFileSchema>;
+
+  constructor(filePath: string) {
+    this.store = new JsonFileStore<DiscordDmAccessState, typeof DiscordDmAccessFileSchema>({
+      path: filePath,
+      schema: DiscordDmAccessFileSchema,
+      label: "Discord DM access decisions",
+      initial: () => ({}),
+      parse: (value) => value.users ?? {},
+      serialize: (users) => ({ users }),
+    });
+  }
 
   async load(): Promise<void> {
-    const users = await readJsonRecord(this.filePath, (value) => this.parseFile(value));
-    this.users = new Map(Object.entries(users ?? {}));
+    await this.store.load();
   }
 
   get(userId: string): DiscordDmAccessDecision | undefined {
-    return this.users.get(userId)?.decision;
+    return this.store.getState()[userId]?.decision;
   }
 
   async set(
@@ -52,27 +59,8 @@ export class FileDiscordDmAccessStore implements DiscordDmAccessStore {
     decision: DiscordDmAccessDecision,
     at: string | number | Date,
   ): Promise<void> {
-    this.users.set(userId, { decision, decidedAt: toIsoTimestamp(at) });
-    this.writeQueue = this.writeQueue.catch(() => undefined).then(() => this.persist());
-    await this.writeQueue;
-  }
-
-  private parseFile(value: unknown): Readonly<Record<string, DiscordDmAccessRecord>> {
-    if (!Check(DiscordDmAccessFileSchema, value)) {
-      const errors = Errors(DiscordDmAccessFileSchema, value)
-        .slice(0, 5)
-        .map((error) => `${error.instancePath || "$"}: ${error.message}`)
-        .join("; ");
-      throw new Error(`Discord DM access decisions are invalid: ${this.filePath}. ${errors}`);
-    }
-    return value.users ?? {};
-  }
-
-  private async persist(): Promise<void> {
-    await writeFileAtomic(
-      this.filePath,
-      `${JSON.stringify({ users: Object.fromEntries(this.users) }, undefined, 2)}\n`,
-    );
+    const record = { decision, decidedAt: toIsoTimestamp(at) };
+    await this.store.update((users) => ({ ...users, [userId]: record }));
   }
 }
 

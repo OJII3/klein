@@ -274,7 +274,6 @@ test("SessionEvalCaseStore snapshots session up to pre-message boundary on negat
     channelId: "ch-1",
     sessionKey: "discord-channel:ch-1",
     sessionId: "sess-1",
-    // Point to non-existent original file path to verify sessions-dir fallback works too.
     sessionFile: join(agentDir, "sessions", "moved.jsonl"),
     assistantEntryId: "a2",
     toolResultEntryId: "tr2",
@@ -286,7 +285,6 @@ test("SessionEvalCaseStore snapshots session up to pre-message boundary on negat
 
   const store = new SessionEvalCaseStore({ agentDir, index });
 
-  // Non-negative emoji should be ignored.
   const positive = await store.recordReactionFeedback({
     emoji: "👍",
     userId: "user-1",

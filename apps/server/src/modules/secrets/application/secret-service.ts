@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Logger } from "pino";
 
-import { accessScopeUserId } from "@shared/access";
+import { accessScopeUserId } from "@shared/kernel/access";
 
 import {
   SECRET_DEFAULT_REQUEST_TTL_MINUTES,
@@ -20,62 +20,27 @@ import {
 import type { SecretStore } from "../ports/secret-store";
 import type { SecretRequestStore } from "../ports/secret-request-store";
 
-export type SecretRequestCreationOutcome =
-  | { readonly kind: "requested"; readonly request: SecretRequest }
-  | { readonly kind: "pending"; readonly request: SecretRequest }
-  | { readonly kind: "invalid"; readonly message: string };
+import type {
+  SecretPendingLookup,
+  SecretQuery,
+  SecretRequestCreationOutcome,
+  SecretRequestIntake,
+  SecretRequestLifecycle,
+  SecretRequestOutcome,
+  SecretSiteLoginIntake,
+  SecretSubmissionOutcome,
+} from "../ports/secret-request-service";
 
-export type SecretRequestOutcome = SecretRequestCreationOutcome | { readonly kind: "unavailable" };
-
-export type SecretPendingLookup =
-  | { readonly kind: "pending"; readonly request: SecretRequest }
-  | { readonly kind: "expired" }
-  | { readonly kind: "missing" };
-
-export type SecretSubmissionOutcome =
-  | { readonly kind: "saved"; readonly secret: SecretSummary }
-  | { readonly kind: "cancelled" }
-  | { readonly kind: "expired" }
-  | { readonly kind: "missing" }
-  | { readonly kind: "forbidden" }
-  | { readonly kind: "invalid"; readonly message: string };
-
-/**
- * Moves pending requests through their lifecycle. Saving is not delivery, so
- * this interface never reaches the user.
- */
-export interface SecretRequestLifecycle {
-  createPending(draft: SecretRequestDraft): Promise<SecretRequestCreationOutcome>;
-  lookupPending(requestId: string): Promise<SecretPendingLookup>;
-  attachMessage(requestId: string, dmChannelId: string, dmMessageId: string): Promise<void>;
-  abandon(requestId: string): Promise<void>;
-  complete(
-    requestId: string,
-    userId: string,
-    values: Readonly<Record<string, string>>,
-  ): Promise<SecretSubmissionOutcome>;
-  cancel(requestId: string, userId: string): Promise<SecretSubmissionOutcome>;
-}
-
-export interface SecretQuery {
-  list(userId: string): Promise<readonly SecretSummary[]>;
-  read(userId: string, service: string): Promise<SecretValues | undefined>;
-  delete(userId: string, service: string): Promise<boolean>;
-}
-
-/** Creates a secret request and delivers it to the linked user. */
-export interface SecretRequestIntake {
-  requestSecret(draft: SecretRequestDraft): Promise<SecretRequestOutcome>;
-}
-
-export interface SecretSiteLoginIntake {
-  claims(request: SecretRequest): boolean;
-  save(
-    request: SecretRequest,
-    values: Readonly<Record<string, string>>,
-    updatedAt: string,
-  ): Promise<boolean>;
-}
+export type {
+  SecretPendingLookup,
+  SecretQuery,
+  SecretRequestCreationOutcome,
+  SecretRequestIntake,
+  SecretRequestLifecycle,
+  SecretRequestOutcome,
+  SecretSiteLoginIntake,
+  SecretSubmissionOutcome,
+};
 
 export interface SecretServiceDependencies {
   readonly secrets: SecretStore;
@@ -87,7 +52,7 @@ export interface SecretServiceDependencies {
 }
 
 /**
- * Creates pending requests, stores submitted values, and resolves them only
+ * Security: Creates pending requests, stores submitted values, and resolves them only
  * for the user who owns the conversation. A missing or expired request never
  * grants access to another user's secrets.
  */

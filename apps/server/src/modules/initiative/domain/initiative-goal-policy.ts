@@ -1,4 +1,4 @@
-import { japanDateKey } from "@modules/proactivity/domain/japan-time";
+import { japanDateKey } from "@shared/kernel/japan-time";
 import type { ProactivePreferences } from "@modules/proactivity/domain/proactive-preference";
 
 import {

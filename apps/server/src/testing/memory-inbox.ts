@@ -1,8 +1,8 @@
 import {
-  isSameConversationKey,
-  serializeConversationKey,
-  type ConversationKey,
-} from "@shared/conversation-key";
+  isSameDiscordConversationKey,
+  serializeDiscordConversationKey,
+  type DiscordConversationKey,
+} from "@shared/contracts/discord-conversation-key";
 import type {
   ConversationInboxStore,
   InboxItem,
@@ -20,11 +20,12 @@ export class MemoryInbox implements ConversationInboxStore {
     return true;
   }
 
-  async claimNext(conversationKey: ConversationKey): Promise<InboxItem | undefined> {
+  async claimNext(conversationKey: DiscordConversationKey): Promise<InboxItem | undefined> {
     const next = [...this.items.values()]
       .filter(
         (item) =>
-          item.status === "pending" && isSameConversationKey(item.conversationKey, conversationKey),
+          item.status === "pending" &&
+          isSameDiscordConversationKey(item.conversationKey, conversationKey),
       )
       .toSorted(compareItems)[0];
     if (next === undefined) return undefined;
@@ -60,18 +61,21 @@ export class MemoryInbox implements ConversationInboxStore {
     return claimed.length;
   }
 
-  async listPendingConversations(): Promise<readonly ConversationKey[]> {
-    const conversations = new Map<string, ConversationKey>();
+  async listPendingConversations(): Promise<readonly DiscordConversationKey[]> {
+    const conversations = new Map<string, DiscordConversationKey>();
     for (const item of this.items.values()) {
       if (item.status !== "pending") continue;
-      conversations.set(serializeConversationKey(item.conversationKey), item.conversationKey);
+      conversations.set(
+        serializeDiscordConversationKey(item.conversationKey),
+        item.conversationKey,
+      );
     }
     return [...conversations]
       .toSorted(([left], [right]) => left.localeCompare(right))
       .map(([, conversationKey]) => conversationKey);
   }
 
-  get(conversationKey: ConversationKey, id: string): InboxItem | undefined {
+  get(conversationKey: DiscordConversationKey, id: string): InboxItem | undefined {
     return this.items.get(itemKey(conversationKey, id));
   }
 
@@ -80,8 +84,8 @@ export class MemoryInbox implements ConversationInboxStore {
   }
 }
 
-function itemKey(conversationKey: ConversationKey, id: string): string {
-  return `${serializeConversationKey(conversationKey)}\u0000${id}`;
+function itemKey(conversationKey: DiscordConversationKey, id: string): string {
+  return `${serializeDiscordConversationKey(conversationKey)}\u0000${id}`;
 }
 
 function compareItems(left: InboxItem, right: InboxItem): number {

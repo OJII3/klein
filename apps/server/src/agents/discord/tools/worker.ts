@@ -4,8 +4,8 @@ import type { AgentImageAnalyzer } from "@agents/core/agent-factory";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
-import type { AccessScope } from "@shared/access";
-import type { CodingBackendRegistry } from "@modules/coding/application/coding-backend-registry";
+import type { AccessScope } from "@shared/kernel/access";
+import type { CodingBackendLookup } from "@modules/coding/ports/coding-backend";
 import { createCodingSessionTools } from "@agents/tools/coding-session";
 import { createWatchTools } from "@agents/tools/watch";
 import { createDiscordImageAnalysis, createDiscordReadTool } from "./discord-read";
@@ -23,7 +23,7 @@ export function createWorkerTools(
   watchCheckRunner: WatchCheckRunner,
   requester?: Parameters<DiscordChannelApi["readMessage"]>[1],
   analyzeImage?: AgentImageAnalyzer,
-  codingBackends?: CodingBackendRegistry,
+  codingBackends?: CodingBackendLookup,
   userProfiles?: DiscordUserProfileToolDependencies,
 ): readonly ToolDefinition[] {
   return [

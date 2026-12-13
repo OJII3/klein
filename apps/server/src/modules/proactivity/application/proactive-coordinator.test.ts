@@ -3,8 +3,8 @@ import { join } from "node:path";
 
 import { test } from "bun:test";
 
-import type { WorkerControl, WorkerInfo } from "@agents/core/worker-agent";
-import { InMemoryScheduledTaskStore } from "@agents/testing/test-stubs";
+import type { WorkerControl, WorkerInfo } from "@shared/contracts/worker-control";
+import { InMemoryScheduledTaskStore } from "../../../testing/test-stubs";
 import type {
   ReminderTask,
   ScheduledTask,
@@ -321,7 +321,7 @@ test("creates follow-ups with the schedule label and avoids duplicate registrati
       const duplicate = await coordinator.createFollowUp(input);
 
       assert.equal(created.subject, "定例会を確認する");
-      assert.equal(created.cadenceLabel, "30分ごと");
+      assert.equal(created.cadenceLabel, "every 30 minutes");
       assert.equal(duplicate.id, created.id);
       assert.deepEqual(await followUpStore.listForScope("channel-a", "owner:123"), [created]);
 
@@ -331,7 +331,7 @@ test("creates follow-ups with the schedule label and avoids duplicate registrati
         subject: "作業の結果を知らせる",
         watcher: { kind: "worker", id: "worker-1" },
       });
-      assert.equal(workerFollowUp.cadenceLabel, "ワーカーの完了時");
+      assert.equal(workerFollowUp.cadenceLabel, "when the worker finishes");
     },
     { tasks: [reminderTask], workerInfos: [workerInfo("worker-1")] },
   );

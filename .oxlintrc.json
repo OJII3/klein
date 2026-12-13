@@ -75,9 +75,10 @@
                   "**/infrastructure/**",
                   "@app/**",
                   "@agents/**",
-                  "@runtime/**"
+                  "@runtime/**",
+                  "@shared/io/**"
                 ],
-                "message": "domain layer must not import ports, application, infrastructure, app, agents, or runtime"
+                "message": "domain layer must not import ports, application, infrastructure, app, agents, runtime, or shared/io"
               }
             ]
           }
@@ -116,6 +117,42 @@
               {
                 "group": ["**/infrastructure/**"],
                 "message": "application layer must not import infrastructure"
+              },
+              {
+                "group": ["@app/**", "@agents/**", "@runtime/**"],
+                "message": "application layer must not import app, agents, or runtime; use @shared/contracts"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/server/src/runtime/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@app/**", "@modules/*/application/**"],
+                "message": "runtime layer must not import app or module application layers"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/server/src/agents/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@modules/*/application/**"],
+                "message": "agents layer must not import module application layers"
               }
             ]
           }
@@ -124,6 +161,12 @@
     },
     {
       "files": ["apps/server/src/modules/*/application/**/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    },
+    {
+      "files": ["apps/server/src/runtime/**/*.test.ts", "apps/server/src/agents/**/*.test.ts"],
       "rules": {
         "no-restricted-imports": "off"
       }

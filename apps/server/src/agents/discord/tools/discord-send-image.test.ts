@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { createStubExtensionToolContext } from "@agents/testing/test-stubs";
+import { createStubExtensionToolContext } from "../../../testing/test-stubs";
 import type { PromiseGuard } from "../../tools/promise-guard";
 import { createDiscordSendImageTool } from "./discord-send-image";
 

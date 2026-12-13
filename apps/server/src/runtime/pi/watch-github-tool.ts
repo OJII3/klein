@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 
 import type { CodemodeJsonSchema } from "@earendil-works/pi-codemode";
 import type { WatchTool } from "@modules/scheduling/ports/watch-tool";
-import { isRecord } from "@shared/type-guards";
+import { isRecord } from "@shared/kernel/type-guards";
 
 const GITHUB_API_ORIGIN = "https://api.github.com";
 const GITHUB_API_VERSION = "2022-11-28";
@@ -319,7 +319,9 @@ function extractGitHubErrorMessage(body: string): string {
     if (isRecord(parsed) && typeof parsed.message === "string") {
       return parsed.message.slice(0, 300);
     }
-  } catch {}
+  } catch {
+    // Why: a non-JSON error body is surfaced as-is below.
+  }
   return trimmed.slice(0, 300);
 }
 

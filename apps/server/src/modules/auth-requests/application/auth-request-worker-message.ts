@@ -1,4 +1,5 @@
 import type { AuthRequest, AuthVerification } from "../domain/auth-request";
+import type { AuthRequestResolution } from "./auth-request-service";
 
 /**
  * Why: the worker never receives a bare "done", because 完了 only proves the user
@@ -22,6 +23,15 @@ export function formatConfirmedAuthRequest(
       return `${header} Klein could not run the verification because ${verification.reason}. Check the login with a real read-only command before telling anyone it works.`;
   }
   throw new Error("Unhandled auth verification result.");
+}
+
+export function formatAuthResolutionMessage(
+  request: AuthRequest,
+  resolution: AuthRequestResolution,
+): string {
+  return resolution.kind === "confirmed"
+    ? formatConfirmedAuthRequest(request, resolution.verification)
+    : formatCancelledAuthRequest(request);
 }
 
 export function formatCancelledAuthRequest(request: AuthRequest): string {

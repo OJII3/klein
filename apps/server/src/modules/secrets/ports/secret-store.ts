@@ -9,7 +9,7 @@ export interface SecretSaveInput {
 }
 
 /**
- * Encrypted secret files for one linked user. Values leave the store only
+ * Security: Encrypted secret files for one linked user. Values leave the store only
  * for the command runner behind `secret_run`; listings never decrypt them.
  */
 export interface SecretStore {

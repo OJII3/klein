@@ -6,7 +6,7 @@ import { readSkillFile } from "./skill-file";
 const DEFAULT_MAX_LINES = 2_000;
 
 /**
- * Pi advertises skills only when a `read` or `bash` tool is declared, and the model loads
+ * External: Pi advertises skills only when a `read` or `bash` tool is declared, and the model loads
  * SKILL.md through that tool. Klein excludes the built-in filesystem tools, so this tool
  * replaces `read` with a reader restricted to the configured skills directory.
  */

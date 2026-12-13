@@ -3,11 +3,11 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 
-import { isRecord, parseJson } from "@shared/type-guards";
+import { isRecord, parseJson } from "@shared/kernel/type-guards";
 
 import type { SkillAudienceCapabilities } from "@runtime/pi/skill-availability";
 import { createWebUiApp } from "./elysia-webui-app";
-import { PiSkillReader } from "./pi-skill-reader";
+import { PiSkillReader } from "./pi/pi-skill-reader";
 import { createTempDir } from "../../../testing/temp-dir";
 
 const CAPABILITIES: SkillAudienceCapabilities = {

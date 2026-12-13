@@ -8,7 +8,8 @@ import {
 } from "@earendil-works/pi-coding-agent";
 
 import type { AgentRole } from "@agents/core/agent-role";
-import type { UserEnvironment } from "@shared/user-environment";
+import { ShellCommandTimeoutError } from "@shared/kernel/shell-command-error";
+import type { UserEnvironment } from "@shared/io/user-environment";
 import type { PiTool } from "./pi-tool";
 import {
   createUserShellTool,
@@ -31,7 +32,7 @@ export interface SandboxedWorkerShell {
 export type WorkerShell = HostWorkerShell | SandboxedWorkerShell;
 
 /**
- * Host variables that are safe to hand to a worker shell. Anything else, in
+ * Security: Host variables that are safe to hand to a worker shell. Anything else, in
  * particular Klein's own tokens and configuration paths, stays out.
  */
 const HOST_ENVIRONMENT_VARIABLES = [
@@ -73,7 +74,7 @@ export function hostHomeDirectory(): string {
 }
 
 /**
- * An owner worker runs on the host so it can use the owner's repositories,
+ * Why: An owner worker runs on the host so it can use the owner's repositories,
  * dotfiles, and installed CLIs. Every other worker stays in its linked user's
  * bubblewrap sandbox. Both need the linked user's environment for the browser
  * profile and secret storage.
@@ -110,15 +111,17 @@ function createHostShellTool(
   return createBashTool(homeDirectory, {
     spawnHook: (context: BashSpawnContext) => ({
       ...context,
-      // context.env carries the PI_SESSION_* values the tool added; rebuilding
-      // from process.env would drop them.
+      /**
+       * Why: context.env carries the PI_SESSION_* values the tool added; rebuilding
+       * from process.env would drop them.
+       */
       env: hostShellEnvironment(context.env, homeDirectory, {}, hostEnvironment),
     }),
   });
 }
 
 /**
- * Builds the environment for a host worker shell. Only an allowlist of host
+ * Security: Builds the environment for a host worker shell. Only an allowlist of host
  * variables reaches the worker, and `HOME` always points at the host home.
  */
 export function hostShellEnvironment(
@@ -141,8 +144,10 @@ export function hostShellEnvironment(
   result.TERM = environment.TERM ?? "dumb";
   result.PATH = hostShellPath(environment.PATH, homeDirectory);
 
-  // Secret aliases are validated not to replace PATH, HOME, or the other
-  // variables above, so they are the last values applied.
+  /**
+   * Security: Secret aliases are validated not to replace PATH, HOME, or the other
+   * variables above, so they are the last values applied.
+   */
   return { ...result, ...workerEnvironment, ...secretEnvironment };
 }
 
@@ -155,7 +160,7 @@ function hostShellPath(path: string | undefined, homeDirectory: string): string 
 }
 
 /**
- * Runs a command for an owner worker directly on the host with bounded output.
+ * Why: Runs a command for an owner worker directly on the host with bounded output.
  * Hitting the output cap aborts the command so its process tree does not keep
  * running.
  */
@@ -169,6 +174,7 @@ export async function runHostCommand(
   let truncated = false;
   const controller = new AbortController();
   const abort = () => controller.abort();
+  const timeoutSeconds = options.timeoutSeconds ?? DEFAULT_SHELL_COMMAND_TIMEOUT_SECONDS;
   if (options.signal) {
     if (options.signal.aborted) controller.abort();
     else options.signal.addEventListener("abort", abort, { once: true });
@@ -190,7 +196,7 @@ export async function runHostCommand(
         collectedBytes += data.byteLength;
       },
       signal: controller.signal,
-      timeout: options.timeoutSeconds ?? DEFAULT_SHELL_COMMAND_TIMEOUT_SECONDS,
+      timeout: timeoutSeconds,
       env: hostShellEnvironment(process.env, homeDirectory, options.secretEnvironment),
     });
     return {
@@ -199,7 +205,13 @@ export async function runHostCommand(
       truncated,
     };
   } catch (error) {
-    if (!truncated) throw error;
+    if (!truncated) {
+      // External: Pi's local bash reports a timeout as a plain Error carrying only `timeout:<seconds>`.
+      if (error instanceof Error && error.message.startsWith("timeout:")) {
+        throw new ShellCommandTimeoutError(timeoutSeconds);
+      }
+      throw error;
+    }
     return {
       output: Buffer.concat(chunks).toString("utf8"),
       exitCode: null,

@@ -5,16 +5,15 @@ import {
   type CodemodeTool,
 } from "@earendil-works/pi-codemode";
 import { resolveQuickJsWasmPath } from "@runtime/pi/quickjs-wasm";
-import { isOwnerAccessScope } from "@shared/access";
+import { isOwnerAccessScope } from "@shared/kernel/access";
 
-import { filterWatchToolsForAudience } from "../application/watch-tool";
 import type { WatchTask } from "../domain/scheduled-task";
 import {
   WatchCheckError,
   type WatchCheckResult,
   type WatchCheckRunner,
 } from "../ports/watch-check-runner";
-import type { WatchTool } from "../ports/watch-tool";
+import { filterWatchToolsForAudience, type WatchTool } from "../ports/watch-tool";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_OUTPUT_BYTES = 64 * 1_024;

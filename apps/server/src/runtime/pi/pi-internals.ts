@@ -1,5 +1,5 @@
 /**
- * Pi does not export its MCP config loader, the `pi mcp` command, or the QuickJS WASM path
+ * External: Pi does not export its MCP config loader, the `pi mcp` command, or the QuickJS WASM path
  * setter from the package root, so those internal imports live here: an upstream file layout
  * change breaks this module, not the runtime. Re-check on every `@earendil-works/pi-coding-agent`
  * upgrade.

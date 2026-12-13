@@ -2,11 +2,10 @@ import { randomUUID } from "node:crypto";
 
 import type { Logger } from "pino";
 
-import type { WorkerControl } from "@agents/core/worker-agent";
+import type { WorkerControl } from "@shared/contracts/worker-control";
 import { formatSchedule } from "@modules/scheduling/domain/schedule";
-import type { WatchTask } from "@modules/scheduling/domain/scheduled-task";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
-import type { AccessScope } from "@shared/access";
+import type { AccessScope } from "@shared/kernel/access";
 
 import {
   formatFollowUp,
@@ -18,17 +17,18 @@ import {
   type FollowUp,
   type FollowUpWatcher,
 } from "../domain/follow-up";
-import { japanDateKey, japanTimestampForToday } from "../domain/japan-time";
+import {
+  japanDateKey,
+  japanTimestampForDateTime,
+  japanTimestampForToday,
+} from "@shared/kernel/japan-time";
 import {
   decideDelivery,
   type DeliveryDecision,
   type ProactivePolicyDefaults,
 } from "../domain/proactive-delivery-policy";
-import {
-  renderProactivePreferences,
-  type ProactiveDeliveryMode,
-  type ProactivePreferences,
-} from "../domain/proactive-preference";
+import type { ProactiveDeliveryMode, ProactivePreferences } from "../domain/proactive-preference";
+import { renderProactivePreferences } from "./proactive-preference-renderer";
 import type { ProactivePreferenceTarget } from "../domain/proactive-preference-scope";
 import {
   createSignalDedupeKey,
@@ -71,49 +71,33 @@ export interface ProactiveCoordinatorOptions {
   readonly now?: () => number;
 }
 
-export interface ProactiveContext {
-  readonly preferences?: string;
-  readonly waitingOn?: string;
-  readonly pendingSignals?: string;
-  /** Signals included in `pendingSignals`, to mark surfaced once the turn replies. */
-  readonly pendingSignalsToSurface?: readonly ProactiveSignal[];
-}
+import type {
+  GoalSignalInput,
+  ProactiveContext,
+  ProactiveDeliveryOperations,
+  ProactiveDigestBatch,
+  ProactiveSignalIntake,
+  ProactiveToolOperations,
+  WatchSignalInput,
+  WatchSignalResult,
+} from "../ports/proactive-operations";
 
-export interface WatchSignalInput {
-  readonly watch: WatchTask;
-  readonly output: string;
-  readonly now: number;
-}
-
-export interface GoalSignalInput {
-  readonly goalId: string;
-  readonly channelId: string;
-  readonly accessScope: AccessScope;
-  readonly topic: string;
-  readonly summary: string;
-  readonly delivery?: ProactiveDeliveryMode;
-  readonly expiresAt?: string;
-  readonly now: number;
-}
-
-export interface WatchSignalResult {
-  readonly decision: DeliveryDecision;
-  readonly signal: ProactiveSignal;
-}
-
-export interface ProactiveDigestBatch {
-  readonly channelId: string;
-  readonly accessScope: AccessScope;
-  readonly signals: readonly ProactiveSignal[];
-  readonly text: string;
-}
+export type {
+  GoalSignalInput,
+  ProactiveContext,
+  ProactiveDigestBatch,
+  WatchSignalInput,
+  WatchSignalResult,
+};
 
 interface ResolvedWatcher {
   readonly cadenceLabel: string;
   readonly active: boolean;
 }
 
-export class ProactiveCoordinator {
+export class ProactiveCoordinator
+  implements ProactiveToolOperations, ProactiveDeliveryOperations, ProactiveSignalIntake
+{
   constructor(private readonly options: ProactiveCoordinatorOptions) {}
 
   async getContext(input: {
@@ -134,7 +118,6 @@ export class ProactiveCoordinator {
     };
   }
 
-  /** Marks the attach signals included in a turn as surfaced once that turn replies. */
   async markPendingSignalsSurfaced(signals: readonly ProactiveSignal[]): Promise<void> {
     if (signals.length === 0) return;
     const now = this.now();
@@ -603,11 +586,11 @@ export class ProactiveCoordinator {
               candidate.id === watcher.id &&
               (candidate.status === "running" || candidate.status === "idle"),
           );
-        return worker ? { cadenceLabel: "ワーカーの完了時", active: true } : undefined;
+        return worker ? { cadenceLabel: "when the worker finishes", active: true } : undefined;
       }
       default: {
         const exhaustive: never = watcher.kind;
-        throw new Error(`追跡対象の種類が不正です: ${String(exhaustive)}`);
+        throw new Error(`Invalid watcher kind: ${String(exhaustive)}`);
       }
     }
   }
@@ -641,7 +624,7 @@ function isEmptyPreferences(preferences: ProactivePreferences): boolean {
 }
 
 function japanDayStartIso(now: number): string {
-  return new Date(`${japanDateKey(now)}T00:00:00+09:00`).toISOString();
+  return new Date(japanTimestampForDateTime(japanDateKey(now), "00:00")).toISOString();
 }
 
 function normalizeInlineText(value: string): string {

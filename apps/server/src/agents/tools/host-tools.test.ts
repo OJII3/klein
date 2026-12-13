@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createStubExtensionToolContext } from "@agents/testing/test-stubs";
+import { createStubExtensionToolContext } from "../../testing/test-stubs";
 import type { HostCommandLocation } from "@modules/host-tooling/ports/host-command-probe";
-import { isRecord } from "@shared/type-guards";
+import { isRecord } from "@shared/kernel/type-guards";
 import { createHostTools } from "./host-tools";
 
 function textOf(result: { content: readonly unknown[] }): string {

@@ -1,5 +1,6 @@
-import { parseAccessScope, type AccessScope } from "@shared/access";
-import { isRecord } from "@shared/type-guards";
+import { parseAccessScope, type AccessScope } from "@shared/kernel/access";
+import { formatJapanTimestamp } from "@shared/kernel/japan-time";
+import { isRecord } from "@shared/kernel/type-guards";
 
 export type InitiativeGoalStatus =
   "scheduled" | "running" | "ready" | "delivered" | "dismissed" | "expired" | "failed";
@@ -49,6 +50,25 @@ export interface InitiativeGoalProposal {
   readonly sourceMessageIds?: readonly string[];
 }
 
+export type InitiativeGoalErrorCode =
+  | "invalid_stored_goal_format"
+  | "invalid_stored_goal"
+  | "invalid_goal_source"
+  | "invalid_goal_source_message_ids"
+  | "invalid_goal_delivery"
+  | "invalid_goal_field";
+
+// Format: domain errors carry only a machine-readable code; callers render English messages.
+export class InitiativeGoalError extends Error {
+  constructor(
+    readonly code: InitiativeGoalErrorCode,
+    readonly detail?: string,
+  ) {
+    super(code);
+    this.name = "InitiativeGoalError";
+  }
+}
+
 const GOAL_STATUSES: readonly InitiativeGoalStatus[] = [
   "scheduled",
   "running",
@@ -77,7 +97,7 @@ const DEDUPE_KEY_MAX_LENGTH = 2_000;
 
 export function parseInitiativeGoal(value: unknown): InitiativeGoal {
   if (!isRecord(value) || value.version !== 1) {
-    throw new Error("Goal の保存形式が不正です。");
+    throw new InitiativeGoalError("invalid_stored_goal_format");
   }
 
   const {
@@ -125,7 +145,7 @@ export function parseInitiativeGoal(value: unknown): InitiativeGoal {
     !isTimestamp(createdAt) ||
     !isTimestamp(updatedAt)
   ) {
-    throw new Error("Goal の保存内容が不正です。");
+    throw new InitiativeGoalError("invalid_stored_goal");
   }
 
   return {
@@ -205,7 +225,7 @@ export function createGoalDedupeKey(input: {
 }
 
 export function formatGoal(goal: InitiativeGoal): string {
-  return `${normalizeInlineText(goal.title)}（${goal.status} / ${formatJapanTimestamp(goal.dueAt)}）`;
+  return `${normalizeInlineText(goal.title)} (${goal.status} / ${formatGoalTimestamp(goal.dueAt)})`;
 }
 
 function transition(
@@ -218,17 +238,17 @@ function transition(
 
 function parseSource(value: unknown): InitiativeGoalSource {
   if (!isRecord(value) || !isGoalSourceKind(value.kind)) {
-    throw new Error("Goal の根拠が不正です。");
+    throw new InitiativeGoalError("invalid_goal_source");
   }
   const { messageIds } = value;
   if (messageIds === undefined) return { kind: value.kind };
   if (!Array.isArray(messageIds)) {
-    throw new TypeError("Goal の根拠メッセージが不正です。");
+    throw new InitiativeGoalError("invalid_goal_source_message_ids");
   }
   const ids: string[] = [];
   for (const item of messageIds) {
     if (typeof item !== "string" || item.length === 0) {
-      throw new Error("Goal の根拠メッセージが不正です。");
+      throw new InitiativeGoalError("invalid_goal_source_message_ids");
     }
     ids.push(item);
   }
@@ -236,7 +256,7 @@ function parseSource(value: unknown): InitiativeGoalSource {
 }
 
 function parseDelivery(value: unknown): InitiativeGoalDelivery {
-  if (!isGoalDelivery(value)) throw new Error("Goal の配信方法が不正です。");
+  if (!isGoalDelivery(value)) throw new InitiativeGoalError("invalid_goal_delivery");
   return value;
 }
 
@@ -264,7 +284,7 @@ function optionalText(value: Record<string, unknown>, key: string): Record<strin
   const entry = value[key];
   if (entry === undefined) return {};
   if (typeof entry !== "string" || entry.length === 0) {
-    throw new Error(`Goal の${key}が不正です。`);
+    throw new InitiativeGoalError("invalid_goal_field", key);
   }
   return { [key]: entry };
 }
@@ -273,10 +293,6 @@ function normalizeInlineText(value: string): string {
   return value.replaceAll(/\s+/gu, " ").trim();
 }
 
-function formatJapanTimestamp(value: string): string {
-  return new Intl.DateTimeFormat("ja-JP", {
-    dateStyle: "short",
-    timeStyle: "short",
-    timeZone: "Asia/Tokyo",
-  }).format(new Date(value));
+function formatGoalTimestamp(value: string): string {
+  return formatJapanTimestamp(value, "en-GB", { dateStyle: "short", timeStyle: "short" });
 }

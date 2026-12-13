@@ -3,26 +3,25 @@ import { readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 
+import type { ChannelSessionState } from "@shared/contracts/channel-session-state";
+import { serializeDiscordConversationKey } from "@shared/contracts/discord-conversation-key";
 import {
   CHANNEL_ROTATION_IDLE_MS,
   FileChannelSessionStateStore,
-  createConversationSessionKey,
+  createDiscordConversationSessionKey,
   getChannelRotationBucket,
   isChannelRotationDue,
-  serializeConversationKey,
-  type ChannelSessionState,
 } from "./channel-session-state-store";
 import { createTempDir } from "../testing/temp-dir";
 
 function jst(isoLocal: string): number {
-  // JST has no daylight saving time, so a fixed +09:00 offset is exact.
   return Date.parse(`${isoLocal}+09:00`);
 }
 
 function createState(overrides: Partial<ChannelSessionState> = {}): ChannelSessionState {
   return {
     conversationKey: { kind: "discord", channelId: "channel-a" },
-    sessionKey: createConversationSessionKey({ kind: "discord", channelId: "channel-a" }),
+    sessionKey: createDiscordConversationSessionKey({ kind: "discord", channelId: "channel-a" }),
     lastActivityAt: jst("2026-11-02T12:00:00"),
     lastRotationDate: "2026-11-02T12",
     hasActivitySinceRotation: true,
@@ -91,7 +90,7 @@ test("quarantines legacy and malformed state files and starts fresh", async () =
   const directory = temp.path;
   const key = { kind: "discord" as const, channelId: "42" };
   await writeFile(
-    join(directory, `${encodeURIComponent(serializeConversationKey(key))}.json`),
+    join(directory, `${encodeURIComponent(serializeDiscordConversationKey(key))}.json`),
     "{not json",
     "utf8",
   );

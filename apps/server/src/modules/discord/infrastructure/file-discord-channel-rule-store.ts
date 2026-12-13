@@ -1,8 +1,8 @@
 import { readFile, unlink } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import { writeFileAtomic } from "@shared/atomic-file";
-import { isFileNotFound } from "@shared/type-guards";
+import { writeFileAtomic } from "@shared/io/atomic-file";
+import { isFileNotFound } from "@shared/kernel/type-guards";
 
 import type { DiscordChannelRuleStore } from "../ports/discord-channel-rule-store";
 
