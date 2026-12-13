@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
 
-import type { WorkerInfo, WorkerStartInput } from "@agents/core/worker-agent";
+import type { WorkerInfo, WorkerStartInput } from "@shared/contracts/worker-control";
 import { DEFAULT_PROACTIVE_PREFERENCES } from "@modules/proactivity/domain/proactive-preference";
 import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
 import type { UserMemory } from "@modules/user-memory/domain/user-memory";
-import type { AccessScope } from "@shared/access";
+import type { AccessScope } from "@shared/kernel/access";
 
 import { createTempDir } from "../../../testing/temp-dir";
 import type { InitiativeGoal } from "../domain/initiative-goal";
@@ -14,7 +14,7 @@ import { FileInitiativeGoalStore } from "../infrastructure/file-initiative-goal-
 import { FilePlannerStateStore } from "../infrastructure/file-planner-state-store";
 import type { ResolvedInitiativeConfig } from "./initiative-config";
 import { InitiativeCoordinator, type InitiativeCoordinatorOptions } from "./initiative-coordinator";
-import type { InitiativePlannerInput } from "./initiative-planner";
+import type { InitiativePlannerInput } from "../ports/initiative-planner";
 
 const NOW = Date.parse("2026-11-21T12:00:00+09:00");
 const CHANNEL_ID = "channel-1";

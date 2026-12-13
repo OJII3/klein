@@ -10,14 +10,14 @@ import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-acces
 import type { DiscordMessage } from "@modules/discord/domain/discord-message";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import { isOwnerAccessScope, parseAccessScope } from "@shared/access";
+import { isOwnerAccessScope, parseAccessScope } from "@shared/kernel/access";
 import { AgentCoordinator } from "./agent-coordinator";
+import type { ChannelSessionStateStore } from "@shared/contracts/channel-session-state";
 import {
   FileChannelSessionStateStore,
   getChannelRotationBucket,
-  type ChannelSessionStateStore,
 } from "./channel-session-state-store";
-import { TaskCoordinator } from "./task-coordinator";
+import { TaskCoordinator } from "@shared/contracts/task-coordinator";
 import { MemoryInbox } from "../testing/memory-inbox";
 import { createTempDir } from "../testing/temp-dir";
 

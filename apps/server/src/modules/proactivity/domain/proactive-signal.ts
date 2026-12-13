@@ -1,5 +1,5 @@
-import { parseAccessScope, type AccessScope } from "@shared/access";
-import { isRecord } from "@shared/type-guards";
+import { parseAccessScope, type AccessScope } from "@shared/kernel/access";
+import { isRecord } from "@shared/kernel/type-guards";
 
 import type { ProactiveDeliveryMode } from "./proactive-preference";
 
@@ -55,6 +55,29 @@ const DELIVERY_MODES: readonly ProactiveDeliveryMode[] = [
   "silent",
 ];
 
+export type ProactiveSignalErrorCode =
+  | "invalid_stored_signal_format"
+  | "invalid_stored_signal"
+  | "invalid_evidence"
+  | "invalid_evidence_url"
+  | "invalid_evidence_text"
+  | "invalid_requested_mode"
+  | "invalid_delivery"
+  | "invalid_delivery_time"
+  | "invalid_delivery_message_ids"
+  | "invalid_signal_field";
+
+// Format: domain errors carry only a machine-readable code; callers render English messages.
+export class ProactiveSignalError extends Error {
+  constructor(
+    readonly code: ProactiveSignalErrorCode,
+    readonly detail?: string,
+  ) {
+    super(code);
+    this.name = "ProactiveSignalError";
+  }
+}
+
 const URGENCY_LABELS: Readonly<Record<ProactiveUrgency, string>> = {
   now: "now",
   today: "today",
@@ -64,7 +87,7 @@ const URGENCY_LABELS: Readonly<Record<ProactiveUrgency, string>> = {
 
 export function parseProactiveSignal(value: unknown): ProactiveSignal {
   if (!isRecord(value) || value.version !== 1) {
-    throw new TypeError("候補の保存形式が不正です。");
+    throw new ProactiveSignalError("invalid_stored_signal_format");
   }
 
   const {
@@ -85,7 +108,7 @@ export function parseProactiveSignal(value: unknown): ProactiveSignal {
   } = value;
   const accessScope = parseAccessScope(value.accessScope);
   if (!isRecord(source)) {
-    throw new Error("候補の保存内容が不正です。");
+    throw new ProactiveSignalError("invalid_stored_signal");
   }
   const sourceKind = source.kind;
   const sourceRef = source.ref;
@@ -109,7 +132,7 @@ export function parseProactiveSignal(value: unknown): ProactiveSignal {
     !isTimestamp(observedAt) ||
     !isSignalStatus(status)
   ) {
-    throw new Error("候補の保存内容が不正です。");
+    throw new ProactiveSignalError("invalid_stored_signal");
   }
 
   const parsedEvidence = evidence === undefined ? undefined : parseEvidence(evidence);
@@ -205,12 +228,13 @@ function truncateDisplayText(value: string, limit: number): string {
 }
 
 function parseEvidence(value: unknown): NonNullable<ProactiveSignal["evidence"]> | undefined {
-  if (!isRecord(value)) throw new Error("候補の根拠が不正です。");
+  if (!isRecord(value)) throw new ProactiveSignalError("invalid_evidence");
   const url = optionalNonEmptyString(value.url);
   const text = optionalNonEmptyString(value.text);
-  if (value.url !== undefined && url === undefined) throw new Error("候補の根拠のURLが不正です。");
+  if (value.url !== undefined && url === undefined)
+    throw new ProactiveSignalError("invalid_evidence_url");
   if (value.text !== undefined && text === undefined) {
-    throw new Error("候補の根拠の本文が不正です。");
+    throw new ProactiveSignalError("invalid_evidence_text");
   }
   if (url === undefined && text === undefined) return undefined;
   return {
@@ -222,26 +246,26 @@ function parseEvidence(value: unknown): NonNullable<ProactiveSignal["evidence"]>
 function parseTitle(value: unknown, topic: string): string {
   if (value === undefined) return normalizeInlineText(topic);
   if (typeof value !== "string") {
-    throw new TypeError("候補の保存内容が不正です。");
+    throw new ProactiveSignalError("invalid_stored_signal");
   }
   const title = normalizeInlineText(value);
   if (title.length === 0) {
-    throw new Error("候補の保存内容が不正です。");
+    throw new ProactiveSignalError("invalid_stored_signal");
   }
   return title;
 }
 
 function parseRequestedMode(value: unknown): ProactiveDeliveryMode {
-  if (!isDeliveryMode(value)) throw new Error("候補の要求配信方法が不正です。");
+  if (!isDeliveryMode(value)) throw new ProactiveSignalError("invalid_requested_mode");
   return value;
 }
 
 function parseDelivery(value: unknown): NonNullable<ProactiveSignal["delivery"]> {
-  if (!isRecord(value)) throw new Error("候補の配信内容が不正です。");
+  if (!isRecord(value)) throw new ProactiveSignalError("invalid_delivery");
   const { mode, surfacedAt, messageIds } = value;
-  if (!isDeliveryMode(mode)) throw new Error("候補の配信内容が不正です。");
+  if (!isDeliveryMode(mode)) throw new ProactiveSignalError("invalid_delivery");
   if (surfacedAt !== undefined && !isTimestamp(surfacedAt)) {
-    throw new Error("候補の配信日時が不正です。");
+    throw new ProactiveSignalError("invalid_delivery_time");
   }
   if (
     messageIds !== undefined &&
@@ -249,7 +273,7 @@ function parseDelivery(value: unknown): NonNullable<ProactiveSignal["delivery"]>
       messageIds.length === 0 ||
       !messageIds.every((id): id is string => typeof id === "string" && id.length > 0))
   ) {
-    throw new Error("候補のメッセージIDが不正です。");
+    throw new ProactiveSignalError("invalid_delivery_message_ids");
   }
   return {
     mode,
@@ -281,7 +305,7 @@ function isDeliveryMode(value: unknown): value is ProactiveDeliveryMode {
 function optionalTimestamp(value: Record<string, unknown>, key: string): Record<string, string> {
   const entry = value[key];
   if (entry === undefined) return {};
-  if (!isTimestamp(entry)) throw new Error(`候補の${key}が不正です。`);
+  if (!isTimestamp(entry)) throw new ProactiveSignalError("invalid_signal_field", key);
   return { [key]: entry };
 }
 

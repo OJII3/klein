@@ -3,7 +3,7 @@ import test from "node:test";
 import pino, { type Logger } from "pino";
 
 import type { FollowUp } from "@modules/proactivity/domain/follow-up";
-import { isRecord } from "@shared/type-guards";
+import { isRecord } from "@shared/kernel/type-guards";
 
 import { createPromiseGuard, type PromiseGuardMode } from "./promise-guard";
 

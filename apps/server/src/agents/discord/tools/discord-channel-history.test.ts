@@ -3,13 +3,13 @@ import test from "node:test";
 
 import type { ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 
-import { createStubExtensionToolContext } from "@agents/testing/test-stubs";
+import { createStubExtensionToolContext } from "../../../testing/test-stubs";
 import type {
   DiscordChannelHistoryMessage,
   DiscordChannelHistoryPageRequest,
 } from "@modules/discord/domain/discord-message";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import { isRecord } from "@shared/type-guards";
+import { isRecord } from "@shared/kernel/type-guards";
 import {
   createDiscordChannelHistoryContentTool,
   createDiscordChannelHistoryTool,
@@ -218,7 +218,7 @@ test("formats attachments with their filenames and URLs", async () => {
 
   assert.match(
     textOf(result),
-    /\[添付: sample\.png \(https:\/\/cdn\.discordapp\.com\/attachments\/sample\.png\)\]/,
+    /\[Attachment: sample\.png \(https:\/\/cdn\.discordapp\.com\/attachments\/sample\.png\)\]/,
   );
 });
 

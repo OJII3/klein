@@ -1,13 +1,12 @@
-/** A service slug is also the file name and the environment-variable prefix. */
+/** Format: A service slug is also the file name and the environment-variable prefix. */
 export const SECRET_SERVICE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/u;
 
-/** Field keys become the last segment of `KLEIN_SECRET_<SERVICE>_<FIELD>`. */
+/** Format: Field keys become the last segment of `KLEIN_SECRET_<SERVICE>_<FIELD>`. */
 export const SECRET_FIELD_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,31}$/u;
 
-/** Tool-specific aliases such as `GH_TOKEN` or `AWS_ACCESS_KEY_ID`. */
 export const SECRET_ENVIRONMENT_ALIAS_PATTERN = /^[A-Z_][A-Z0-9_]{0,63}$/u;
 
-/** Variables the shell owns; a secret must not replace them. */
+/** Security: Variables the shell owns; a secret must not replace them. */
 const RESERVED_ENVIRONMENT_ALIASES = new Set([
   "PATH",
   "HOME",
@@ -30,7 +29,7 @@ const RESERVED_ENVIRONMENT_ALIASES = new Set([
   "XDG_STATE_HOME",
 ]);
 
-/** Discord modals accept at most five text inputs. */
+/** External: Discord modals accept at most five text inputs. */
 export const SECRET_MAX_FIELDS = 5;
 
 export const SECRET_DEFAULT_REQUEST_TTL_MINUTES = 15;
@@ -39,11 +38,9 @@ export const SECRET_MAX_REQUEST_TTL_MINUTES = 60;
 export interface SecretField {
   readonly key: string;
   readonly label: string;
-  /** Optional name a CLI expects, such as `GH_TOKEN`; injected with the namespaced name. */
   readonly env?: string;
 }
 
-/** Metadata that can be shown without decrypting any value. */
 export interface SecretSummary {
   readonly service: string;
   readonly label: string;
@@ -51,7 +48,7 @@ export interface SecretSummary {
   readonly updatedAt: string;
 }
 
-/** Decrypted secret values, only used to build a command environment. */
+/** Security: Decrypted secret values, only used to build a command environment. */
 export interface SecretValues extends SecretSummary {
   readonly values: Readonly<Record<string, string>>;
 }
@@ -60,7 +57,7 @@ export function secretEnvironmentVariableName(service: string, fieldKey: string)
   return `KLEIN_SECRET_${service.toUpperCase().replaceAll("-", "_")}_${fieldKey.toUpperCase()}`;
 }
 
-/** Discord modal titles and input labels are single-line. */
+/** External: Discord modal titles and input labels are single-line. */
 export function normalizeSecretLabel(label: string): string {
   return label.replaceAll(/\s+/gu, " ").trim();
 }

@@ -6,11 +6,11 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { createLogger } from "@app/logger";
-import { isRecord, parseJson } from "@shared/type-guards";
+import { isRecord, parseJson } from "@shared/kernel/type-guards";
 import { startCloudflareTunnel } from "./cloudflare-tunnel";
 import { startWebUi } from "./elysia-webui-app";
-import { PiSessionReader } from "./pi-session-reader";
-import { PiToolUsageReader } from "./pi-tool-usage-reader";
+import { PiSessionReader } from "./pi/pi-session-reader";
+import { PiToolUsageReader } from "./pi/pi-tool-usage-reader";
 import { PinoJsonlReader } from "./pino-jsonl-reader";
 import { createTempDir } from "../../../testing/temp-dir";
 
@@ -178,8 +178,6 @@ test("serves local HTTP when cloudflared is disabled and releases the listener w
       assert.equal(index.headers.get("cache-control"), "no-store");
       assert.equal(await index.text(), "<html>Klein</html>");
 
-      // A rebuild replaces index.html while the process keeps running. The
-      // next request must serve the new document instead of a startup copy.
       await writeFile(join(directory, "index.html"), "<html>Klein rebuilt</html>");
       const rebuiltRoot = await fetch(`http://127.0.0.1:${address.port}/`);
       assert.equal(await rebuiltRoot.text(), "<html>Klein rebuilt</html>");

@@ -1,9 +1,9 @@
 import { resolve } from "node:path";
 
-import { parseAccessScope, type AccessScope } from "@shared/access";
-import { writeFileAtomic } from "@shared/atomic-file";
-import { readJsonRecord } from "@shared/record-file";
-import { isRecord } from "@shared/type-guards";
+import { parseAccessScope, type AccessScope } from "@shared/kernel/access";
+import { writeFileAtomic } from "@shared/io/atomic-file";
+import { readJsonRecord } from "@shared/io/record-file";
+import { isRecord } from "@shared/kernel/type-guards";
 
 import type { PlannerState, PlannerStateStore } from "../ports/planner-state-store";
 
@@ -44,7 +44,7 @@ function parsePlannerState(
     !Number.isInteger(value.plansToday) ||
     value.plansToday < 0
   ) {
-    throw new Error("Planner の保存内容が不正です。");
+    throw new Error("Invalid stored planner state.");
   }
 
   return {
@@ -64,7 +64,7 @@ function optionalText(value: Record<string, unknown>, key: string): Record<strin
   const entry = value[key];
   if (entry === undefined) return {};
   if (typeof entry !== "string" || entry.length === 0) {
-    throw new Error(`Planner の${key}が不正です。`);
+    throw new Error(`Invalid planner ${key}.`);
   }
   return { [key]: entry };
 }
@@ -73,7 +73,7 @@ function optionalTimestamp(value: Record<string, unknown>, key: string): Record<
   const entry = value[key];
   if (entry === undefined) return {};
   if (typeof entry !== "string" || !Number.isFinite(Date.parse(entry))) {
-    throw new TypeError(`Planner の${key}が不正です。`);
+    throw new TypeError(`Invalid planner ${key}.`);
   }
   return { [key]: entry };
 }

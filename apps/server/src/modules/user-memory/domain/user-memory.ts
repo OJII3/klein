@@ -28,7 +28,7 @@ export const USER_MEMORY_IMPRESSION_MIN = -100;
 export const USER_MEMORY_IMPRESSION_MAX = 100;
 
 export interface UserMemory {
-  /** User-set Discord username (the part after @), not the numeric snowflake ID. */
+  /** Format: User-set Discord username (the part after @), not the numeric snowflake ID. */
   readonly discordId: string;
   readonly displayName: string;
   readonly nickname?: string;
@@ -65,7 +65,6 @@ export interface UserMemoryIdentity {
 }
 
 export interface UserMemorySummary {
-  /** Numeric Discord user ID, which is also the file key. */
   readonly userId: string;
   readonly discordId: string;
   readonly displayName: string;

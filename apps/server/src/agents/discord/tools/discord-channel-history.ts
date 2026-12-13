@@ -9,7 +9,7 @@ import {
   type DiscordChannelHistoryOrder,
 } from "@modules/discord/domain/discord-message";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import { isRecord } from "@shared/type-guards";
+import { isRecord } from "@shared/kernel/type-guards";
 
 const DEFAULT_CHANNEL_HISTORY_LIMIT = 30;
 const MAX_CHANNEL_HISTORY_LIMIT = 100;

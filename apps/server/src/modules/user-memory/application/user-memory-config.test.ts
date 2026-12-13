@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { AppConfig } from "@app/config-schema";
-import { resolveUserMemoryConfig } from "./user-memory-config";
+import {
+  resolveUserMemoryConfig,
+  type UserMemoryConfigInput,
+  type UserMemoryFeatureConfig,
+} from "./user-memory-config";
 
-function createConfig(overrides: Partial<AppConfig> = {}): AppConfig {
-  return {
-    version: 1,
-    llm: { provider: "opencode-go", model: "main-model" },
-    runtime: { agentDir: "/tmp/klein-agent" },
-    discord: { access: { default: "deny", directMessages: "deny" } },
-    features: { sharedMemory: { enabled: false }, minecraft: { enabled: false } },
-    ...overrides,
-  };
+const DEFAULT_LLM = { provider: "opencode-go", model: "main-model" } as const;
+
+function createConfig(
+  userMemory?: UserMemoryFeatureConfig,
+  llm: UserMemoryConfigInput["llm"] = DEFAULT_LLM,
+): UserMemoryConfigInput {
+  return { userMemory, llm };
 }
 
 test("returns undefined when user memory is not configured", () => {
@@ -21,15 +22,9 @@ test("returns undefined when user memory is not configured", () => {
 
 test("keeps the configured directory and model", () => {
   const config = createConfig({
-    features: {
-      sharedMemory: { enabled: false },
-      minecraft: { enabled: false },
-      userMemory: {
-        enabled: true,
-        directory: "custom/user-memory",
-        llm: { provider: "google", model: "user-memory-model", thinkingLevel: "low" },
-      },
-    },
+    enabled: true,
+    directory: "custom/user-memory",
+    llm: { provider: "google", model: "user-memory-model", thinkingLevel: "low" },
   });
 
   assert.deepEqual(resolveUserMemoryConfig(config), {
@@ -40,14 +35,10 @@ test("keeps the configured directory and model", () => {
 });
 
 test("falls back to the main model when user memory has no model of its own", () => {
-  const config = createConfig({
-    llm: { provider: "google", model: "main-model", thinkingLevel: "high" },
-    features: {
-      sharedMemory: { enabled: false },
-      minecraft: { enabled: false },
-      userMemory: { enabled: true },
-    },
-  });
+  const config = createConfig(
+    { enabled: true },
+    { provider: "google", model: "main-model", thinkingLevel: "high" },
+  );
 
   assert.deepEqual(resolveUserMemoryConfig(config)?.llm, {
     provider: "google",

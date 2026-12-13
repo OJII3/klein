@@ -7,7 +7,7 @@ export interface ShutdownRunnerOptions {
 }
 
 /**
- * Runs the shutdown sequence once and then exits the process explicitly.
+ * Why: Runs the shutdown sequence once and then exits the process explicitly.
  *
  * Waiting for the event loop to drain is not enough: Bun keeps the process alive
  * for handles that the shutdown path does not own, so a stopped bot can hang

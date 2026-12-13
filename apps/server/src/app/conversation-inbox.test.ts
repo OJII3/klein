@@ -3,16 +3,19 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 
-import type { AgentEvent } from "@agents/core/agent-event";
+import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { DiscordMessage } from "@modules/discord/domain/discord-message";
-import { serializeConversationKey, type ConversationKey } from "@shared/conversation-key";
-import { isRecord, parseJson } from "@shared/type-guards";
+import {
+  serializeDiscordConversationKey,
+  type DiscordConversationKey,
+} from "@shared/contracts/discord-conversation-key";
+import { isRecord, parseJson } from "@shared/kernel/type-guards";
 import { ConversationInbox, type NewInboxItem } from "./conversation-inbox";
 import { createTempDir } from "../testing/temp-dir";
 
-const channelA: ConversationKey = { kind: "discord", channelId: "channel-a" };
-const channelB: ConversationKey = { kind: "discord", channelId: "channel-b" };
-const channelC: ConversationKey = { kind: "discord", channelId: "channel-c" };
+const channelA: DiscordConversationKey = { kind: "discord", channelId: "channel-a" };
+const channelB: DiscordConversationKey = { kind: "discord", channelId: "channel-b" };
+const channelC: DiscordConversationKey = { kind: "discord", channelId: "channel-c" };
 
 function createDiscordMessage(id: string, content = "hello"): DiscordMessage {
   return {
@@ -29,7 +32,7 @@ function createDiscordMessage(id: string, content = "hello"): DiscordMessage {
 function createDiscordItem(
   id: string,
   enqueuedAt: string,
-  conversationKey: ConversationKey = channelA,
+  conversationKey: DiscordConversationKey = channelA,
   content = "hello",
 ): NewInboxItem {
   return {
@@ -41,11 +44,22 @@ function createDiscordItem(
   };
 }
 
-function getConversationDirectory(stateDir: string, conversationKey: ConversationKey): string {
-  return join(stateDir, "inbox", encodeURIComponent(serializeConversationKey(conversationKey)));
+function getConversationDirectory(
+  stateDir: string,
+  conversationKey: DiscordConversationKey,
+): string {
+  return join(
+    stateDir,
+    "inbox",
+    encodeURIComponent(serializeDiscordConversationKey(conversationKey)),
+  );
 }
 
-function getItemPath(stateDir: string, conversationKey: ConversationKey, id: string): string {
+function getItemPath(
+  stateDir: string,
+  conversationKey: DiscordConversationKey,
+  id: string,
+): string {
   return join(
     getConversationDirectory(stateDir, conversationKey),
     `${encodeURIComponent(id)}.json`,

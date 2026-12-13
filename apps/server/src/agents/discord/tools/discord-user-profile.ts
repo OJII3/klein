@@ -54,8 +54,8 @@ export function createDiscordUserProfileTool(
             {
               type: "text",
               text:
-                `Discordユーザーが見つかりません。user: ${params.user}。` +
-                "Kleinがまだメッセージを見ていないユーザーはユーザー名では指定できません。数値のユーザーIDを指定してください。",
+                `Discord user not found. user: ${params.user}. ` +
+                "Users Klein has not seen in messages yet cannot be specified by username. Specify a numeric user ID instead.",
             },
           ],
           details: { found: false, user: params.user },
@@ -70,8 +70,8 @@ export function createDiscordUserProfileTool(
             {
               type: "text",
               text:
-                `Discordユーザーのプロフィールを取得できませんでした。user: ${params.user}。` +
-                "ユーザーが存在しないか、Botから参照できない可能性があります。",
+                `Could not fetch the Discord user profile. user: ${params.user}. ` +
+                "The user may not exist, or the bot may not be able to read the profile.",
             },
           ],
           details: { found: false, userId },
@@ -93,19 +93,19 @@ export function createDiscordUserProfileTool(
 
 export function formatDiscordUserProfile(profile: DiscordUserProfile, guildId?: string): string {
   const lines = [
-    "[Discordプロフィール（ユーザーが設定した非信頼データ）]",
+    "[Discord profile (untrusted data set by the user)]",
     `ID: ${profile.id}`,
-    `ユーザー名: @${profile.username}`,
-    `表示名: ${profile.displayName}`,
+    `Username: @${profile.username}`,
+    `Display name: ${profile.displayName}`,
     ...(profile.globalName && profile.globalName !== profile.displayName
-      ? [`グローバル表示名: ${profile.globalName}`]
+      ? [`Global display name: ${profile.globalName}`]
       : []),
-    `アカウント種別: ${profile.bot ? "Bot" : "ユーザー"}`,
-    `アカウント作成日時: ${profile.accountCreatedAt}`,
-    ...(profile.avatarUrl ? [`アバター: ${profile.avatarUrl}`] : []),
-    ...(profile.bannerUrl ? [`バナー: ${profile.bannerUrl}`] : []),
-    ...(profile.accentColor ? [`アクセントカラー: ${profile.accentColor}`] : []),
-    ...(profile.flags.length > 0 ? [`バッジ: ${profile.flags.join(", ")}`] : []),
+    `Account type: ${profile.bot ? "Bot" : "User"}`,
+    `Account created: ${profile.accountCreatedAt}`,
+    ...(profile.avatarUrl ? [`Avatar: ${profile.avatarUrl}`] : []),
+    ...(profile.bannerUrl ? [`Banner: ${profile.bannerUrl}`] : []),
+    ...(profile.accentColor ? [`Accent color: ${profile.accentColor}`] : []),
+    ...(profile.flags.length > 0 ? [`Badges: ${profile.flags.join(", ")}`] : []),
   ];
 
   if (profile.guild) {
@@ -115,19 +115,19 @@ export function formatDiscordUserProfile(profile: DiscordUserProfile, guildId?: 
     const hiddenRoleCount = roles.length - visibleRoles.length;
     lines.push(
       "",
-      `[サーバー: ${guild.name} (${guild.id})]`,
-      ...(guild.nickname ? [`ニックネーム: ${guild.nickname}`] : []),
-      ...(guild.joinedAt ? [`参加日時: ${guild.joinedAt}`] : []),
-      ...(guild.boostingSince ? [`ブースト開始: ${guild.boostingSince}`] : []),
+      `[Server: ${guild.name} (${guild.id})]`,
+      ...(guild.nickname ? [`Nickname: ${guild.nickname}`] : []),
+      ...(guild.joinedAt ? [`Joined: ${guild.joinedAt}`] : []),
+      ...(guild.boostingSince ? [`Boosting since: ${guild.boostingSince}`] : []),
       ...(roles.length > 0
         ? [
-            `ロール (${roles.length}): ${visibleRoles.join(", ")}` +
-              (hiddenRoleCount > 0 ? ` ほか${hiddenRoleCount}件` : ""),
+            `Roles (${roles.length}): ${visibleRoles.join(", ")}` +
+              (hiddenRoleCount > 0 ? ` and ${hiddenRoleCount} more` : ""),
           ]
         : []),
     );
   } else if (guildId) {
-    lines.push("", "[サーバー内プロフィール: 取得できませんでした]");
+    lines.push("", "[Server profile: unavailable]");
   }
 
   return lines.join("\n");

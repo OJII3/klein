@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { WorkerControl, WorkerScope, WorkerStartInput } from "@agents/core/worker-agent";
-import { createStubExtensionToolContext } from "@agents/testing/test-stubs";
+import type {
+  WorkerControl,
+  WorkerScope,
+  WorkerStartInput,
+} from "@shared/contracts/worker-control";
+import { createStubExtensionToolContext } from "../../../testing/test-stubs";
 import { createWorkerControlTools } from "./worker-control";
 
 function createTarget() {

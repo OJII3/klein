@@ -40,7 +40,7 @@ test("converts Discord messages to AgentTurn and applies bot guidance by option"
   assert.equal(userTurn.event.content[0]?.type, "text");
   assert.equal(
     userTurn.event.content[0]?.type === "text" ? userTurn.event.content[0].text : "",
-    "ユーザー (@user):\n本文\n[添付画像: sample.png]",
+    "ユーザー (@user):\n本文\n[Attached images: sample.png]",
   );
   assert.deepEqual(userTurn.event.content[1], {
     type: "image",

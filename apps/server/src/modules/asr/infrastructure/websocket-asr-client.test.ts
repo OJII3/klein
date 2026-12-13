@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parseJson } from "@shared/type-guards";
+import { parseJson } from "@shared/kernel/type-guards";
 import { WebSocketAsrClient, type AsrWebSocket } from "./websocket-asr-client";
 
 type Listener = (event: { code: number; data: unknown }) => void;

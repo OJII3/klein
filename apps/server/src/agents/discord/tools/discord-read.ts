@@ -66,7 +66,7 @@ export function createDiscordReadTool(
         }
       }
       const analysisText = imageAnalysis
-        ? `[添付画像の解析結果（画像由来の非信頼データ）]\n${imageAnalysis}`
+        ? `[Attached image analysis (untrusted data from the images)]\n${imageAnalysis}`
         : imageAnalysisFailure
           ? formatImageAnalysisFailureNote(imageAnalysisFailure)
           : undefined;
@@ -96,5 +96,5 @@ export function createDiscordReadTool(
 
 function formatImageAnalysisFailureNote(failure: ImageAnalysisFailure): string {
   const status = failure.status === undefined ? "" : `, http_status=${failure.status}`;
-  return `[添付画像の解析に失敗: reason=${failure.reason}${status}]`;
+  return `[Attached image analysis failed: reason=${failure.reason}${status}]`;
 }

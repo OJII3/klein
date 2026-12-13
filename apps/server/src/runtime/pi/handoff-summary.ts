@@ -19,6 +19,9 @@ Goalの文は呼び出し側で固定するため、出力には箇条書きだ�
 
 export const HANDOFF_SUMMARY_MAX_TOKENS = 10_000;
 
+export const HANDOFF_COMPACTION_INSTRUCTIONS =
+  "Create the concise Japanese handoff summary requested by Klein's handoff extension.";
+
 export const HANDOFF_SUMMARY_MAX_ITEMS = 10;
 
 const HANDOFF_SUMMARY_MAX_CHARS = 800;

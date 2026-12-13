@@ -5,47 +5,17 @@ import { Type } from "typebox";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import {
   formatSchedule,
-  MAX_SCHEDULE_INTERVAL_MINUTES,
   resolveSchedule,
-  SCHEDULE_WEEKDAYS,
   type ScheduleInput,
 } from "@modules/scheduling/domain/schedule";
+import { ScheduleSchema } from "@modules/scheduling/domain/schedule-schema";
 import type {
   ReminderTask,
   ScheduledTaskAccessScope,
 } from "@modules/scheduling/domain/scheduled-task";
+import { toScheduleToolError } from "./schedule-error";
 
-const weekdaySchema = Type.Union(SCHEDULE_WEEKDAYS.map((weekday) => Type.Literal(weekday)));
-const scheduleSchema = Type.Union(
-  [
-    Type.Object({
-      type: Type.Literal("after"),
-      minutes: Type.Integer({ minimum: 1, maximum: MAX_SCHEDULE_INTERVAL_MINUTES }),
-    }),
-    Type.Object({
-      type: Type.Literal("at"),
-      date: Type.Optional(Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" })),
-      time: Type.String({ pattern: "^\\d{2}:\\d{2}$" }),
-    }),
-    Type.Object({
-      type: Type.Literal("daily"),
-      time: Type.String({ pattern: "^\\d{2}:\\d{2}$" }),
-    }),
-    Type.Object({
-      type: Type.Literal("weekly"),
-      time: Type.String({ pattern: "^\\d{2}:\\d{2}$" }),
-      weekdays: Type.Array(weekdaySchema, { minItems: 1, uniqueItems: true }),
-    }),
-    Type.Object({
-      type: Type.Literal("every"),
-      minutes: Type.Integer({ minimum: 1, maximum: MAX_SCHEDULE_INTERVAL_MINUTES }),
-    }),
-  ],
-  {
-    description:
-      "Once ('after'/'at') or recurring ('every' N minutes, 'daily', 'weekly'). With 'at', omit date for the next occurrence.",
-  },
-);
+const scheduleSchema = ScheduleSchema;
 
 export function createReminderTools(
   store: ScheduledTaskStore,
@@ -63,9 +33,8 @@ export function createReminderTools(
       }),
       exposure: "deferred",
       async execute(_toolCallId, params) {
-        const scheduleInput = params.schedule as ScheduleInput;
         const now = Date.now();
-        const resolved = resolveSchedule(scheduleInput, now);
+        const resolved = resolveScheduleForTool(params.schedule, now);
         const reminder: ReminderTask = {
           kind: "reminder",
           id: randomUUID(),
@@ -142,6 +111,14 @@ export function createReminderTools(
       },
     }),
   ] as const;
+}
+
+function resolveScheduleForTool(schedule: ScheduleInput, now: number) {
+  try {
+    return resolveSchedule(schedule, now);
+  } catch (error) {
+    throw toScheduleToolError(error);
+  }
 }
 
 function formatReminder(reminder: ReminderTask): string {

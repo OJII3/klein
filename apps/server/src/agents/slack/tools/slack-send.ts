@@ -1,11 +1,11 @@
 import { Type } from "typebox";
 
-import type { SlackThreadReplier } from "@modules/slack/application/slack-thread-replier";
+import type { SlackThreadReplier } from "@modules/slack/ports/slack-thread-replier";
 import type { SlackMessage } from "@modules/slack/domain/slack-message";
 import { defineSurfaceTool } from "../../core/surface-tool";
 
 export function createSlackSendTool(
-  replier: Pick<SlackThreadReplier, "reply">,
+  replier: SlackThreadReplier,
   getMessage: () => SlackMessage,
   onMessageSent?: () => void,
 ) {

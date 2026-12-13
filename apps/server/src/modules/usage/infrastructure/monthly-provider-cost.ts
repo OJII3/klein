@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { parseSessionEntries, SessionManager } from "@earendil-works/pi-coding-agent";
-import { isFileNotFound } from "@shared/type-guards";
+import { isFileNotFound } from "@shared/kernel/type-guards";
 
 export async function sumMonthlyProviderCost(
   agentDirectory: string,

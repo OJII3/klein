@@ -17,6 +17,5 @@ export interface UserMemoryReader {
 }
 
 export interface UserMemoryEditor {
-  /** Removes the stored memory. Returns false when the user had no memory. */
   delete(userId: string): Promise<boolean>;
 }

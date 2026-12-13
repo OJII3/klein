@@ -1,9 +1,6 @@
-import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 
 import { AgentCoordinator } from "./agent-coordinator";
-import { buildWorkerSystemPrompt, WorkerAgentCoordinator } from "./worker-agent-coordinator";
-import { FileWorkerStore } from "./worker-store";
 import { FileChannelSessionStateStore } from "./channel-session-state-store";
 import { parseCliOptions } from "./cli-options";
 import { loadConfig } from "./config";
@@ -12,138 +9,48 @@ import { resolveCredentials } from "./credentials";
 import { createLogFilePath, createLogger, flushLogger } from "./logger";
 import { collectModelsInUse } from "./model-configuration";
 import { loadConversationSystemPrompt, loadPromptFile, PROACTIVITY_PROMPT_PATH } from "./prompt";
-import { DEFAULT_PROFILE, loadProfile } from "./profile";
+import { loadProfile } from "./profile";
 import { resolveStateDir } from "./runtime-paths";
 import { createShutdownRunner } from "./shutdown";
 import { migrateStateDirectories } from "./state-migration";
-import { TaskCoordinator } from "./task-coordinator";
-import { VoiceChatCoordinator } from "./voice-chat-coordinator";
-import { SlackConversationRunner } from "./slack-conversation-runner";
-import { DiscordAgent } from "@agents/discord/discord-agent";
-import { createDiscordAgentTools } from "@agents/discord/discord-tools";
-import { createWorkerTools } from "@agents/discord/tools/worker";
-import { SlackAgent } from "@agents/slack/slack-agent";
-import { SLACK_SURFACE_INSTRUCTIONS } from "@agents/slack/slack-prompt";
-import { createSlackAgentTools } from "@agents/slack/slack-tools";
-import { createAuthRequestTools } from "@agents/tools/auth-requests";
-import { createSecretTools } from "@agents/tools/secrets";
-import { createSiteLoginTools } from "@agents/tools/site-login";
-import {
-  createPiAgentFactory,
-  createPiModelRuntime,
-  ensureConfiguredModels,
-  resolveConfiguredModel,
-} from "@runtime/pi/pi-agent-runtime";
-import { PiStandaloneSessionRunner } from "@runtime/pi/pi-standalone-session-runner";
-import { createPiMinimalAgentFactory } from "@runtime/pi/pi-minimal-agent-factory";
-import { resolveSkillAudienceCapabilities } from "@runtime/pi/skill-availability";
-import { createPiCodingBackend } from "@modules/coding/infrastructure/pi/pi-coding-backend";
-import {
-  SiteLoginService,
-  saveSiteLoginFromSecret,
-} from "@modules/site-login/application/site-login-service";
-import { isSiteLoginSecretFields } from "@modules/site-login/domain/site-login";
-import { CdpSiteLoginBrowser } from "@modules/site-login/infrastructure/cdp-site-login-browser";
-import { FileSiteLoginStore } from "@modules/site-login/infrastructure/file-site-login-store";
-import { CodingBackendRegistry } from "@modules/coding/application/coding-backend-registry";
-import { ensureBrowserDisplay } from "@runtime/browser/display";
-import {
-  agentBrowserProfileDirectory,
-  createAgentBrowserEnvironment,
-} from "@runtime/pi/agent-browser-mcp";
+import { TaskCoordinator } from "@shared/contracts/task-coordinator";
+import { sharedBrowserDisplayManager } from "@runtime/browser/display";
 import { createWatchFetchTool } from "@runtime/pi/watch-fetch-tool";
 import { createWatchGitHubApiTool } from "@runtime/pi/watch-github-tool";
-import { runSandboxedCommand } from "@runtime/pi/user-shell-sandbox";
-import type { ShellCommandOptions, ShellCommandResult } from "@runtime/pi/user-shell-sandbox";
-import {
-  hostHomeDirectory,
-  hostShellEnvironment,
-  resolveWorkerShell,
-  runHostCommand,
-} from "@runtime/pi/worker-shell";
-import { PiSharedMemoryAgent } from "@runtime/pi/pi-shared-memory-agent";
-import { PiUserMemoryAgent } from "@runtime/pi/pi-user-memory-agent";
-import { PiVoiceTranscriptQueueSelector } from "@runtime/pi/pi-voice-transcript-queue-selector";
-import { PiMemoryRelevanceFilter } from "@runtime/pi/pi-memory-relevance-filter";
-import { PiWorkerResultTranslator } from "@runtime/pi/pi-worker-result-translator";
-import { createEvalFeedbackObserver } from "@runtime/pi/session-eval-store";
-import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
+import { createBotChannelLister } from "@modules/discord/application/bot-channel-list";
 import { resolveVoiceChatConfig } from "@modules/discord/application/voice-chat-config";
+import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import { DiscordJsService } from "@modules/discord/infrastructure/discord-js-service";
-import { FileDiscordAccessRuleStore } from "@modules/discord/infrastructure/file-discord-access-rule-store";
-import { FileDiscordAccessRequestStore } from "@modules/discord/infrastructure/file-discord-access-request-store";
-import { FileDiscordChannelLinkStore } from "@modules/discord/infrastructure/file-discord-channel-link-store";
-import { FileDiscordChannelLinkRequestStore } from "@modules/discord/infrastructure/file-discord-channel-link-request-store";
-import { FileDiscordChannelRuleStore } from "@modules/discord/infrastructure/file-discord-channel-rule-store";
-import { FileDiscordDmAccessRequestStore } from "@modules/discord/infrastructure/file-discord-dm-access-request-store";
-import { FileDiscordDmAccessStore } from "@modules/discord/infrastructure/file-discord-dm-access-store";
 import { FileDiscordUserStore } from "@modules/discord/infrastructure/file-discord-user-store";
-import { PathHostCommandProbe } from "@modules/host-tooling/infrastructure/path-host-command-probe";
-import { SharedMemoryCoordinator } from "@modules/shared-memory/application/shared-memory-coordinator";
 import { resolveSharedMemoryConfig } from "@modules/shared-memory/application/shared-memory-config";
-import { MarkdownSharedMemoryStore } from "@modules/shared-memory/infrastructure/markdown-shared-memory-store";
-import { createWebUiSharedMemoryAccessor } from "@modules/shared-memory/application/shared-memory-web-accessor";
-import { ProactiveCheckInCoordinator } from "@modules/proactivity/application/proactive-check-in-coordinator";
-import { ProactiveCoordinator } from "@modules/proactivity/application/proactive-coordinator";
-import { resolveProactivityConfig } from "@modules/proactivity/application/proactive-config";
-import { FileFollowUpStore } from "@modules/proactivity/infrastructure/file-follow-up-store";
-import { FileProactiveCheckInStateStore } from "@modules/proactivity/infrastructure/file-proactive-check-in-state-store";
-import { FileProactivePreferenceStore } from "@modules/proactivity/infrastructure/file-proactive-preference-store";
-import { FileProactiveSignalStore } from "@modules/proactivity/infrastructure/file-proactive-signal-store";
-import { PiSignalTitleGenerator } from "@modules/proactivity/infrastructure/pi-signal-title-generator";
-import { SystemCheckInClock } from "@modules/proactivity/infrastructure/system-check-in-clock";
-import { InitiativeCoordinator } from "@modules/initiative/application/initiative-coordinator";
-import { resolveInitiativeConfig } from "@modules/initiative/application/initiative-config";
-import { FileInitiativeGoalStore } from "@modules/initiative/infrastructure/file-initiative-goal-store";
-import { FilePlannerStateStore } from "@modules/initiative/infrastructure/file-planner-state-store";
-import { PiConversationTranscriptReader } from "@modules/initiative/infrastructure/pi-conversation-transcript-reader";
-import { PiInitiativePlanner } from "@modules/initiative/infrastructure/pi-initiative-planner";
+import { resolveProactivityConfig } from "@modules/proactivity/infrastructure/proactive-config";
+import { resolveInitiativeConfig } from "@modules/initiative/infrastructure/initiative-config";
 import { MarkdownUserMemoryStore } from "@modules/user-memory/infrastructure/markdown-user-memory-store";
-import { UserMemoryCoordinator } from "@modules/user-memory/application/user-memory-coordinator";
 import { resolveUserMemoryConfig } from "@modules/user-memory/application/user-memory-config";
 import { createGetMonthlyUsageLimit } from "@modules/usage/application/get-monthly-usage-limit";
-import { formatMonthlyUsageStatus } from "@modules/usage/application/format-monthly-usage-status";
+import { createDiscordUsageStatusUpdater } from "@modules/usage/application/discord-usage-status";
 import { resolveUsageProvider } from "@modules/usage/infrastructure/resolve-usage-provider";
-import {
-  resolveLogDirectory,
-  resolveWebUiConfig,
-  resolveWebUiStaticDirectory,
-} from "@modules/webui/infrastructure/webui-config";
-import { startWebUi } from "@modules/webui/infrastructure/elysia-webui-app";
-import { PinoJsonlReader } from "@modules/webui/infrastructure/pino-jsonl-reader";
-import { PiSessionReader } from "@modules/webui/infrastructure/pi-session-reader";
-import { PiSkillReader } from "@modules/webui/infrastructure/pi-skill-reader";
-import { PiToolUsageReader } from "@modules/webui/infrastructure/pi-tool-usage-reader";
-import { ProactivityStoreReader } from "@modules/webui/infrastructure/proactivity-store-reader";
+import { resolveLogDirectory } from "@modules/webui/infrastructure/webui-config";
 import { Sbv2Tts } from "@modules/tts/infrastructure/sbv2-tts";
 import { SlackDigestDelivery } from "@modules/slack-digest/application/slack-digest-delivery";
 import { resolveSlackDigestConfig } from "@modules/slack-digest/application/slack-digest-config";
 import { FileSlackDigestSpool } from "@modules/slack-digest/infrastructure/file-slack-digest-spool";
-import { WebSocketAsrClient } from "@modules/asr/infrastructure/websocket-asr-client";
 import { FileScheduledTaskStore } from "@modules/scheduling/infrastructure/file-scheduled-task-store";
 import { QuickJsWatchCheckRunner } from "@modules/scheduling/infrastructure/quickjs-watch-check-runner";
-import { AuthRequestService } from "@modules/auth-requests/application/auth-request-service";
-import {
-  formatCancelledAuthRequest,
-  formatConfirmedAuthRequest,
-} from "@modules/auth-requests/application/auth-request-worker-message";
-import {
-  AUTH_VERIFY_TIMEOUT_SECONDS,
-  summarizeAuthVerifyOutput,
-} from "@modules/auth-requests/domain/auth-request";
-import { FileAuthRequestStore } from "@modules/auth-requests/infrastructure/file-auth-request-store";
-import { SecretService } from "@modules/secrets/application/secret-service";
-import { FileSecretStore } from "@modules/secrets/infrastructure/file-secret-store";
-import { FileSecretRequestStore } from "@modules/secrets/infrastructure/file-secret-request-store";
-import { SlackThreadReplier } from "@modules/slack/application/slack-thread-replier";
-import { slackConversationKey } from "@modules/slack/domain/slack-message";
-import { SlackSocketModeGateway } from "@modules/slack/infrastructure/slack-socket-mode-gateway";
-import { SlackWebApiClient } from "@modules/slack/infrastructure/slack-web-api-client";
 import type { DiscordReactionEvent } from "@modules/discord/domain/discord-reaction";
-import { accessScopeUserId, isOwnerAccessScope, parseAccessScope } from "@shared/access";
-import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/user-environment";
+import { createLateRef } from "./bootstrap-late-ref";
+import { createModelRuntime } from "./bootstrap-model-runtime";
+import { createSlackRuntime } from "./bootstrap-slack";
+import { createWorkerRuntime } from "./bootstrap-worker";
+import { createMemoryRuntime } from "./bootstrap-memory";
+import {
+  createProactivityRuntime,
+  createProactiveCheckInCoordinator,
+} from "./bootstrap-proactivity";
+import { createDiscordRuntime, createDiscordStores } from "./bootstrap-discord";
+import { createWebUiRuntime } from "./bootstrap-webui";
 
 const DISCORD_USAGE_STATUS_REFRESH_INTERVAL_MS = 60 * 60 * 1_000;
 const CHANNEL_CONTEXT_ROTATION_CHECK_INTERVAL_MS = 60 * 1_000;
@@ -152,11 +59,6 @@ const SCHEDULED_TASK_CHECK_INTERVAL_MS = 10 * 1_000;
 const INITIATIVE_PLAN_CHECK_INTERVAL_MS = 60 * 1_000;
 const PROACTIVE_CHECK_IN_INTERVAL_MS = 60 * 1_000;
 const SHUTDOWN_TIMEOUT_MS = 20 * 1_000;
-
-type WorkerCommandRunner = (
-  command: string,
-  options: ShellCommandOptions,
-) => Promise<ShellCommandResult>;
 
 export async function bootstrapApplication(): Promise<void> {
   const { sessionMode } = parseCliOptions(process.argv.slice(2));
@@ -169,7 +71,10 @@ export async function bootstrapApplication(): Promise<void> {
 
   const agentDir = resolve(config.runtime.agentDir);
   const stateDir = resolveStateDir(config);
-  const userMemoryConfig = resolveUserMemoryConfig(config);
+  const userMemoryConfig = resolveUserMemoryConfig({
+    userMemory: config.features.userMemory,
+    llm: config.llm,
+  });
   await migrateStateDirectories({
     agentDir,
     stateDir,
@@ -179,14 +84,21 @@ export async function bootstrapApplication(): Promise<void> {
         ? ["user-memory"]
         : [],
   });
-  const proactivityConfig = resolveProactivityConfig(config, stateDir);
-  const initiativeConfig = resolveInitiativeConfig(config, stateDir, proactivityConfig.enabled);
+  const proactivityConfig = resolveProactivityConfig(config.features.proactivity, stateDir);
+  const initiativeConfig = resolveInitiativeConfig(
+    { initiative: config.features.proactivity?.initiative, llm: config.llm },
+    stateDir,
+    proactivityConfig.enabled,
+  );
   const systemPrompt = await loadConversationSystemPrompt({
     systemPromptFile: profile.systemPromptFile,
     ...(proactivityConfig.enabled ? { proactivityPromptFile: PROACTIVITY_PROMPT_PATH } : {}),
   });
-  const voiceChatConfig = resolveVoiceChatConfig(config);
-  const sharedMemoryConfig = resolveSharedMemoryConfig(config);
+  const voiceChatConfig = resolveVoiceChatConfig(config.features.voiceChat);
+  const sharedMemoryConfig = resolveSharedMemoryConfig({
+    sharedMemory: config.features.sharedMemory,
+    llm: config.llm,
+  });
   const modelsInUse = collectModelsInUse(config);
   const credentials = resolveCredentials({ modelsInUse, environment: process.env });
   const discordOperatingState = new DiscordOperatingState();
@@ -216,37 +128,22 @@ export async function bootstrapApplication(): Promise<void> {
     tools: watchToolCatalog.tools,
     ...(ownerUserId ? { ownerUserId } : {}),
   });
-  const channelRuleStore = new FileDiscordChannelRuleStore(resolve(stateDir, "channel-rules"));
-  const discordAccessRuleStore = new FileDiscordAccessRuleStore(
-    resolve(stateDir, "discord-access.json"),
-  );
-  await discordAccessRuleStore.load();
-  const discordAccessRequestStore = new FileDiscordAccessRequestStore(
-    resolve(stateDir, "discord-access-requests.json"),
-  );
-  await discordAccessRequestStore.load();
-  const discordDmAccessStore = new FileDiscordDmAccessStore(
-    resolve(stateDir, "discord-dm-access.json"),
-  );
-  await discordDmAccessStore.load();
-  const discordDmAccessRequestStore = new FileDiscordDmAccessRequestStore(
-    resolve(stateDir, "discord-dm-access-requests.json"),
-  );
-  await discordDmAccessRequestStore.load();
-  const discordChannelLinkStore = new FileDiscordChannelLinkStore(
-    resolve(stateDir, "discord-channel-links.json"),
-  );
-  await discordChannelLinkStore.load();
-  const discordChannelLinkRequestStore = new FileDiscordChannelLinkRequestStore(
-    resolve(stateDir, "discord-channel-link-requests.json"),
-  );
-  await discordChannelLinkRequestStore.load();
+  const {
+    channelRuleStore,
+    discordAccessRuleStore,
+    discordAccessRequestStore,
+    discordDmAccessStore,
+    discordDmAccessRequestStore,
+    discordChannelLinkStore,
+    discordChannelLinkRequestStore,
+  } = await createDiscordStores(stateDir);
+  const discordRef = createLateRef<DiscordJsService>("discordService");
   const discordAccessPolicy = createDiscordAccessPolicy(
     config.discord.access,
     ownerUserId,
     discordAccessRuleStore,
     (target) => discordChannelLinkStore.getLink(target)?.userId,
-    () => discordService?.selfUserId,
+    () => discordRef.peek()?.selfUserId,
     (userId) => discordDmAccessStore.get(userId),
   );
   const userMemoryDirectory =
@@ -258,607 +155,153 @@ export async function bootstrapApplication(): Promise<void> {
   const userMemoryStore = userMemoryDirectory
     ? new MarkdownUserMemoryStore(userMemoryDirectory)
     : undefined;
-  const modelRuntime = await createPiModelRuntime(agentDir);
-  const providersInUse = new Set(modelsInUse.map((model) => model.provider));
-  if (providersInUse.has("google") && !(await modelRuntime.checkAuth("google"))) {
-    throw new Error("GEMINI_API_KEY is required");
-  }
-  await ensureConfiguredModels(modelRuntime, modelsInUse);
-  for (const provider of providersInUse) {
-    if (provider === "opencode-go" || provider === "google") continue;
-    if (!(await modelRuntime.checkAuth(provider))) {
-      throw new Error(
-        `Configured Pi provider "${provider}" is missing credentials. Set "apiKey" (for example, "unused" for a local OpenAI-compatible server) in models.json or configure auth.json.`,
-      );
-    }
-  }
-  const workerResultTranslateConfig = config.llm.workerResultTranslate;
-  const workerResultTranslator = workerResultTranslateConfig
-    ? new PiWorkerResultTranslator(
-        modelRuntime,
-        resolveConfiguredModel(
-          workerResultTranslateConfig.provider,
-          workerResultTranslateConfig.model,
-          modelRuntime,
-        ),
-        {
-          targetLanguage: workerResultTranslateConfig.targetLanguage,
-          form: workerResultTranslateConfig.form,
-          timeoutMs: workerResultTranslateConfig.timeoutMs,
-        },
-      )
-    : undefined;
-  const initiativeModel = initiativeConfig.enabled
-    ? resolveConfiguredModel(
-        initiativeConfig.llm.provider,
-        initiativeConfig.llm.model,
-        modelRuntime,
-      )
-    : undefined;
-  const initiativePlanner = initiativeModel
-    ? new PiInitiativePlanner(modelRuntime, initiativeModel, initiativeConfig.llm.thinkingLevel)
-    : undefined;
-  const sessionRunner = new PiStandaloneSessionRunner({
-    agentDir,
-    logger,
+
+  const {
     modelRuntime,
-  });
-  const classifierConfiguration = voiceChatConfig?.classifier;
-  const classifierModel = classifierConfiguration
-    ? modelRuntime.getModelOfType(
-        "classifier",
-        classifierConfiguration.provider,
-        classifierConfiguration.model,
-      )
-    : undefined;
-  if (classifierConfiguration && !classifierModel) {
-    throw new Error(
-      `Voice chat classifier model was not found: ${classifierConfiguration.provider}/${classifierConfiguration.model}`,
-    );
-  }
-  const transcriptQueueSelector = classifierModel
-    ? new PiVoiceTranscriptQueueSelector(modelRuntime, classifierModel)
-    : undefined;
-  const relevanceConfiguration = sharedMemoryConfig.enabled
-    ? sharedMemoryConfig.relevance
-    : undefined;
-  const relevanceModel = relevanceConfiguration
-    ? modelRuntime.getModelOfType(
-        "classifier",
-        relevanceConfiguration.provider,
-        relevanceConfiguration.model,
-      )
-    : undefined;
-  if (relevanceConfiguration && !relevanceModel) {
-    throw new Error(
-      `Shared memory relevance classifier model was not found: ${relevanceConfiguration.provider}/${relevanceConfiguration.model}`,
-    );
-  }
-  const relevanceFilter =
-    relevanceConfiguration && relevanceModel
-      ? new PiMemoryRelevanceFilter(modelRuntime, relevanceModel, {
-          threshold: relevanceConfiguration.threshold,
-          timeoutMs: relevanceConfiguration.timeoutMs,
-        })
-      : undefined;
-  const evalFeedbackObserver = createEvalFeedbackObserver({
-    agentDir,
-    accessPolicy: discordAccessPolicy,
-    ownerUserId,
-    logger,
-    runTask: (work) => taskCoordinator.run(work),
-  });
-  const piAgentFactory = createPiAgentFactory({
+    workerResultTranslator,
+    workerResultTranslateConfig,
+    initiativePlanner,
+    sessionRunner,
+    transcriptQueueSelector,
+    relevanceFilter,
+    relevanceConfiguration,
+    evalFeedbackObserver,
+    piAgentFactory,
+    voiceChatAgentFactory,
+  } = await createModelRuntime({
     agentDir,
     characterName: profile.characterName,
     llm: config.llm,
-    surfaceTextRewrite: config.llm.surfaceRewrite,
     skillsDirectories: profile.skillsDirectories,
     logger,
-    modelRuntime,
     sessionMode,
     permissions: config.permissions,
+    modelsInUse,
+    voiceChatConfig,
+    sharedMemoryConfig,
+    initiativeConfig,
+    discordAccessPolicy,
+    ownerUserId,
+    taskCoordinator,
     watchToolCatalog,
-    onSessionCreated: (session, context) =>
-      context.role.kind === "conversation"
-        ? evalFeedbackObserver.observeSession(session, context)
-        : undefined,
   });
-  const voiceChatAgentFactory = voiceChatConfig?.llm
-    ? createPiAgentFactory({
-        agentDir,
-        characterName: profile.characterName,
-        llm: voiceChatConfig.llm,
-        surfaceTextRewrite: config.llm.surfaceRewrite,
-        skillsDirectories: profile.skillsDirectories,
-        logger,
-        modelRuntime,
-        sessionMode,
-        permissions: config.permissions,
-      })
-    : piAgentFactory;
-  const slackLogger = logger.child({ component: "slack" });
-  const slackApi =
-    credentials.slackUserToken && credentials.slackAppToken
-      ? new SlackWebApiClient(credentials.slackUserToken, credentials.slackAppToken)
-      : undefined;
-  const slackReplier = slackApi ? new SlackThreadReplier(slackApi, slackLogger) : undefined;
-  const slackSystemPrompt = `${systemPrompt}\n\n${SLACK_SURFACE_INSTRUCTIONS}`;
-  const slackConversationRunner =
-    slackApi && slackReplier
-      ? new SlackConversationRunner<SlackAgent>({
-          logger: slackLogger,
-          createAgent: (context) =>
-            SlackAgent.create(piAgentFactory, context.message.channelId, slackSystemPrompt, {
-              sessionKey: context.sessionKey ?? slackConversationKey(context.message),
-              tools: (_toolContext, hooks) =>
-                createSlackAgentTools({
-                  replier: slackReplier,
-                  getMessage: () => context.message,
-                  onMessageSent: hooks.onMessageSent,
-                }),
-            }),
-        })
-      : undefined;
-  let slackGateway = slackApi
-    ? new SlackSocketModeGateway({ api: slackApi, logger: slackLogger })
-    : undefined;
-  let discordService!: DiscordJsService;
-  let agentCoordinator!: AgentCoordinator;
-  let sharedMemoryCoordinator: SharedMemoryCoordinator | undefined;
-  const codingBackends = new CodingBackendRegistry([
-    createPiCodingBackend({
-      agentDir,
-      logger,
-      runner: sessionRunner,
-      model: resolveConfiguredModel(config.llm.provider, config.llm.model, modelRuntime),
-      ...(config.llm.thinkingLevel ? { thinkingLevel: config.llm.thinkingLevel } : {}),
-    }),
-  ]);
-  let workerAgentCoordinator!: WorkerAgentCoordinator;
-  // Why: verification runs after the request record is gone, so the worker's runner is remembered here.
-  const workerCommandRunners = new Map<string, WorkerCommandRunner>();
-  const siteLoginStore = new FileSiteLoginStore(agentDir);
-  const browserDisplay = await ensureBrowserDisplay().catch((error: unknown) => {
+
+  const slack = createSlackRuntime({
+    slackUserToken: credentials.slackUserToken,
+    slackAppToken: credentials.slackAppToken,
+    logger,
+    piAgentFactory,
+    systemPrompt,
+  });
+  const slackConversationRunner = slack.slackConversationRunner;
+  let slackGateway = slack.slackGateway;
+
+  const agentRef = createLateRef<AgentCoordinator>("agentCoordinator");
+  const browserDisplay = await sharedBrowserDisplayManager.ensure().catch((error: unknown) => {
     logger.warn(
       { err: error, event: "browser_display_unavailable" },
       "The headful browser display is unavailable; browser sessions will run headless. Install Xvfb and restart Klein to enable headful browsing.",
     );
     return undefined;
   });
-  const secretService = new SecretService({
-    secrets: new FileSecretStore(agentDir, logger),
-    requests: new FileSecretRequestStore(resolve(stateDir, "secret-requests.json")),
-    siteLogin: {
-      claims: (request) => isSiteLoginSecretFields(request.fields),
-      save: (request, values, updatedAt) =>
-        saveSiteLoginFromSecret(
-          siteLoginStore,
-          request.userId,
-          request.service,
-          values,
-          updatedAt,
-          new Date(),
-        ),
-    },
-    onResolved: async (request, outcome) => {
-      const scope = parseAccessScope(request.accessScope);
-      if (!scope) return;
-      const sent = await workerAgentCoordinator.send(
-        {
-          conversationKey: { kind: "discord", channelId: request.channelId },
-          accessScope: scope,
-        },
-        request.workerId,
-        outcome === "saved"
-          ? isSiteLoginSecretFields(request.fields)
-            ? `Login "${request.label}" (${request.service}) was saved. Use site_login to use it; the credentials stay out of shell commands and this conversation.`
-            : `Secret "${request.label}" (${request.service}) was saved. Use secret_list to confirm it and secret_run to use it.`
-          : `Secret "${request.label}" (${request.service}) input was cancelled. Use secret_request to ask again if needed.`,
-      );
-      if (!sent) {
-        logger.info(
-          {
-            event: "secret_request_worker_unavailable",
-            requestId: request.requestId,
-            workerId: request.workerId,
-          },
-          "The worker for a secret request is no longer available",
-        );
-      }
-    },
+  const { secretService, authRequestService, workerAgentCoordinator } = await createWorkerRuntime({
+    agentDir,
+    stateDir,
+    llm: config.llm,
     logger,
-  });
-  await secretService.load();
-  const authRequestService = new AuthRequestService({
-    requests: new FileAuthRequestStore(resolve(stateDir, "auth-requests.json")),
-    verify: async (request) => {
-      if (request.verify === undefined) return { kind: "not-configured" };
-      const runCommand = workerCommandRunners.get(request.workerId);
-      if (!runCommand) {
-        return {
-          kind: "unavailable",
-          reason: "the worker that asked for this login is no longer running",
-        };
-      }
-      try {
-        const result = await runCommand(request.verify, {
-          timeoutSeconds: AUTH_VERIFY_TIMEOUT_SECONDS,
-        });
-        const output = summarizeAuthVerifyOutput(result.output);
-        return result.exitCode === 0 ? { kind: "verified", output } : { kind: "failed", output };
-      } catch (error) {
-        logger.warn(
-          {
-            err: error,
-            event: "auth_request_verify_unavailable",
-            requestId: request.requestId,
-            workerId: request.workerId,
-          },
-          "Failed to run an auth verification command",
-        );
-        return {
-          kind: "unavailable",
-          reason:
-            error instanceof Error && error.message.startsWith("timeout:")
-              ? `the command did not finish within ${AUTH_VERIFY_TIMEOUT_SECONDS} seconds`
-              : "the command could not be run in the worker's shell",
-        };
-      }
-    },
-    onResolved: async (request, resolution) => {
-      const scope = parseAccessScope(request.accessScope);
-      if (!scope) return;
-      const sent = await workerAgentCoordinator.send(
-        {
-          conversationKey: { kind: "discord", channelId: request.channelId },
-          accessScope: scope,
-        },
-        request.workerId,
-        resolution.kind === "confirmed"
-          ? formatConfirmedAuthRequest(request, resolution.verification)
-          : formatCancelledAuthRequest(request),
-      );
-      if (!sent) {
-        logger.info(
-          {
-            event: "auth_request_worker_unavailable",
-            requestId: request.requestId,
-            workerId: request.workerId,
-          },
-          "The worker for an auth request is no longer available",
-        );
-      }
-    },
-    logger,
-  });
-  await authRequestService.load();
-  workerAgentCoordinator = new WorkerAgentCoordinator({
-    factory: piAgentFactory,
-    systemPrompt: buildWorkerSystemPrompt({
-      preferEnglishResult: workerResultTranslateConfig !== undefined,
-    }),
-    logger,
-    store: new FileWorkerStore(resolve(stateDir, "workers")),
+    piAgentFactory,
+    modelRuntime,
+    sessionRunner,
     taskCoordinator,
-    hasOwnedWatches: async ({ id, conversationKey, accessScope }) => {
-      const scope = parseAccessScope(accessScope);
-      if (!scope) return false;
-      const watches = await scheduledTaskStore.listForScope(
-        "watch",
-        conversationKey.channelId,
-        scope,
-      );
-      return watches.some((watch) => watch.ownerWorkerId === id);
-    },
-    createTools: (conversationKey, accessScope, workerId, toolContext) => {
-      const ownerRequester =
-        ownerUserId && isOwnerAccessScope(accessScope, ownerUserId)
-          ? { userId: ownerUserId }
-          : undefined;
-      const workerTools = createWorkerTools(
-        discordService,
-        conversationKey.channelId,
-        accessScope,
-        workerId,
-        scheduledTaskStore,
-        watchCheckRunner,
-        ownerRequester,
-        toolContext.analyzeImage,
-        ownerRequester ? codingBackends : undefined,
-        { users: discordUserDirectory, profiles: discordService },
-      );
-      const workerUserId = accessScopeUserId(accessScope);
-      if (!workerUserId) return workerTools;
-      const workerEnvironment = ensureUserEnvironment(
-        resolveUserEnvironment(agentDir, workerUserId),
-      );
-      const workerShell = resolveWorkerShell({
-        role: { kind: "worker", workerId },
-        ownerFeaturesAllowed: ownerRequester !== undefined,
-        environment: workerEnvironment,
-        homeDirectory: hostHomeDirectory(),
-      });
-      const runCommand: WorkerCommandRunner = (command, options) =>
-        workerShell?.kind === "host"
-          ? runHostCommand(workerShell.homeDirectory, command, options)
-          : runSandboxedCommand(workerEnvironment, command, options);
-      workerCommandRunners.set(workerId, runCommand);
-      const siteLoginService = new SiteLoginService({
-        logins: siteLoginStore,
-        browser: new CdpSiteLoginBrowser({
-          environment: createAgentBrowserEnvironment(
-            workerUserId,
-            agentBrowserProfileDirectory(workerEnvironment),
-            browserDisplay?.display,
-          ),
-        }),
-        logger,
-      });
-      return [
-        ...workerTools,
-        ...createSecretTools({
-          requests: discordService,
-          secrets: secretService,
-          userId: workerUserId,
-          channelId: conversationKey.channelId,
-          accessScope,
-          workerId,
-          runCommand,
-        }),
-        ...createAuthRequestTools({
-          requests: discordService,
-          userId: workerUserId,
-          channelId: conversationKey.channelId,
-          accessScope,
-          workerId,
-        }),
-        ...createSiteLoginTools({ logins: siteLoginService, userId: workerUserId }),
-      ];
-    },
-    onResult: (delivery) =>
-      agentCoordinator.deliverWorkerResult(
-        delivery.conversationKey,
-        delivery.accessScope,
-        delivery.result,
-      ),
-    onWorkerClosed: async ({ id, conversationKey, accessScope }) => {
-      workerCommandRunners.delete(id);
-      await agentCoordinator.releaseWorkerSchedules({ id, conversationKey, accessScope });
-      const scope = parseAccessScope(accessScope);
-      if (!scope) return;
-      const watches = await scheduledTaskStore.listForScope(
-        "watch",
-        conversationKey.channelId,
-        scope,
-      );
-      for (const watch of watches) {
-        if (watch.ownerWorkerId !== id) continue;
-        const { ownerWorkerId: _ownerWorkerId, ...rest } = watch;
-        await scheduledTaskStore.update(rest);
-      }
-    },
+    scheduledTaskStore,
+    watchCheckRunner,
+    discordUserDirectory,
+    ownerUserId,
+    browserDisplay,
+    workerResultTranslateConfig,
+    getDiscordService: () => discordRef.get(),
+    onWorkerResult: (delivery) =>
+      agentRef
+        .get()
+        .deliverWorkerResult(delivery.conversationKey, delivery.accessScope, delivery.result),
+    releaseWorkerSchedules: (worker) => agentRef.get().releaseWorkerSchedules(worker),
   });
-  const proactivePreferenceStore = new FileProactivePreferenceStore(
-    proactivityConfig.preferencesDirectory,
-  );
-  const proactiveFollowUpStore = new FileFollowUpStore(proactivityConfig.followUpDirectory);
-  const proactiveSignalStore = new FileProactiveSignalStore(proactivityConfig.signalDirectory);
-  let initiativeCoordinator: InitiativeCoordinator | undefined;
-  const signalTitleLlm = initiativeConfig.enabled ? initiativeConfig.llm : config.llm;
-  const proactiveCoordinator = proactivityConfig.enabled
-    ? new ProactiveCoordinator({
-        preferenceStore: proactivePreferenceStore,
-        followUpStore: proactiveFollowUpStore,
-        signalStore: proactiveSignalStore,
-        scheduledTaskStore,
-        workers: workerAgentCoordinator,
-        defaults: proactivityConfig.defaults,
-        titleGenerator: new PiSignalTitleGenerator(
-          modelRuntime,
-          resolveConfiguredModel(signalTitleLlm.provider, signalTitleLlm.model, modelRuntime),
-        ),
-        onSignalSurfaced: async (signal, _mode, now) => {
-          if (signal.source.kind !== "goal" || signal.source.ref === undefined) return;
-          await initiativeCoordinator?.markResultDelivered(signal.source.ref, now);
-        },
-        logger,
-      })
-    : undefined;
-  const initiativeGoalStore = initiativeConfig.enabled
-    ? new FileInitiativeGoalStore(initiativeConfig.goalsDirectory)
-    : undefined;
-  const initiativePlannerStateStore = initiativeConfig.enabled
-    ? new FilePlannerStateStore(initiativeConfig.plannerStateDirectory)
-    : undefined;
-  initiativeCoordinator =
-    initiativeConfig.enabled &&
-    initiativePlanner &&
-    initiativeGoalStore &&
-    initiativePlannerStateStore &&
-    proactiveCoordinator
-      ? new InitiativeCoordinator({
-          config: initiativeConfig,
-          goalStore: initiativeGoalStore,
-          plannerStateStore: initiativePlannerStateStore,
-          channelStateStore: channelSessionStateStore,
-          transcriptReader: new PiConversationTranscriptReader(agentDir),
-          preferenceStore: proactivePreferenceStore,
-          planner: initiativePlanner,
-          proactive: proactiveCoordinator,
-          workers: workerAgentCoordinator,
-          operatingState: discordOperatingState,
-          ...(userMemoryStore ? { userMemoryStore } : {}),
-          getChannelLocation: (channelId) => discordService.getChannelLocation(channelId),
-          getSharedMemory: (location) =>
-            sharedMemoryCoordinator?.getContext(location) ?? Promise.resolve(undefined),
-          ...(ownerUserId ? { ownerUserId } : {}),
-          logger,
-        })
-      : undefined;
-  if (initiativeConfig.enabled && !initiativeCoordinator) {
-    logger.warn(
-      { event: "initiative_disabled_missing_dependencies" },
-      "Initiative is enabled but its dependencies are unavailable",
-    );
-  }
-  const createDiscordAgent = (
-    channelId: string,
-    sessionKey: string,
-    handoffContext?: string,
-    accessScope?: string,
-  ) => {
-    const ownerFeaturesAllowed = isOwnerAccessScope(accessScope, ownerUserId);
-    const scope = parseAccessScope(accessScope);
-    const hostCommandProbe = ownerFeaturesAllowed
-      ? new PathHostCommandProbe(hostShellEnvironment(process.env, hostHomeDirectory()).PATH)
-      : undefined;
-    return DiscordAgent.create(piAgentFactory, channelId, systemPrompt, {
-      accessScope: scope,
-      handoffContext,
-      ownerFeaturesAllowed,
-      ownerUserId,
-      sessionKey,
-      tools: (toolContext, hooks) =>
-        createDiscordAgentTools({
-          accessScope: scope,
-          analyzeImage: toolContext.analyzeImage,
-          channelApi: discordService,
-          channelId,
-          discordUserDirectory,
-          hostCommandProbe,
-          ownerFeaturesAllowed,
-          ownerUserId,
-          requesterUserId: toolContext.requesterId,
-          scheduledTaskStore,
-          sessionFilePath: toolContext.sessionFilePath,
-          tts,
-          userMemoryStore,
-          watchCheckRunner,
-          workers: workerAgentCoordinator,
-          promiseGuard: { mode: proactivityConfig.promiseGuard, logger },
-          ...(proactiveCoordinator ? { proactive: proactiveCoordinator } : {}),
-          ...(initiativeCoordinator ? { initiative: initiativeCoordinator } : {}),
-          onMessageSent: hooks.onMessageSent,
-        }),
-    });
-  };
-  const userMemoryCoordinator =
-    userMemoryConfig?.enabled === true && userMemoryStore && userMemoryDirectory
-      ? new UserMemoryCoordinator({
-          store: userMemoryStore,
-          processor: new PiUserMemoryAgent({
-            directory: userMemoryDirectory,
-            factory: createPiMinimalAgentFactory({
-              runner: sessionRunner,
-              model: resolveConfiguredModel(
-                userMemoryConfig.llm.provider,
-                userMemoryConfig.llm.model,
-                modelRuntime,
-              ),
-              cwd: userMemoryDirectory,
-              ...(userMemoryConfig.llm.thinkingLevel
-                ? { thinkingLevel: userMemoryConfig.llm.thinkingLevel }
-                : {}),
-            }),
-          }),
-          logger,
-          taskCoordinator,
-        })
-      : undefined;
-  const voiceChatCoordinator =
-    voiceSystemPrompt === undefined
-      ? undefined
-      : new VoiceChatCoordinator({
-          createVoiceChatAgent: (channelId, sessionKey, speak) =>
-            DiscordAgent.create(voiceChatAgentFactory, channelId, voiceSystemPrompt, {
-              sessionKey,
-              tools: (toolContext) =>
-                createDiscordAgentTools({
-                  analyzeImage: toolContext.analyzeImage,
-                  channelApi: discordService,
-                  channelId,
-                  discordUserDirectory,
-                  ownerFeaturesAllowed: false,
-                  requesterUserId: toolContext.requesterId,
-                  sessionFilePath: toolContext.sessionFilePath,
-                  speak,
-                  userMemoryStore,
-                  watchCheckRunner,
-                  workers: workerAgentCoordinator,
-                }),
-            }),
-          logger,
-          discordUserDirectory,
-          transcriptQueueSelector,
-          userMemoryCoordinator,
-        });
-  discordService = new DiscordJsService(
-    credentials.discordBotToken,
-    discordAccessPolicy,
+
+  const { sharedMemoryCoordinator, userMemoryCoordinator } = createMemoryRuntime({
+    sharedMemoryConfig,
+    userMemoryConfig,
+    userMemoryStore,
+    userMemoryDirectory,
+    sessionRunner,
+    modelRuntime,
+    taskCoordinator,
     logger,
+    relevanceConfiguration,
+    relevanceFilter,
+  });
+
+  const {
+    proactiveCoordinator,
+    initiativeCoordinator,
+    proactivePreferenceStore,
+    proactiveFollowUpStore,
+    proactiveSignalStore,
+    initiativeGoalStore,
+  } = createProactivityRuntime({
+    proactivityConfig,
+    initiativeConfig,
+    initiativePlanner,
+    modelRuntime,
+    signalTitleLlm: initiativeConfig.enabled ? initiativeConfig.llm : config.llm,
+    scheduledTaskStore,
+    workerAgentCoordinator,
     discordOperatingState,
-    voiceChatConfig && voiceChatCoordinator
-      ? {
-          asr: new WebSocketAsrClient(voiceChatConfig.asrServerUrl),
-          characterName: profile.characterName,
-          conversationFactory: voiceChatCoordinator,
-          language: voiceChatConfig.language,
-          tts,
-        }
-      : undefined,
+    channelSessionStateStore,
+    userMemoryStore,
+    sharedMemoryCoordinator,
+    ownerUserId,
+    agentDir,
+    logger,
+    getChannelLocation: (channelId) => discordRef.get().getChannelLocation(channelId),
+  });
+
+  const { discordService, createDiscordAgent } = createDiscordRuntime({
+    token: credentials.discordBotToken,
+    accessPolicy: discordAccessPolicy,
+    logger,
+    operatingState: discordOperatingState,
+    voiceChatConfig,
+    voiceSystemPrompt,
+    voiceChatAgentFactory,
+    transcriptQueueSelector,
+    userMemoryCoordinator,
+    discordUserDirectory,
+    userMemoryStore,
+    watchCheckRunner,
+    scheduledTaskStore,
+    tts,
+    piAgentFactory,
+    systemPrompt,
+    ownerUserId,
+    characterName: profile.characterName,
+    proactivityConfig,
+    proactiveCoordinator,
+    initiativeCoordinator,
+    workerAgentCoordinator,
     channelRuleStore,
     discordAccessRuleStore,
-    ownerUserId,
     discordAccessRequestStore,
-    {
-      enableReactions: true,
-      channelLinkStore: discordChannelLinkStore,
-      channelLinkRequestStore: discordChannelLinkRequestStore,
-      dmAccessStore: discordDmAccessStore,
-      dmAccessRequestStore: discordDmAccessRequestStore,
-      secrets: secretService,
-      authRequests: authRequestService,
-    },
-  );
-  const memorySessionId = `memory-${randomUUID()}`;
-  sharedMemoryCoordinator = sharedMemoryConfig.enabled
-    ? new SharedMemoryCoordinator({
-        store: new MarkdownSharedMemoryStore(sharedMemoryConfig.directory),
-        idleSeconds: sharedMemoryConfig.idleSeconds,
-        logger,
-        maxBatchAgeSeconds: sharedMemoryConfig.maxBatchAgeSeconds,
-        maxBatchMessages: sharedMemoryConfig.maxBatchMessages,
-        processor: new PiSharedMemoryAgent({
-          directory: sharedMemoryConfig.directory,
-          sessionId: memorySessionId,
-          createFactory: (directory) =>
-            createPiMinimalAgentFactory({
-              runner: sessionRunner,
-              model: resolveConfiguredModel(
-                sharedMemoryConfig.llm.provider,
-                sharedMemoryConfig.llm.model,
-                modelRuntime,
-              ),
-              cwd: directory,
-              ...(sharedMemoryConfig.llm.thinkingLevel
-                ? { thinkingLevel: sharedMemoryConfig.llm.thinkingLevel }
-                : {}),
-            }),
-        }),
-        taskCoordinator,
-        ...(relevanceConfiguration && relevanceFilter
-          ? {
-              relevance: {
-                filter: relevanceFilter,
-                maxCandidates: relevanceConfiguration.maxCandidates,
-                mode: relevanceConfiguration.mode,
-              },
-            }
-          : {}),
-      })
-    : undefined;
-  agentCoordinator = new AgentCoordinator({
+    discordChannelLinkStore,
+    discordChannelLinkRequestStore,
+    discordDmAccessStore,
+    discordDmAccessRequestStore,
+    secretService,
+    authRequestService,
+    getDiscordService: () => discordRef.get(),
+  });
+  discordRef.set(discordService);
+
+  const agentCoordinator = new AgentCoordinator({
     accessPolicy: discordAccessPolicy,
     dmAccessMode: config.discord.access.directMessages,
     requestDmAccess: (request) => discordService.requestDmAccess(request),
@@ -886,6 +329,8 @@ export async function bootstrapApplication(): Promise<void> {
       ? { workerResultTranslateTargetLanguage: workerResultTranslateConfig.targetLanguage }
       : {}),
   });
+  agentRef.set(agentCoordinator);
+
   const slackDigestDelivery =
     slackDigestConfig && ownerUserId
       ? new SlackDigestDelivery({
@@ -902,41 +347,25 @@ export async function bootstrapApplication(): Promise<void> {
       "Slack digest delivery is disabled because no owner Discord user is configured",
     );
   }
+
   const proactiveCheckInCoordinator =
     proactivityConfig.checkIns.enabled && ownerUserId
-      ? new ProactiveCheckInCoordinator({
-          config: proactivityConfig.checkIns,
-          stateStore: new FileProactiveCheckInStateStore(
-            resolve(stateDir, "proactive/check-ins.json"),
-          ),
-          clock: new SystemCheckInClock(),
-          operatingState: discordOperatingState,
-          channelApi: discordService,
+      ? createProactiveCheckInCoordinator({
+          proactivityConfig,
+          stateDir,
+          discordOperatingState,
+          discordService,
           ownerUserId,
-          listBotChannels: async () => {
-            const selfUserId = discordService.selfUserId;
-            if (!selfUserId) return [];
-            const seen = new Set<string>();
-            const channels: { readonly channelId: string; readonly channelName?: string }[] = [];
-            for (const link of discordChannelLinkStore.listAllLinks()) {
-              if (link.userId !== selfUserId) continue;
-              const channelId = link.threadId ?? link.channelId;
-              if (seen.has(channelId)) continue;
-              seen.add(channelId);
-              let channelName: string | undefined;
-              try {
-                channelName = (await discordService.getChannelLocation(channelId)).channelName;
-              } catch {
-                channelName = undefined;
-              }
-              channels.push({ channelId, ...(channelName ? { channelName } : {}) });
-            }
-            return channels;
-          },
-          promptEvent: (input) => agentCoordinator.promptEvent(input),
+          listBotChannels: createBotChannelLister({
+            linkStore: discordChannelLinkStore,
+            getSelfUserId: () => discordService.selfUserId,
+            getChannelLocation: (channelId) => discordService.getChannelLocation(channelId),
+          }),
+          agentCoordinator,
           logger,
         })
       : undefined;
+
   const usageProvider = resolveUsageProvider({
     agentDirectory: agentDir,
     provider: config.llm.provider,
@@ -945,65 +374,30 @@ export async function bootstrapApplication(): Promise<void> {
   const getMonthlyUsageLimit = usageProvider
     ? createGetMonthlyUsageLimit(usageProvider)
     : undefined;
-  const updateDiscordUsageStatus = async (): Promise<void> => {
-    try {
-      if (!getMonthlyUsageLimit) return;
-      const monthly = await getMonthlyUsageLimit();
-      discordService.setActivity(formatMonthlyUsageStatus(monthly));
-    } catch (error) {
-      logger.warn(
-        { err: error, event: "discord_usage_status_update_failed" },
-        "Failed to update Discord usage status",
-      );
-    }
-  };
-  const webUiConfig = resolveWebUiConfig(config);
-  const webUiMemory = createWebUiSharedMemoryAccessor(sharedMemoryCoordinator);
-  const webUi = webUiConfig.enabled
-    ? await startWebUi({
-        displayName: profile.displayName,
-        host: webUiConfig.host,
-        logger,
-        memory: webUiMemory,
-        memoryEditor: webUiMemory,
-        userMemory: userMemoryStore,
-        userMemoryEditor: userMemoryStore,
-        channelNames: {
-          read: () => channelSessionStateStore.listChannelNames(),
-        },
-        guildNames: {
-          read: async () => discordService.listGuildNames(),
-        },
-        piSessions: new PiSessionReader(agentDir, {
-          read: () => channelSessionStateStore.listChannelNames(),
-        }),
-        pinoLogs: new PinoJsonlReader(logDirectory),
-        toolUsage: new PiToolUsageReader(agentDir),
-        skills: new PiSkillReader({
-          profile: config.profile ?? DEFAULT_PROFILE,
-          skillsDirectories: profile.skillsDirectories,
-          agentDirectory: agentDir,
-          capabilities: resolveSkillAudienceCapabilities(
-            config.permissions,
-            ownerUserId !== undefined,
-          ),
-        }),
-        ...(proactivityConfig.enabled
-          ? {
-              proactivity: new ProactivityStoreReader({
-                preferenceStore: proactivePreferenceStore,
-                followUpStore: proactiveFollowUpStore,
-                signalStore: proactiveSignalStore,
-                ...(initiativeGoalStore ? { goalStore: initiativeGoalStore } : {}),
-              }),
-            }
-          : {}),
-        port: webUiConfig.port,
-        staticDirectory: resolveWebUiStaticDirectory(),
-        cloudflaredEnabled: webUiConfig.cloudflaredEnabled,
-        tunnelToken: credentials.tunnelToken,
-      })
-    : undefined;
+  const updateDiscordUsageStatus = createDiscordUsageStatusUpdater({
+    ...(getMonthlyUsageLimit ? { getMonthlyUsageLimit } : {}),
+    activity: discordService,
+    logger,
+  });
+
+  const webUi = await createWebUiRuntime({
+    config,
+    profile,
+    logger,
+    sharedMemoryCoordinator,
+    userMemoryStore,
+    channelSessionStateStore,
+    discordService,
+    agentDir,
+    logDirectory,
+    ownerUserId,
+    tunnelToken: credentials.tunnelToken,
+    proactivityEnabled: proactivityConfig.enabled,
+    proactivePreferenceStore,
+    proactiveFollowUpStore,
+    proactiveSignalStore,
+    initiativeGoalStore,
+  });
 
   let usageStatusInterval: ReturnType<typeof setInterval> | undefined;
   let contextRotationInterval: ReturnType<typeof setInterval> | undefined;
@@ -1204,6 +598,8 @@ export async function bootstrapApplication(): Promise<void> {
     void agentCoordinator.deliverDueTasks();
     void agentCoordinator.deliverDueDigests();
     runInitiativeGoalDelivery();
+    runInitiativePlan();
+    runProactiveCheckIns();
     runSlackDigestDelivery();
   }, SCHEDULED_TASK_CHECK_INTERVAL_MS);
   initiativePlanInterval = setInterval(runInitiativePlan, INITIATIVE_PLAN_CHECK_INTERVAL_MS);

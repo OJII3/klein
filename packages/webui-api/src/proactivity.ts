@@ -46,7 +46,6 @@ export interface FollowUpView {
 }
 
 export interface ProactivePreferenceView {
-  /** File key such as `user-123` or `channel-456`. */
   readonly key: string;
   readonly scope: "user" | "channel";
   readonly userId?: string;

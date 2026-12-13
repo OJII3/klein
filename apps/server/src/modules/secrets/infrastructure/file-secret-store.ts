@@ -2,12 +2,13 @@ import { readdir, readFile, unlink } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { Logger } from "pino";
 import { Type } from "typebox";
-import { Check, Errors } from "typebox/value";
+import { Check } from "typebox/value";
 
-import { writeFileAtomic } from "@shared/atomic-file";
-import type { UserEnvironment } from "@shared/user-environment";
-import { isFileNotFound, isRecord, parseJson } from "@shared/type-guards";
-import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/user-environment";
+import { writeFileAtomic } from "@shared/io/atomic-file";
+import { formatSchemaErrors } from "@shared/io/json-file-store";
+import type { UserEnvironment } from "@shared/io/user-environment";
+import { isFileNotFound, isRecord, parseJson } from "@shared/kernel/type-guards";
+import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/io/user-environment";
 
 import {
   SECRET_ENVIRONMENT_ALIAS_PATTERN,
@@ -18,13 +19,13 @@ import {
   type SecretSummary,
   type SecretValues,
 } from "../domain/secret";
-import type { SecretSaveInput, SecretStore } from "../ports/secret-store";
 import {
-  SecretCipher,
+  EncryptedSecretPayloadSchema,
   secretAdditionalData,
-  secretKeyPath,
   type EncryptedSecretPayload,
-} from "./secret-cipher";
+  type SecretCipherPort,
+} from "../ports/secret-cipher";
+import type { SecretSaveInput, SecretStore } from "../ports/secret-store";
 
 const SECRET_DIRECTORY = "secrets";
 
@@ -43,16 +44,6 @@ const fieldSchema = Type.Object(
   { additionalProperties: false },
 );
 
-const encryptedPayloadSchema = Type.Object(
-  {
-    algorithm: Type.Literal("aes-256-gcm"),
-    iv: Type.String({ minLength: 1 }),
-    tag: Type.String({ minLength: 1 }),
-    data: Type.String({ minLength: 1 }),
-  },
-  { additionalProperties: false },
-);
-
 const secretFileSchema = Type.Object(
   {
     version: Type.Literal(1),
@@ -60,7 +51,7 @@ const secretFileSchema = Type.Object(
     label: Type.String({ minLength: 1, maxLength: 80 }),
     fields: Type.Array(fieldSchema, { minItems: 1, maxItems: 5 }),
     updatedAt: Type.String({ minLength: 1 }),
-    encryption: encryptedPayloadSchema,
+    encryption: EncryptedSecretPayloadSchema,
   },
   { additionalProperties: false },
 );
@@ -71,19 +62,16 @@ interface SecretFile extends SecretSummary {
 }
 
 /**
- * Stores one encrypted JSON file per service under the user's secrets
+ * Security: Stores one encrypted JSON file per service under the user's secrets
  * directory. The directory and files are owner-only, and the plaintext values
  * never appear in a listing, a log, or the file itself.
  */
 export class FileSecretStore implements SecretStore {
-  private readonly cipher: SecretCipher;
-
   constructor(
     private readonly agentDir: string,
+    private readonly cipher: SecretCipherPort,
     private readonly logger?: Logger,
-  ) {
-    this.cipher = new SecretCipher(secretKeyPath(agentDir));
-  }
+  ) {}
 
   async save(userId: string, input: SecretSaveInput): Promise<SecretSummary> {
     const fieldProblem = validateSecretFields(input.fields);
@@ -262,11 +250,9 @@ function parseSecretFile(raw: string, path: string): SecretFile {
     throw new Error(`Secret file is not valid JSON: ${path}`, { cause: error });
   }
   if (!Check(secretFileSchema, value)) {
-    const errors = Errors(secretFileSchema, value)
-      .slice(0, 5)
-      .map((error) => `${error.instancePath || "$"}: ${error.message}`)
-      .join("; ");
-    throw new Error(`Secret file is invalid: ${path}. ${errors}`);
+    throw new Error(
+      `Secret file is invalid: ${path}. ${formatSchemaErrors(secretFileSchema, value)}`,
+    );
   }
   return value;
 }

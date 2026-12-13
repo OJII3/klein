@@ -1,4 +1,4 @@
-import type { AgentEvent } from "./agent-event";
+import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { AgentTurn, AgentTurnContext } from "./agent-turn";
 export interface ConversationAgent {
   prompt(turn: AgentTurn): Promise<void>;

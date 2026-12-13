@@ -1,4 +1,6 @@
-import { accessScopeUserId, type AccessScope } from "@shared/access";
+import { accessScopeUserId, type AccessScope } from "@shared/kernel/access";
+
+import { ProactivePreferenceError } from "./proactive-preference";
 
 export interface ProactivePreferenceTarget {
   readonly channelId: string;
@@ -11,7 +13,7 @@ export function proactivePreferenceKey(target: ProactivePreferenceTarget): strin
   }
   const userId = accessScopeUserId(target.accessScope);
   if (userId === undefined) {
-    throw new Error(`好みの対象が不正です: ${target.accessScope}`);
+    throw new ProactivePreferenceError("invalid_preference_target", target.accessScope);
   }
   return `user-${encodeURIComponent(userId)}`;
 }

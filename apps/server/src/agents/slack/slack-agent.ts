@@ -1,6 +1,6 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 
-import type { AgentEvent } from "../core/agent-event";
+import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { AgentFactory, AgentToolContext } from "../core/agent-factory";
 import type { AgentRuntime } from "../core/agent-runtime";
 import type { AgentTurn } from "../core/agent-turn";

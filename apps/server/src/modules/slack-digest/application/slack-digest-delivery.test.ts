@@ -6,13 +6,13 @@ import pino from "pino";
 
 import { ConversationInbox } from "@app/conversation-inbox";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
-import type { ConversationKey } from "@shared/conversation-key";
+import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
 import { createTempDir } from "../../../testing/temp-dir";
 import { SlackDigestDelivery, type SlackDigestPromptInput } from "./slack-digest-delivery";
 import { FileSlackDigestSpool } from "../infrastructure/file-slack-digest-spool";
 
 const logger = pino({ level: "silent" });
-const conversationKey: ConversationKey = {
+const conversationKey: DiscordConversationKey = {
   kind: "discord",
   channelId: "1201131534044901376",
 };

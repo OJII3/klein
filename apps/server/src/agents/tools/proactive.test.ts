@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createStubExtensionToolContext } from "@agents/testing/test-stubs";
+import { createStubExtensionToolContext } from "../../testing/test-stubs";
 import type { FollowUp } from "@modules/proactivity/domain/follow-up";
 import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
-import { isRecord } from "@shared/type-guards";
+import { isRecord } from "@shared/kernel/type-guards";
 
-import { createProactiveTools, type ProactiveToolCoordinator } from "./proactive";
+import type { ProactiveToolOperations } from "@modules/proactivity/ports/proactive-operations";
+import { createProactiveTools } from "./proactive";
 
 const followUp: FollowUp = {
   version: 1,
@@ -38,8 +39,8 @@ const signal: ProactiveSignal = {
 };
 
 function createCoordinator(
-  overrides: Partial<ProactiveToolCoordinator> = {},
-): ProactiveToolCoordinator {
+  overrides: Partial<ProactiveToolOperations> = {},
+): ProactiveToolOperations {
   return {
     async createFollowUp() {
       return followUp;
@@ -135,8 +136,8 @@ test("lists follow-ups one line each or reports an empty ledger", async () => {
   );
   const result = await tools[1].execute("tool-call", {}, undefined, undefined, ctx);
   assert.deepEqual(textOf(result).split("\n"), [
-    "天気を確認する（5分ごと / 追跡中）",
-    "リリースを確認する（5分ごと / 追跡中）",
+    "天気を確認する (5分ごと / active)",
+    "リリースを確認する (5分ごと / active)",
   ]);
 });
 

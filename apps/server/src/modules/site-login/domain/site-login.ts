@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+export type Sha1HashFunction = (data: Uint8Array) => Uint8Array;
 
 export const SITE_LOGIN_SERVICE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/u;
 
@@ -179,6 +179,7 @@ export function siteLoginFromSecret(
 export function generateTotp(
   secret: string,
   at: Date,
+  hashSha1: Sha1HashFunction,
   digits = SITE_LOGIN_TOTP_DIGITS,
   periodSeconds = SITE_LOGIN_TOTP_PERIOD_SECONDS,
 ): string {
@@ -190,10 +191,10 @@ export function generateTotp(
   }
 
   const counter = Math.floor(at.getTime() / 1_000 / periodSeconds);
-  const message = Buffer.alloc(8);
-  message.writeBigUInt64BE(BigInt(counter));
+  const message = new Uint8Array(8);
+  new DataView(message.buffer).setBigUint64(0, BigInt(counter));
 
-  const digest = createHmac("sha1", decodeBase32(secret)).update(message).digest();
+  const digest = hmacSha1(decodeBase32(secret), message, hashSha1);
   const offset = (digest[digest.length - 1] ?? 0) & 0x0f;
   const truncated =
     (((digest[offset] ?? 0) & 0x7f) << 24) |
@@ -203,7 +204,7 @@ export function generateTotp(
   return String(truncated % 10 ** digits).padStart(digits, "0");
 }
 
-function decodeBase32(secret: string): Buffer {
+function decodeBase32(secret: string): Uint8Array {
   const normalized = secret.replaceAll(/\s+/gu, "").replaceAll("=", "").toUpperCase();
   if (normalized.length === 0) throw new Error("The TOTP secret is empty.");
 
@@ -221,5 +222,25 @@ function decodeBase32(secret: string): Buffer {
     }
   }
   if (bytes.length === 0) throw new Error("The TOTP secret is empty.");
-  return Buffer.from(bytes);
+  return Uint8Array.from(bytes);
+}
+
+function hmacSha1(key: Uint8Array, message: Uint8Array, hashSha1: Sha1HashFunction): Uint8Array {
+  const blockSize = 64;
+  const keyBlock = new Uint8Array(blockSize);
+  keyBlock.set(key.length > blockSize ? hashSha1(key) : key);
+
+  const innerPadded = new Uint8Array(blockSize + message.length);
+  for (let index = 0; index < blockSize; index += 1) {
+    innerPadded[index] = (keyBlock[index] ?? 0) ^ 0x36;
+  }
+  innerPadded.set(message, blockSize);
+  const innerDigest = hashSha1(innerPadded);
+
+  const outerPadded = new Uint8Array(blockSize + innerDigest.length);
+  for (let index = 0; index < blockSize; index += 1) {
+    outerPadded[index] = (keyBlock[index] ?? 0) ^ 0x5c;
+  }
+  outerPadded.set(innerDigest, blockSize);
+  return hashSha1(outerPadded);
 }

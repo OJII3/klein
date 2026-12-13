@@ -1,9 +1,9 @@
 import type { Logger } from "pino";
 
 import { formatDiscordMessage, type DiscordMessage } from "@modules/discord/domain/discord-message";
-import { IdleBatchQueue } from "@app/idle-batch-queue";
-import type { TaskCoordinator } from "@app/task-coordinator";
-import { renderSharedMemoryContextForInjection } from "../domain/shared-memory-context-renderer";
+import { IdleBatchQueue } from "@shared/contracts/idle-batch-queue";
+import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
+import { renderSharedMemoryContextForInjection } from "./shared-memory-context-renderer";
 import {
   hasNgramTerms,
   rankSharedMemoryFacts,
@@ -24,6 +24,7 @@ import type {
   MemoryRelevanceVerdict,
 } from "../ports/memory-relevance-filter";
 import type { SharedMemoryProcessor } from "../ports/shared-memory-processor";
+import type { SharedMemoryConversation } from "../ports/shared-memory-conversation";
 import type { SharedMemoryReader, SharedMemoryStore } from "../ports/shared-memory-store";
 
 export interface SharedMemoryCoordinatorOptions {
@@ -50,7 +51,7 @@ interface RelevanceLogFact {
   readonly preview: string;
 }
 
-export class SharedMemoryCoordinator implements SharedMemoryReader {
+export class SharedMemoryCoordinator implements SharedMemoryReader, SharedMemoryConversation {
   private readonly logger: Logger;
   private readonly queue: IdleBatchQueue<string, DiscordMessage>;
   private readonly guildOperations = new Map<string, Promise<void>>();

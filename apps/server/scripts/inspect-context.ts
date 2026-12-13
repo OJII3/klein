@@ -23,7 +23,7 @@ import {
   type ContextJudgeFeedbackContext,
   type PrefixStabilityReport,
   type SessionReplayMode,
-} from "../src/runtime/pi/context-inspector";
+} from "./context-inspector/index";
 import { SessionEvalCaseStore } from "../src/runtime/pi/session-eval-store";
 
 type Subcommand = "cases" | "sessions" | "show" | "replay";
@@ -78,7 +78,7 @@ async function parseOptions(argv: readonly string[]): Promise<CliOptions> {
 
   try {
     const config = await loadConfig();
-    configProfile = config.profile;
+    configProfile = config.profile ?? configProfile;
     configProvider = config.llm.provider;
     configModel = config.llm.model;
     configThinkingLevel = config.llm.thinkingLevel;

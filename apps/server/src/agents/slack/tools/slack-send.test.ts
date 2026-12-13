@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createStubExtensionToolContext } from "@agents/testing/test-stubs";
-import type { SlackThreadReplier } from "@modules/slack/application/slack-thread-replier";
+import { createStubExtensionToolContext } from "../../../testing/test-stubs";
+import type { SlackThreadReplier } from "@modules/slack/ports/slack-thread-replier";
 import type { SlackMessage } from "@modules/slack/domain/slack-message";
 import { createSlackSendTool } from "./slack-send";
 
@@ -19,7 +19,7 @@ const MESSAGE: SlackMessage = {
 test("sends the reply in the current Slack thread", async () => {
   let sent: { message: SlackMessage; text: string } | undefined;
   let notified = false;
-  const replier: Pick<SlackThreadReplier, "reply"> = {
+  const replier: SlackThreadReplier = {
     async reply(message, text) {
       sent = { message, text };
       return { channelId: message.channelId, ts: "1700000000.000200" };
@@ -56,7 +56,7 @@ test("sends the reply in the current Slack thread", async () => {
 });
 
 test("fails with a retry hint when Slack rejects the reply", async () => {
-  const replier: Pick<SlackThreadReplier, "reply"> = {
+  const replier: SlackThreadReplier = {
     async reply() {
       return undefined;
     },

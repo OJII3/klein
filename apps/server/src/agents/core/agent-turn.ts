@@ -1,15 +1,14 @@
-import type { AgentEvent } from "./agent-event";
+import type { AgentEvent } from "@shared/contracts/agent-event";
 
 export const TURN_MARKER_CUSTOM_TYPE = "klein-turn";
 
 export interface AgentContextBlock {
-  /** Element name the runtime wraps the content in. */
   readonly name: string;
   readonly content: string;
 }
 
 /**
- * Reference material for one turn, kept separate from the event so the event stays a faithful
+ * Why: Reference material for one turn, kept separate from the event so the event stays a faithful
  * record of what happened. The runtime decides how to present it to the model.
  */
 export interface AgentTurnContext {

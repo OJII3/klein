@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createStubExtensionToolContext } from "@agents/testing/test-stubs";
-import type { AuthRequestIntake } from "@modules/auth-requests/application/auth-request-service";
+import { createStubExtensionToolContext } from "../../testing/test-stubs";
+import type { AuthRequestIntake } from "@modules/auth-requests/ports/auth-request-service";
 import type { AuthRequest, AuthRequestDraft } from "@modules/auth-requests/domain/auth-request";
 import { createAuthRequestTools } from "./auth-requests";
 

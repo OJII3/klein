@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createStubExtensionToolContext } from "@agents/testing/test-stubs";
+import { createStubExtensionToolContext } from "../../testing/test-stubs";
 import { CodingBackendRegistry } from "@modules/coding/application/coding-backend-registry";
 import type { CodingBackend } from "@modules/coding/ports/coding-backend";
 import type {
@@ -9,7 +9,7 @@ import type {
   CodingSessionStartInput,
   CodingSessionWaitInput,
 } from "@modules/coding/domain/coding-session";
-import { isRecord } from "@shared/type-guards";
+import { isRecord } from "@shared/kernel/type-guards";
 import { createCodingSessionTools } from "./coding-session";
 
 function createStubRegistry() {

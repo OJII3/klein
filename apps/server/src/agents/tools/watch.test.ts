@@ -4,13 +4,13 @@ import test from "node:test";
 import {
   InMemoryScheduledTaskStore,
   createStubExtensionToolContext,
-} from "@agents/testing/test-stubs";
+} from "../../testing/test-stubs";
 import type { WatchTask } from "@modules/scheduling/domain/scheduled-task";
 import {
   WatchCheckError,
   type WatchCheckRunner,
 } from "@modules/scheduling/ports/watch-check-runner";
-import { isRecord } from "@shared/type-guards";
+import { isRecord } from "@shared/kernel/type-guards";
 import { createWatchTools } from "./watch";
 
 function createSingleWatchStore() {

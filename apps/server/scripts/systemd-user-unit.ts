@@ -1,12 +1,12 @@
 export interface SystemdUserUnitOptions {
   readonly repositoryRoot: string;
   readonly bunBinary: string;
-  /** Absolute path to Nix. When set, the unit starts Bun inside the flake devShell. */
+  /** Config: Absolute path to Nix. When set, the unit starts Bun inside the flake devShell. */
   readonly nixBinary?: string;
 }
 
 /**
- * Renders the unit that runs the built server from the repository root.
+ * Config: Renders the unit that runs the built server from the repository root.
  *
  * `.env` and relative `runtime.*` paths resolve from `WorkingDirectory`, so the
  * unit must always run from the checkout that owns `dist/klein`.
@@ -39,7 +39,7 @@ export function renderSystemdUserUnit(options: SystemdUserUnitOptions): string {
   ].join("\n");
 }
 
-/** `%` starts a systemd specifier, so a literal percent must be doubled. */
+/** Format: `%` starts a systemd specifier, so a literal percent must be doubled. */
 function escapeUnitValue(value: string): string {
   return value.replaceAll("%", "%%");
 }

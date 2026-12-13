@@ -1,27 +1,39 @@
-import type { AppConfig } from "@app/config-schema";
+import type { ModelConfiguration } from "@shared/contracts/model-configuration";
 
 const DEFAULT_VOICE_CHAT_LANGUAGE = "ja";
 
-export interface VoiceChatConfig {
+export interface VoiceChatFeatureConfig {
+  readonly enabled: boolean;
   readonly asrServerUrl: string;
-  readonly language: string;
-  readonly llm?: Pick<AppConfig["llm"], "provider" | "model" | "thinkingLevel">;
+  readonly language?: string;
+  readonly llm?: ModelConfiguration;
   readonly classifier?: {
     readonly provider: string;
     readonly model: string;
   };
 }
 
-export function resolveVoiceChatConfig(config: AppConfig): VoiceChatConfig | undefined {
-  const voiceChat = config.features.voiceChat;
-  if (!voiceChat?.enabled) {
+export interface VoiceChatConfig {
+  readonly asrServerUrl: string;
+  readonly language: string;
+  readonly llm?: ModelConfiguration;
+  readonly classifier?: {
+    readonly provider: string;
+    readonly model: string;
+  };
+}
+
+export function resolveVoiceChatConfig(
+  config: VoiceChatFeatureConfig | undefined,
+): VoiceChatConfig | undefined {
+  if (!config?.enabled) {
     return undefined;
   }
 
   return {
-    asrServerUrl: voiceChat.asrServerUrl,
-    language: voiceChat.language ?? DEFAULT_VOICE_CHAT_LANGUAGE,
-    ...(voiceChat.llm ? { llm: voiceChat.llm } : {}),
-    ...(voiceChat.classifier ? { classifier: voiceChat.classifier } : {}),
+    asrServerUrl: config.asrServerUrl,
+    language: config.language ?? DEFAULT_VOICE_CHAT_LANGUAGE,
+    ...(config.llm ? { llm: config.llm } : {}),
+    ...(config.classifier ? { classifier: config.classifier } : {}),
   };
 }

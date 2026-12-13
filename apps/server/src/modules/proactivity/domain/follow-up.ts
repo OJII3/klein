@@ -1,5 +1,5 @@
-import { parseAccessScope, type AccessScope } from "@shared/access";
-import { isRecord } from "@shared/type-guards";
+import { parseAccessScope, type AccessScope } from "@shared/kernel/access";
+import { isRecord } from "@shared/kernel/type-guards";
 
 export type FollowUpStatus = "active" | "notified" | "done" | "orphaned" | "expired" | "dismissed";
 
@@ -32,26 +32,31 @@ const FOLLOW_UP_STATUSES: readonly FollowUpStatus[] = [
 
 const WATCHER_KINDS: readonly FollowUpWatcher["kind"][] = ["watch", "reminder", "worker"];
 
-const STATUS_LABELS: Readonly<Record<FollowUpStatus, string>> = {
-  active: "追跡中",
-  notified: "通知済み",
-  done: "完了",
-  orphaned: "追跡先なし",
-  expired: "期限切れ",
-  dismissed: "取り下げ",
-};
+export type FollowUpErrorCode =
+  "invalid_stored_follow_up_format" | "invalid_stored_follow_up" | "invalid_follow_up_field";
+
+// Format: domain errors carry only a machine-readable code; callers render English messages.
+export class FollowUpError extends Error {
+  constructor(
+    readonly code: FollowUpErrorCode,
+    readonly detail?: string,
+  ) {
+    super(code);
+    this.name = "FollowUpError";
+  }
+}
 
 export function parseFollowUp(value: unknown): FollowUp {
   if (!isRecord(value) || value.version !== 1) {
-    throw new TypeError("約束の保存形式が不正です。");
+    throw new FollowUpError("invalid_stored_follow_up_format");
   }
 
   const { id, channelId, subject, cadenceLabel, createdAt, updatedAt, status, watcher } = value;
   const accessScope = parseAccessScope(value.accessScope);
   if (!isRecord(watcher)) {
-    throw new Error("約束の保存内容が不正です。");
+    throw new FollowUpError("invalid_stored_follow_up");
   }
-  // Follow-ups written before the rename stored workers as "task".
+  // Format: Follow-ups written before the rename stored workers as "task".
   const watcherKind = watcher.kind === "task" ? "worker" : watcher.kind;
   const watcherId = watcher.id;
   if (
@@ -72,7 +77,7 @@ export function parseFollowUp(value: unknown): FollowUp {
     typeof watcherId !== "string" ||
     watcherId.length === 0
   ) {
-    throw new Error("約束の保存内容が不正です。");
+    throw new FollowUpError("invalid_stored_follow_up");
   }
 
   return {
@@ -114,9 +119,9 @@ export function isFollowUpExpired(followUp: FollowUp, now: number): boolean {
 }
 
 export function formatFollowUp(followUp: FollowUp): string {
-  return `${normalizeInlineText(followUp.subject)}（${normalizeInlineText(
+  return `${normalizeInlineText(followUp.subject)} (${normalizeInlineText(
     followUp.cadenceLabel,
-  )} / ${STATUS_LABELS[followUp.status]}）`;
+  )} / ${followUp.status})`;
 }
 
 function transition(followUp: FollowUp, status: FollowUpStatus, now: number): FollowUp {
@@ -138,7 +143,7 @@ function isWatcherKind(value: unknown): value is FollowUpWatcher["kind"] {
 function optionalTimestamp(value: Record<string, unknown>, key: string): Record<string, string> {
   const entry = value[key];
   if (entry === undefined) return {};
-  if (!isTimestamp(entry)) throw new Error(`約束の${key}が不正です。`);
+  if (!isTimestamp(entry)) throw new FollowUpError("invalid_follow_up_field", key);
   return { [key]: entry };
 }
 
@@ -146,7 +151,7 @@ function optionalText(value: Record<string, unknown>, key: string): Record<strin
   const entry = value[key];
   if (entry === undefined) return {};
   if (typeof entry !== "string" || entry.length === 0) {
-    throw new Error(`約束の${key}が不正です。`);
+    throw new FollowUpError("invalid_follow_up_field", key);
   }
   return { [key]: entry };
 }

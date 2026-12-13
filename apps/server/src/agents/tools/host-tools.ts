@@ -1,8 +1,10 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import { listHostTools } from "@modules/host-tooling/application/list-host-tools";
-import { renderHostToolListing } from "@modules/host-tooling/domain/host-tool-listing";
+import {
+  listHostTools,
+  renderHostToolListing,
+} from "@modules/host-tooling/domain/host-tool-listing";
 import type { HostCommandProbe } from "@modules/host-tooling/ports/host-command-probe";
 
 interface HostToolsDetails {
@@ -23,7 +25,7 @@ export function createHostTools(probe: HostCommandProbe) {
       parameters: hostToolsParameters,
       exposure: "deferred",
       async execute() {
-        const listing = listHostTools(probe);
+        const listing = listHostTools((command) => probe.locate(command));
         return {
           content: [{ type: "text", text: renderHostToolListing(listing) }],
           details: {

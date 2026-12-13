@@ -1,8 +1,7 @@
 import { Type, type TSchema } from "typebox";
-import { Check, Errors } from "typebox/value";
+import { Check } from "typebox/value";
 
-import { writeFileAtomic } from "@shared/atomic-file";
-import { readJsonRecord } from "@shared/record-file";
+import { JsonFileStore } from "@shared/io/json-file-store";
 
 import type { DiscordApprovalRequest } from "../domain/discord-approval-request";
 import type { DiscordApprovalRequestStore } from "../ports/discord-approval-request-store";
@@ -10,61 +9,45 @@ import type { DiscordApprovalRequestStore } from "../ports/discord-approval-requ
 export class FileDiscordApprovalRequestStore<
   R extends DiscordApprovalRequest,
 > implements DiscordApprovalRequestStore<R> {
-  private requests = new Map<string, R>();
-  private readonly fileSchema: TSchema;
-  private writeQueue: Promise<void> = Promise.resolve();
+  private readonly store: JsonFileStore<Map<string, R>>;
 
-  constructor(
-    private readonly filePath: string,
-    private readonly requestSchema: TSchema,
-    private readonly label: string,
-  ) {
-    this.fileSchema = Type.Object(
+  constructor(filePath: string, requestSchema: TSchema, label: string) {
+    const fileSchema = Type.Object(
       { requests: Type.Optional(Type.Array(requestSchema)) },
       { additionalProperties: false },
     );
+    this.store = new JsonFileStore<Map<string, R>>({
+      path: filePath,
+      schema: fileSchema,
+      label,
+      initial: () => new Map(),
+      parse: (value) => {
+        const requests = readRequests<R>(value, requestSchema);
+        return new Map(requests.map((request) => [request.requestId, request]));
+      },
+      serialize: (requests) => ({ requests: [...requests.values()] }),
+    });
   }
 
   async load(): Promise<void> {
-    const requests = await readJsonRecord(this.filePath, (value) => this.parseFile(value));
-    this.requests = new Map((requests ?? []).map((request) => [request.requestId, request]));
+    await this.store.load();
   }
 
   list(): readonly R[] {
-    return [...this.requests.values()];
+    return [...this.store.getState().values()];
   }
 
   async save(request: R): Promise<void> {
-    this.requests.set(request.requestId, request);
-    await this.persistQueued();
+    await this.store.update((requests) => {
+      requests.set(request.requestId, request);
+    });
   }
 
   async remove(requestId: string): Promise<void> {
-    if (!this.requests.delete(requestId)) return;
-    await this.persistQueued();
-  }
-
-  private parseFile(value: unknown): R[] {
-    if (!Check(this.fileSchema, value)) {
-      const errors = Errors(this.fileSchema, value)
-        .slice(0, 5)
-        .map((error) => `${error.instancePath || "$"}: ${error.message}`)
-        .join("; ");
-      throw new Error(`${this.label} are invalid: ${this.filePath}. ${errors}`);
-    }
-    return readRequests<R>(value, this.requestSchema);
-  }
-
-  private persistQueued(): Promise<void> {
-    this.writeQueue = this.writeQueue.catch(() => undefined).then(() => this.persist());
-    return this.writeQueue;
-  }
-
-  private async persist(): Promise<void> {
-    await writeFileAtomic(
-      this.filePath,
-      `${JSON.stringify({ requests: this.list() }, undefined, 2)}\n`,
-    );
+    if (!this.store.getState().has(requestId)) return;
+    await this.store.update((requests) => {
+      requests.delete(requestId);
+    });
   }
 }
 

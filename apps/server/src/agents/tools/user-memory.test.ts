@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
 
-import { createStubExtensionToolContext } from "@agents/testing/test-stubs";
+import { createStubExtensionToolContext } from "../../testing/test-stubs";
 import { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
 import { FileDiscordUserStore } from "@modules/discord/infrastructure/file-discord-user-store";
 import { MarkdownUserMemoryStore } from "@modules/user-memory/infrastructure/markdown-user-memory-store";
-import { isRecord } from "@shared/type-guards";
+import { isRecord } from "@shared/kernel/type-guards";
 import { createTempDir } from "../../testing/temp-dir";
 import { createUserMemoryTools } from "./user-memory";
 

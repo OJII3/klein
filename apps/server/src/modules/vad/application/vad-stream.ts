@@ -1,3 +1,4 @@
+// Why: this module has no domain layer because frame scoring is an external model adapter behind ports/vad-frame-scorer.ts; the stream state machine lives in this application layer.
 import type { VadFrameScorer } from "../ports/vad-frame-scorer";
 
 export type VadEvent =

@@ -22,3 +22,10 @@ export interface WatchTool {
 export interface WatchToolCatalog {
   readonly tools: readonly WatchTool[];
 }
+
+export function filterWatchToolsForAudience(
+  tools: readonly WatchTool[],
+  ownerFeaturesAllowed: boolean,
+): readonly WatchTool[] {
+  return tools.filter((tool) => tool.audience !== "owner" || ownerFeaturesAllowed);
+}

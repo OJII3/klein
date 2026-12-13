@@ -5,7 +5,7 @@ import test from "node:test";
 
 import pino from "pino";
 
-import { getErrorCode, isRecord, parseJson } from "@shared/type-guards";
+import { getErrorCode, isRecord, parseJson } from "@shared/kernel/type-guards";
 
 import { createTempDir } from "../testing/temp-dir";
 import { migrateStateDirectories } from "./state-migration";

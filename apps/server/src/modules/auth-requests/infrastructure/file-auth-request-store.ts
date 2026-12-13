@@ -1,9 +1,7 @@
 import { Type } from "typebox";
-import { Check, Errors } from "typebox/value";
 
-import { parseAccessScope } from "@shared/access";
-import { writeFileAtomic } from "@shared/atomic-file";
-import { readJsonRecord } from "@shared/record-file";
+import { parseAccessScope } from "@shared/kernel/access";
+import { JsonFileStore } from "@shared/io/json-file-store";
 
 import {
   AUTH_REQUEST_CODE_MAX_LENGTH,
@@ -42,52 +40,44 @@ const fileSchema = Type.Object(
 
 /** Security: one owner-only file of pending prompts; it never holds a credential. */
 export class FileAuthRequestStore implements AuthRequestStore {
-  private requests = new Map<string, AuthRequest>();
-  private writeQueue: Promise<void> = Promise.resolve();
+  private readonly store: JsonFileStore<Map<string, AuthRequest>, typeof fileSchema>;
 
-  constructor(private readonly filePath: string) {}
+  constructor(filePath: string) {
+    this.store = new JsonFileStore<Map<string, AuthRequest>, typeof fileSchema>({
+      path: filePath,
+      schema: fileSchema,
+      label: "Auth requests",
+      initial: () => new Map(),
+      parse: (value) => {
+        const requests = value.requests.flatMap((request) => {
+          const accessScope = parseAccessScope(request.accessScope);
+          return accessScope ? [{ ...request, accessScope }] : [];
+        });
+        return new Map(requests.map((request) => [request.requestId, request]));
+      },
+      serialize: (requests) => ({ requests: [...requests.values()] }),
+      writeOptions: { mode: 0o600, directoryMode: 0o700 },
+    });
+  }
 
   async load(): Promise<void> {
-    const requests = await readJsonRecord(this.filePath, (value) => {
-      if (!Check(fileSchema, value)) {
-        const errors = Errors(fileSchema, value)
-          .slice(0, 5)
-          .map((error) => `${error.instancePath || "$"}: ${error.message}`)
-          .join("; ");
-        throw new Error(`Auth requests are invalid: ${this.filePath}. ${errors}`);
-      }
-      return value.requests.flatMap((request) => {
-        const accessScope = parseAccessScope(request.accessScope);
-        return accessScope ? [{ ...request, accessScope }] : [];
-      });
-    });
-    this.requests = new Map((requests ?? []).map((request) => [request.requestId, request]));
+    await this.store.load();
   }
 
   list(): readonly AuthRequest[] {
-    return [...this.requests.values()];
+    return [...this.store.getState().values()];
   }
 
   async save(request: AuthRequest): Promise<void> {
-    this.requests.set(request.requestId, request);
-    await this.persistQueued();
+    await this.store.update((requests) => {
+      requests.set(request.requestId, request);
+    });
   }
 
   async remove(requestId: string): Promise<void> {
-    if (!this.requests.delete(requestId)) return;
-    await this.persistQueued();
-  }
-
-  private persistQueued(): Promise<void> {
-    this.writeQueue = this.writeQueue.catch(() => undefined).then(() => this.persist());
-    return this.writeQueue;
-  }
-
-  private async persist(): Promise<void> {
-    await writeFileAtomic(
-      this.filePath,
-      `${JSON.stringify({ requests: this.list() }, undefined, 2)}\n`,
-      { mode: 0o600, directoryMode: 0o700 },
-    );
+    if (!this.store.getState().has(requestId)) return;
+    await this.store.update((requests) => {
+      requests.delete(requestId);
+    });
   }
 }

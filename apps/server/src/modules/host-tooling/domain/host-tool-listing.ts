@@ -1,4 +1,8 @@
-import { HOST_TOOL_AREA_ORDER, type HostToolEntry } from "./host-tool-catalog";
+import { HOST_TOOL_AREA_ORDER, HOST_TOOL_CATALOG, type HostToolEntry } from "./host-tool-catalog";
+
+export type HostCommandLocation = "worker-path" | "nix-profile" | "missing";
+
+export type HostCommandLocator = (command: string) => HostCommandLocation;
 
 export interface HostToolListing {
   readonly available: readonly HostToolEntry[];
@@ -40,4 +44,27 @@ export function renderHostToolListing(listing: HostToolListing): string {
   }
   lines.push("Anything not listed can be checked with `command -v <tool>` in a worker.");
   return lines.join("\n");
+}
+
+export function listHostTools(
+  locate: HostCommandLocator,
+  catalog: readonly HostToolEntry[] = HOST_TOOL_CATALOG,
+): HostToolListing {
+  const available: HostToolEntry[] = [];
+  const installedElsewhere: string[] = [];
+  const missing: string[] = [];
+  for (const entry of catalog) {
+    switch (locate(entry.command)) {
+      case "worker-path":
+        available.push(entry);
+        break;
+      case "nix-profile":
+        installedElsewhere.push(entry.command);
+        break;
+      case "missing":
+        missing.push(entry.command);
+        break;
+    }
+  }
+  return { available, installedElsewhere, missing };
 }

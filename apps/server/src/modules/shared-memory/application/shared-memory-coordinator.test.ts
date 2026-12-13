@@ -4,8 +4,8 @@ import test from "node:test";
 import pino, { type Logger } from "pino";
 
 import type { DiscordMessage } from "@modules/discord/domain/discord-message";
-import { isRecord, parseJson } from "@shared/type-guards";
-import { TaskCoordinator } from "@app/task-coordinator";
+import { isRecord, parseJson } from "@shared/kernel/type-guards";
+import { TaskCoordinator } from "@shared/contracts/task-coordinator";
 
 import type { SharedMemoryMessage, SharedMemoryScopeState } from "../domain/shared-memory";
 import { MarkdownSharedMemoryStore } from "../infrastructure/markdown-shared-memory-store";

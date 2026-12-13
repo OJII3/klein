@@ -1,4 +1,4 @@
-import { isRecord } from "@shared/type-guards";
+import { isRecord } from "@shared/kernel/type-guards";
 
 export function containerMessageText(message: {
   readonly components: ReadonlyArray<{ toJSON(): unknown }>;

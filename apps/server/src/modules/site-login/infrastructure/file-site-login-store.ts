@@ -1,17 +1,18 @@
 import { readFile, unlink } from "node:fs/promises";
 import { resolve } from "node:path";
-import { Type, type TSchema } from "typebox";
-import { Check, Errors } from "typebox/value";
+import { Type } from "typebox";
+import { Check } from "typebox/value";
 
-import { writeFileAtomic } from "@shared/atomic-file";
-import type { UserEnvironment } from "@shared/user-environment";
-import { isFileNotFound, parseJson } from "@shared/type-guards";
-import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/user-environment";
+import { writeFileAtomic } from "@shared/io/atomic-file";
+import { formatSchemaErrors } from "@shared/io/json-file-store";
+import type { UserEnvironment } from "@shared/io/user-environment";
+import { isFileNotFound, parseJson } from "@shared/kernel/type-guards";
+import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/io/user-environment";
 import {
-  SecretCipher,
-  secretKeyPath,
+  EncryptedSecretPayloadSchema,
   type EncryptedSecretPayload,
-} from "@modules/secrets/infrastructure/secret-cipher";
+  type SecretCipherPort,
+} from "@modules/secrets/ports/secret-cipher";
 
 import {
   SITE_LOGIN_SERVICE_PATTERN,
@@ -119,22 +120,12 @@ const loginSchema = Type.Object(
   { additionalProperties: false },
 );
 
-const encryptedPayloadSchema = Type.Object(
-  {
-    algorithm: Type.Literal("aes-256-gcm"),
-    iv: Type.String({ minLength: 1 }),
-    tag: Type.String({ minLength: 1 }),
-    data: Type.String({ minLength: 1 }),
-  },
-  { additionalProperties: false },
-);
-
 const siteLoginFileSchema = Type.Object(
   {
     version: Type.Literal(1),
     service: Type.String({ minLength: 1, pattern: SITE_LOGIN_SERVICE_PATTERN.source }),
     updatedAt: Type.String({ minLength: 1 }),
-    encryption: encryptedPayloadSchema,
+    encryption: EncryptedSecretPayloadSchema,
   },
   { additionalProperties: false },
 );
@@ -147,11 +138,10 @@ interface SiteLoginFile {
 }
 
 export class FileSiteLoginStore implements SiteLoginStore {
-  private readonly cipher: SecretCipher;
-
-  constructor(private readonly agentDir: string) {
-    this.cipher = new SecretCipher(secretKeyPath(agentDir));
-  }
+  constructor(
+    private readonly agentDir: string,
+    private readonly cipher: SecretCipherPort,
+  ) {}
 
   async get(userId: string, service: string): Promise<SiteLogin | undefined> {
     this.requireService(service);
@@ -183,7 +173,7 @@ export class FileSiteLoginStore implements SiteLoginStore {
   async save(userId: string, login: SiteLogin): Promise<void> {
     this.requireService(login.service);
     if (!Check(loginSchema, login)) {
-      throw new Error(`Site login is invalid: ${formatErrors(loginSchema, login)}`);
+      throw new Error(`Site login is invalid: ${formatSchemaErrors(loginSchema, login)}`);
     }
 
     const environment = this.resolveEnvironment(userId);
@@ -251,7 +241,7 @@ function parseSiteLoginFile(raw: string, path: string): SiteLoginFile {
   }
   if (!Check(siteLoginFileSchema, value)) {
     throw new Error(
-      `Site login file is invalid: ${path}. ${formatErrors(siteLoginFileSchema, value)}`,
+      `Site login file is invalid: ${path}. ${formatSchemaErrors(siteLoginFileSchema, value)}`,
     );
   }
   return value;
@@ -259,14 +249,9 @@ function parseSiteLoginFile(raw: string, path: string): SiteLoginFile {
 
 function parseSiteLogin(value: unknown, path: string): SiteLogin {
   if (!Check(loginSchema, value)) {
-    throw new Error(`Site login payload is invalid: ${path}. ${formatErrors(loginSchema, value)}`);
+    throw new Error(
+      `Site login payload is invalid: ${path}. ${formatSchemaErrors(loginSchema, value)}`,
+    );
   }
   return value;
-}
-
-function formatErrors(schema: TSchema, value: unknown): string {
-  return Errors(schema, value)
-    .slice(0, 5)
-    .map((error) => `${error.instancePath || "$"}: ${error.message}`)
-    .join("; ");
 }

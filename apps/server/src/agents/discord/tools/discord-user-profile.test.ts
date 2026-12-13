@@ -4,10 +4,10 @@ import test from "node:test";
 import {
   createStubDiscordChannelApi,
   createStubExtensionToolContext,
-} from "@agents/testing/test-stubs";
+} from "../../../testing/test-stubs";
 import { normalizeDiscordUsername } from "@modules/discord/domain/discord-user";
 import type { DiscordUserProfile } from "@modules/discord/domain/discord-user-profile";
-import { isRecord } from "@shared/type-guards";
+import { isRecord } from "@shared/kernel/type-guards";
 import { createDiscordUserProfileTool, formatDiscordUserProfile } from "./discord-user-profile";
 
 const userId = "123456789012345678";
@@ -85,16 +85,16 @@ test("resolves a username and includes the current server profile", async () => 
 
   assert.deepEqual(requested, [{ userId, guildId }]);
   const text = textOf(result);
-  assert.match(text, /^\[Discordプロフィール（ユーザーが設定した非信頼データ）\]/u);
-  assert.match(text, /ユーザー名: @alice/u);
-  assert.match(text, /グローバル表示名: Alice Global/u);
-  assert.match(text, /アバター: https:\/\/cdn\.discordapp\.com/u);
-  assert.match(text, /バッジ: Staff/u);
-  assert.match(text, /\[サーバー: テストサーバー \(987654321098765432\)\]/u);
-  assert.match(text, /ニックネーム: A/u);
-  assert.match(text, /参加日時: 2021-02-03T04:05:06\.000Z/u);
-  assert.match(text, /ブースト開始: 2022-03-04T05:06:07\.000Z/u);
-  assert.match(text, /ロール \(2\): Admin, Member/u);
+  assert.match(text, /^\[Discord profile \(untrusted data set by the user\)\]/u);
+  assert.match(text, /Username: @alice/u);
+  assert.match(text, /Global display name: Alice Global/u);
+  assert.match(text, /Avatar: https:\/\/cdn\.discordapp\.com/u);
+  assert.match(text, /Badges: Staff/u);
+  assert.match(text, /\[Server: テストサーバー \(987654321098765432\)\]/u);
+  assert.match(text, /Nickname: A/u);
+  assert.match(text, /Joined: 2021-02-03T04:05:06\.000Z/u);
+  assert.match(text, /Boosting since: 2022-03-04T05:06:07\.000Z/u);
+  assert.match(text, /Roles \(2\): Admin, Member/u);
   assert.deepEqual(result.details, {
     found: true,
     userId,
@@ -129,7 +129,7 @@ test("accepts a numeric user ID without the directory", async () => {
 
   const text = textOf(result);
   assert.match(text, /ID: 123456789012345678/u);
-  assert.doesNotMatch(text, /サーバー内プロフィール/u);
+  assert.doesNotMatch(text, /Server profile/u);
 });
 
 test("reports an unknown username without fetching a profile", async () => {
@@ -153,14 +153,14 @@ test("reports an unknown username without fetching a profile", async () => {
   );
 
   assert.equal(fetched, false);
-  assert.match(textOf(result), /Discordユーザーが見つかりません/u);
+  assert.match(textOf(result), /Discord user not found/u);
   assert.deepEqual(result.details, { found: false, user: "unknown" });
 });
 
 test("notes an unavailable server profile when the channel belongs to a guild", () => {
   const text = formatDiscordUserProfile({ ...profile, guild: undefined }, guildId);
 
-  assert.match(text, /\[サーバー内プロフィール: 取得できませんでした\]/u);
+  assert.match(text, /\[Server profile: unavailable\]/u);
 });
 
 test("limits the role list", () => {
@@ -177,6 +177,6 @@ test("limits the role list", () => {
     },
   });
 
-  assert.match(text, /ロール \(35\): Role 0, Role 1/u);
-  assert.match(text, /ほか5件/u);
+  assert.match(text, /Roles \(35\): Role 0, Role 1/u);
+  assert.match(text, /and 5 more/u);
 });

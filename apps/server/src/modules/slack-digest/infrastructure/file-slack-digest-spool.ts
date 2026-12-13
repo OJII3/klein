@@ -1,8 +1,8 @@
 import { mkdir, readdir, rename } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 
-import { readJsonRecord } from "@shared/record-file";
-import { isFileNotFound } from "@shared/type-guards";
+import { readJsonRecord } from "@shared/io/record-file";
+import { isFileNotFound } from "@shared/kernel/type-guards";
 
 import { parseSlackDigest } from "../domain/slack-digest";
 import type { SlackDigestSpool, SlackDigestSpoolEntry } from "../ports/slack-digest-spool";

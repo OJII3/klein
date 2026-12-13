@@ -1,6 +1,4 @@
-import { resolve } from "node:path";
-
-import type { AppConfig } from "@app/config-schema";
+import type { ModelConfiguration } from "@shared/contracts/model-configuration";
 
 const DEFAULT_PLAN_AFTER_IDLE_MINUTES = 30;
 const DEFAULT_PLAN_WITHIN_HOURS = 48;
@@ -14,11 +12,34 @@ const MINUTE_MS = 60 * 1_000;
 
 export type InitiativeApprovalMode = "auto" | "propose" | "off";
 
+export interface InitiativeFeatureConfig {
+  readonly enabled: boolean;
+  readonly goalsDirectory?: string;
+  readonly plannerStateDirectory?: string;
+  readonly llm?: ModelConfiguration;
+  readonly planAfterIdleMinutes?: number;
+  readonly planWithinHours?: number;
+  readonly maxMessages?: number;
+  readonly maxPlansPerDay?: number;
+  readonly maxGoalsPerDay?: number;
+  readonly maxActiveGoals?: number;
+  readonly maxGoalsPerPlan?: number;
+  readonly startLeadMinutes?: number;
+  readonly approval?: InitiativeApprovalMode;
+}
+
+export interface InitiativeConfigInput {
+  readonly initiative: InitiativeFeatureConfig | undefined;
+  readonly llm: ModelConfiguration;
+  readonly goalsDirectory: string;
+  readonly plannerStateDirectory: string;
+}
+
 export interface ResolvedInitiativeConfig {
   readonly enabled: boolean;
   readonly goalsDirectory: string;
   readonly plannerStateDirectory: string;
-  readonly llm: Pick<AppConfig["llm"], "provider" | "model" | "thinkingLevel">;
+  readonly llm: ModelConfiguration;
   readonly planAfterIdleMinutes: number;
   readonly planWithinHours: number;
   readonly maxMessages: number;
@@ -31,12 +52,11 @@ export interface ResolvedInitiativeConfig {
 }
 
 export function resolveInitiativeConfig(
-  config: AppConfig,
-  stateDir: string,
+  input: InitiativeConfigInput,
   proactivityEnabled: boolean,
 ): ResolvedInitiativeConfig {
-  const initiative = config.features.proactivity?.initiative;
-  const llm = initiative?.llm ?? config.llm;
+  const { initiative, llm: fallbackLlm } = input;
+  const llm = initiative?.llm ?? fallbackLlm;
   const enabled = proactivityEnabled && (initiative?.enabled ?? false);
   if (enabled && initiative?.approval === "propose") {
     throw new Error(
@@ -46,10 +66,8 @@ export function resolveInitiativeConfig(
 
   return {
     enabled,
-    goalsDirectory: resolve(initiative?.goalsDirectory ?? resolve(stateDir, "initiative/goals")),
-    plannerStateDirectory: resolve(
-      initiative?.plannerStateDirectory ?? resolve(stateDir, "initiative/planner"),
-    ),
+    goalsDirectory: input.goalsDirectory,
+    plannerStateDirectory: input.plannerStateDirectory,
     llm: {
       provider: llm.provider,
       model: llm.model,

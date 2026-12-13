@@ -1,4 +1,4 @@
-import type { AccessScope } from "@shared/access";
+import type { AccessScope } from "@shared/kernel/access";
 
 import type { SecretField } from "./secret";
 
@@ -14,7 +14,7 @@ export interface SecretRequest {
   readonly fields: readonly SecretField[];
   readonly createdAt: string;
   readonly expiresAt: string;
-  /** Set after the direct message is sent, so later outcomes can edit it. */
+  /** Why: Set after the direct message is sent, so later outcomes can edit it. */
   readonly dmChannelId?: string;
   readonly dmMessageId?: string;
 }

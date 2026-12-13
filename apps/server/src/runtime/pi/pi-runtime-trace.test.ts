@@ -16,7 +16,7 @@ import {
 
 import { createDiscordSpeakTool } from "@agents/discord/tools/discord-speak";
 import { createLogger } from "@app/logger";
-import { isRecord, parseJson } from "@shared/type-guards";
+import { isRecord, parseJson } from "@shared/kernel/type-guards";
 import { createTempDir } from "../../testing/temp-dir";
 import { createPiAgentFactory } from "./pi-agent-runtime";
 import { PiRuntimeTrace } from "./pi-runtime-trace";

@@ -1,4 +1,4 @@
-import type { AccessScope } from "@shared/access";
+import type { AccessScope } from "@shared/kernel/access";
 
 import type { FollowUp, FollowUpWatcher } from "../domain/follow-up";
 

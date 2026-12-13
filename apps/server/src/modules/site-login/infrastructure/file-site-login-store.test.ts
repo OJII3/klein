@@ -5,7 +5,12 @@ import test from "node:test";
 
 import { createTempDir } from "../../../testing/temp-dir";
 import type { SiteLogin } from "../domain/site-login";
+import { SecretCipher, secretKeyPath } from "../../../modules/secrets/infrastructure/secret-cipher";
 import { FileSiteLoginStore } from "./file-site-login-store";
+
+function createStore(agentDir: string): FileSiteLoginStore {
+  return new FileSiteLoginStore(agentDir, new SecretCipher(secretKeyPath(agentDir)));
+}
 
 const login: SiteLogin = {
   service: "example",
@@ -47,7 +52,7 @@ const login: SiteLogin = {
 
 test("encrypts credentials and session cookies on disk", async () => {
   await using temp = await createTempDir("klein-site-login-store-");
-  const store = new FileSiteLoginStore(temp.path);
+  const store = createStore(temp.path);
 
   await store.save("123", login);
 
@@ -76,7 +81,7 @@ test("encrypts credentials and session cookies on disk", async () => {
 
 test("does not decrypt another user's login", async () => {
   await using temp = await createTempDir("klein-site-login-store-user-");
-  const store = new FileSiteLoginStore(temp.path);
+  const store = createStore(temp.path);
   await store.save("123", login);
 
   const source = join(temp.path, "users", "123", "credentials", "site-logins", "example.json");
@@ -89,7 +94,7 @@ test("does not decrypt another user's login", async () => {
 
 test("deletes a saved login", async () => {
   await using temp = await createTempDir("klein-site-login-store-delete-");
-  const store = new FileSiteLoginStore(temp.path);
+  const store = createStore(temp.path);
   await store.save("123", login);
 
   assert.equal(await store.delete("123", "example"), true);

@@ -1,4 +1,4 @@
-import { isRecord } from "@shared/type-guards";
+import { isRecord } from "@shared/kernel/type-guards";
 
 export interface ProactiveCheckInState {
   readonly version: 1;

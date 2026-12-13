@@ -1,4 +1,4 @@
-export type SessionMode = "new" | "resume";
+import type { SessionMode } from "@shared/contracts/session-mode";
 
 export interface CliOptions {
   readonly sessionMode: SessionMode;

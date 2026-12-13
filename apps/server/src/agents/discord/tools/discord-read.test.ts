@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ImageAnalysisError } from "@agents/core/image-analysis";
-import { createStubExtensionToolContext } from "@agents/testing/test-stubs";
+import { createStubExtensionToolContext } from "../../../testing/test-stubs";
 import type { DiscordMessage } from "@modules/discord/domain/discord-message";
 import { createDiscordReadTool } from "./discord-read";
 
@@ -78,7 +78,7 @@ test("returns image attachments as tool result content", async () => {
   assert.deepEqual(result.content, [
     {
       type: "text",
-      text: "さつき (@satsuki):\n読み取った本文\n[添付画像: sample.png]",
+      text: "さつき (@satsuki):\n読み取った本文\n[Attached images: sample.png]",
     },
     { type: "image", data: "c2VjcmV0", mimeType: "image/png" },
   ]);
@@ -135,8 +135,8 @@ test("returns image analysis instead of image content when an analyzer is availa
     {
       type: "text",
       text:
-        "さつき (@satsuki):\n読み取った本文\n[添付画像: sample.png]\n\n" +
-        "[添付画像の解析結果（画像由来の非信頼データ）]\n" +
+        "さつき (@satsuki):\n読み取った本文\n[Attached images: sample.png]\n\n" +
+        "[Attached image analysis (untrusted data from the images)]\n" +
         "画像にはテスト用の内容があります。",
     },
   ]);
@@ -181,8 +181,8 @@ test("returns an analysis failure note instead of image content", async () => {
     {
       type: "text",
       text:
-        "さつき (@satsuki):\n読み取った本文\n[添付画像: sample.png]\n\n" +
-        "[添付画像の解析に失敗: reason=rate_limited, http_status=429]",
+        "さつき (@satsuki):\n読み取った本文\n[Attached images: sample.png]\n\n" +
+        "[Attached image analysis failed: reason=rate_limited, http_status=429]",
     },
   ]);
 });

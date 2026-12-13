@@ -3,7 +3,7 @@ import test from "node:test";
 import pino from "pino";
 
 import type { DiscordMessage } from "@modules/discord/domain/discord-message";
-import { isRecord, parseJson } from "@shared/type-guards";
+import { isRecord, parseJson } from "@shared/kernel/type-guards";
 import { createLogger } from "./logger";
 import { VoiceTranscriptQueue } from "./voice-transcript-queue";
 

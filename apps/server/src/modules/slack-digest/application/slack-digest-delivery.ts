@@ -1,9 +1,9 @@
 import type { Logger } from "pino";
 
-import type { AgentEvent } from "@agents/core/agent-event";
+import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
-import { ownerAccessScope, type AccessScope } from "@shared/access";
-import type { ConversationKey } from "@shared/conversation-key";
+import { ownerAccessScope, type AccessScope } from "@shared/kernel/access";
+import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
 
 import type { SlackDigest } from "../domain/slack-digest";
 import type { SlackDigestSpool } from "../ports/slack-digest-spool";
@@ -11,7 +11,7 @@ import type { SlackDigestSpool } from "../ports/slack-digest-spool";
 export const MAX_SLACK_DIGESTS_PER_TICK = 5;
 
 export interface SlackDigestPromptInput {
-  readonly conversationKey: ConversationKey;
+  readonly conversationKey: DiscordConversationKey;
   readonly accessScope: AccessScope;
   readonly event: AgentEvent;
 }

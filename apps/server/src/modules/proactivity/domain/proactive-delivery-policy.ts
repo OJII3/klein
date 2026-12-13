@@ -1,4 +1,4 @@
-import { isWithinQuietHours, japanDateKey } from "./japan-time";
+import { isWithinQuietHours, japanDateKey } from "@shared/kernel/japan-time";
 import type {
   ProactiveDeliveryMode,
   ProactivePreferences,

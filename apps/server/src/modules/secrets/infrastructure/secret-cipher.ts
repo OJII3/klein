@@ -2,31 +2,27 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSyn
 import { dirname, resolve } from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
-import { getErrorCode, isFileNotFound } from "@shared/type-guards";
+import { getErrorCode, isFileNotFound } from "@shared/kernel/type-guards";
+
+import type { EncryptedSecretPayload, SecretCipherPort } from "../ports/secret-cipher";
 
 const KEY_BYTES = 32;
 const IV_BYTES = 12;
 const ALGORITHM = "aes-256-gcm";
 
-/** The key stays outside every user environment, next to the agent directory. */
+/** Security: The key stays outside every user environment, next to the agent directory. */
 export const SECRET_KEY_FILE = "secret-key";
-
-export interface EncryptedSecretPayload {
-  readonly iv: string;
-  readonly tag: string;
-  readonly data: string;
-}
 
 export function secretKeyPath(agentDir: string): string {
   return resolve(agentDir, SECRET_KEY_FILE);
 }
 
 /**
- * Encrypts secret values with AES-256-GCM. The key file is created on
+ * Security: Encrypts secret values with AES-256-GCM. The key file is created on
  * first use with owner-only permissions. Losing the key makes existing
  * secrets unreadable; they must be requested again.
  */
-export class SecretCipher {
+export class SecretCipher implements SecretCipherPort {
   private key?: Buffer;
 
   constructor(private readonly keyPath: string) {}
@@ -81,17 +77,13 @@ export class SecretCipher {
       writeFileSync(this.keyPath, key, { flag: "wx", mode: 0o600 });
     } catch (error) {
       if (!isAlreadyExists(error)) throw error;
-      // Another request created the key first; read that key instead.
+      // Security: Another request created the key first; read that key instead.
       return this.loadKey();
     }
     if (process.platform !== "win32") chmodSync(this.keyPath, 0o600);
     this.key = key;
     return key;
   }
-}
-
-export function secretAdditionalData(userId: string, service: string): string {
-  return `${userId}\u0000${service}\u0000${ALGORITHM}`;
 }
 
 function isAlreadyExists(error: unknown): boolean {

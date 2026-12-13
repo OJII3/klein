@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 
-import { isFileNotFound, isRecord, parseJson } from "@shared/type-guards";
+import { isFileNotFound, isRecord, parseJson } from "@shared/kernel/type-guards";
 
 import type {
   PinoViewerEvent,

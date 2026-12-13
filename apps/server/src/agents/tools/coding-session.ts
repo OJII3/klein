@@ -1,7 +1,7 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { CodingBackendRegistry } from "@modules/coding/application/coding-backend-registry";
+import type { CodingBackendLookup } from "@modules/coding/ports/coding-backend";
 import {
   formatCodingSessionRef,
   isCodingSessionWaiting,
@@ -19,9 +19,7 @@ const MAX_TOOL_OUTPUT_CHARS = 20_000;
 const DEFAULT_WAIT_SECONDS = 300;
 const MAX_WAIT_SECONDS = 1_800;
 
-export function createCodingSessionTools(
-  registry: CodingBackendRegistry,
-): readonly ToolDefinition[] {
+export function createCodingSessionTools(registry: CodingBackendLookup): readonly ToolDefinition[] {
   const backendSchema = Type.Optional(
     Type.String({
       minLength: 1,

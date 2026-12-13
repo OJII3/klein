@@ -1,9 +1,6 @@
-import { readFile } from "node:fs/promises";
 import { Type } from "typebox";
-import { Check, Errors } from "typebox/value";
 
-import { writeFileAtomic } from "@shared/atomic-file";
-import { isFileNotFound } from "@shared/type-guards";
+import { JsonFileStore } from "@shared/io/json-file-store";
 
 import {
   discordChannelLinkLocationKey,
@@ -33,75 +30,57 @@ const DiscordChannelLinkFileSchema = Type.Object(
 );
 
 export class FileDiscordChannelLinkStore implements DiscordChannelLinkStore {
-  private links = new Map<string, DiscordChannelLink>();
-  private writeQueue: Promise<void> = Promise.resolve();
+  private readonly store: JsonFileStore<
+    Map<string, DiscordChannelLink>,
+    typeof DiscordChannelLinkFileSchema
+  >;
 
-  constructor(private readonly filePath: string) {}
+  constructor(filePath: string) {
+    this.store = new JsonFileStore<
+      Map<string, DiscordChannelLink>,
+      typeof DiscordChannelLinkFileSchema
+    >({
+      path: filePath,
+      schema: DiscordChannelLinkFileSchema,
+      label: "Discord channel links",
+      initial: () => new Map(),
+      parse: (value) => {
+        return new Map(
+          (value.links ?? []).map((link) => [discordChannelLinkLocationKey(link), link]),
+        );
+      },
+      serialize: (links) => ({ links: [...links.values()] }),
+      throwOnInvalid: true,
+    });
+  }
 
   async load(): Promise<void> {
-    let content: string;
-    try {
-      content = await readFile(this.filePath, "utf8");
-    } catch (error) {
-      if (isFileNotFound(error)) {
-        this.links = new Map();
-        return;
-      }
-      throw new Error(`Failed to read Discord channel links: ${this.filePath}`, {
-        cause: error,
-      });
-    }
-
-    let value: unknown;
-    try {
-      value = JSON.parse(content);
-    } catch (error) {
-      throw new Error(`Discord channel links are not valid JSON: ${this.filePath}`, {
-        cause: error,
-      });
-    }
-
-    if (!Check(DiscordChannelLinkFileSchema, value)) {
-      const errors = Errors(DiscordChannelLinkFileSchema, value)
-        .slice(0, 5)
-        .map((error) => `${error.instancePath || "$"}: ${error.message}`)
-        .join("; ");
-      throw new Error(`Discord channel links are invalid: ${this.filePath}. ${errors}`);
-    }
-
-    this.links = new Map(
-      (value.links ?? []).map((link) => [discordChannelLinkLocationKey(link), link]),
-    );
+    await this.store.load();
   }
 
   getLink(target: DiscordChannelLinkTarget): DiscordChannelLink | undefined {
-    return this.links.get(discordChannelLinkLocationKey(target));
+    return this.store.getState().get(discordChannelLinkLocationKey(target));
   }
 
   listLinks(guildId: string): readonly DiscordChannelLink[] {
-    return [...this.links.values()].filter((link) => link.guildId === guildId);
+    return [...this.store.getState().values()].filter((link) => link.guildId === guildId);
   }
 
   listAllLinks(): readonly DiscordChannelLink[] {
-    return [...this.links.values()];
+    return [...this.store.getState().values()];
   }
 
   async saveLink(link: DiscordChannelLink): Promise<void> {
-    this.links.set(discordChannelLinkLocationKey(link), link);
-    this.writeQueue = this.writeQueue.catch(() => undefined).then(() => this.persist());
-    await this.writeQueue;
+    await this.store.update((links) => {
+      links.set(discordChannelLinkLocationKey(link), link);
+    });
   }
 
   async removeLink(target: DiscordChannelLinkTarget): Promise<void> {
-    if (!this.links.delete(discordChannelLinkLocationKey(target))) return;
-    this.writeQueue = this.writeQueue.catch(() => undefined).then(() => this.persist());
-    await this.writeQueue;
-  }
-
-  private async persist(): Promise<void> {
-    await writeFileAtomic(
-      this.filePath,
-      `${JSON.stringify({ links: [...this.links.values()] }, undefined, 2)}\n`,
-    );
+    const key = discordChannelLinkLocationKey(target);
+    if (!this.store.getState().has(key)) return;
+    await this.store.update((links) => {
+      links.delete(key);
+    });
   }
 }

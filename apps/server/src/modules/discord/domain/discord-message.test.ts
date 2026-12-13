@@ -84,7 +84,7 @@ test("truncates a reply reference preview", () => {
 
   assert.equal(
     formatDiscordReply({ content, id: "message-123" }),
-    `↪ 不明なユーザー: ${"あ".repeat(256)}… ⟦message-123⟧`,
+    `↪ unknown user: ${"あ".repeat(256)}… ⟦message-123⟧`,
   );
 });
 
@@ -105,7 +105,7 @@ test("formats image attachment context without including image data", () => {
         },
       ],
     }),
-    "さつき (@satsuki):\nこれを見て\n[添付画像: sample.png]",
+    "さつき (@satsuki):\nこれを見て\n[Attached images: sample.png]",
   );
 });
 
@@ -126,7 +126,7 @@ test("formats an image-only message", () => {
         },
       ],
     }),
-    "さつき (@satsuki):\n(画像のみ)\n[添付画像: sample.png]",
+    "さつき (@satsuki):\n(image only)\n[Attached images: sample.png]",
   );
 });
 
@@ -147,7 +147,7 @@ test("formats history attachments with filenames and URLs", () => {
       content: "",
     }),
     "[message-456] 2026-10-14T09:30:42.123Z | さつき (@satsuki) | userId=123456789012345678\n" +
-      "(本文なし)\n[添付: sample.png (https://cdn.discordapp.com/attachments/sample.png)]",
+      "(no text)\n[Attachment: sample.png (https://cdn.discordapp.com/attachments/sample.png)]",
   );
 });
 

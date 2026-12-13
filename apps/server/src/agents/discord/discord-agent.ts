@@ -1,6 +1,6 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 
-import type { AgentEvent } from "../core/agent-event";
+import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { AgentFactory, AgentToolContext } from "../core/agent-factory";
 import type { AgentRuntime, AgentTurnProgress } from "../core/agent-runtime";
 import type { AgentTurn, AgentTurnContext } from "../core/agent-turn";
@@ -11,10 +11,9 @@ import {
   type DiscordTurnContext,
 } from "./discord-message-agent-turn";
 import { BOT_MESSAGE_GUIDANCE, BYSTANDER_MESSAGE_GUIDANCE } from "./prompt-policy";
-import type { AccessScope } from "@shared/access";
+import type { AccessScope } from "@shared/kernel/access";
 
 export interface DiscordAgentToolHooks {
-  /** Called after a tool has sent a user-visible message to the channel. */
   readonly onMessageSent: () => void;
 }
 
@@ -33,11 +32,9 @@ export interface DiscordAgentCreateOptions {
 export interface DiscordConversationAgent extends ConversationAgent {
   promptMessage(message: DiscordMessage, context?: DiscordTurnContext): Promise<void>;
   steerMessage?(message: DiscordMessage, context?: DiscordTurnContext): Promise<void>;
-  /** Number of user-visible messages sent by this agent so far. */
   getSentMessageCount?(): number;
-  /** Durable progress of the turn for an event id, read from the Pi session. */
   getTurnProgress(eventId: string): AgentTurnProgress;
-  /** Leaves a model-visible note that the turn was interrupted after partial output. */
+  /** Why: Leaves a model-visible note that the turn was interrupted after partial output. */
   markInterrupted(eventId: string): Promise<void>;
 }
 

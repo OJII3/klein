@@ -19,14 +19,18 @@ import { delimiter, isAbsolute, relative, resolve, sep } from "node:path";
 import { createBashTool, type BashOperations } from "@earendil-works/pi-coding-agent";
 
 import {
+  ShellCommandOutputLimitError,
+  ShellCommandTimeoutError,
+} from "@shared/kernel/shell-command-error";
+import {
   userEnvironmentKey,
   userEnvironmentVariables,
   type UserEnvironment,
-} from "@shared/user-environment";
+} from "@shared/io/user-environment";
 import type { PiTool } from "./pi-tool";
 
 /**
- * Host paths the sandbox may read. Everything else, including Klein's agent
+ * Security: Host paths the sandbox may read. Everything else, including Klein's agent
  * directory and every other user's environment, stays outside the namespace.
  */
 const SYSTEM_READ_ONLY_PATHS = [
@@ -42,7 +46,7 @@ const SYSTEM_READ_ONLY_PATHS = [
   "/run/current-system",
 ] as const;
 
-/** Used when the host PATH has no usable entry inside the sandbox. */
+/** Why: Used when the host PATH has no usable entry inside the sandbox. */
 const FALLBACK_PATH_ENTRIES = [
   "/usr/local/sbin",
   "/usr/local/bin",
@@ -54,7 +58,7 @@ const FALLBACK_PATH_ENTRIES = [
 
 const SHELL_CANDIDATES = ["/bin/bash", "/usr/bin/bash", "/bin/sh"] as const;
 
-/** Files whose symlink targets may live outside the read-only system paths. */
+/** Why: Files whose symlink targets may live outside the read-only system paths. */
 const NETWORK_CONFIGURATION_FILES = ["/etc/hosts"] as const;
 
 const RESOLV_CONF_PATH = "/etc/resolv.conf";
@@ -66,16 +70,14 @@ export const DEFAULT_SHELL_COMMAND_TIMEOUT_SECONDS = 600;
 const MAX_TIMEOUT_SECONDS = 3_600;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
-/** The path in the sandbox where secret variables are sourced from. */
 const SECRET_ENVIRONMENT_TARGET = "/run/klein/secrets.env";
 const SECRET_ENVIRONMENT_DIRECTORY = "secret-runtime";
 const SECRET_ENVIRONMENT_FILE_MAX_AGE_MS = 60 * 60 * 1_000;
 
-/** A tool result should stay readable; the command may still produce more. */
 export const SHELL_COMMAND_MAX_OUTPUT_BYTES = 32 * 1024;
 
 /**
- * Loose per-process limits set inside the sandbox. They are backstops against
+ * Why: Loose per-process limits set inside the sandbox. They are backstops against
  * runaway commands, not a replacement for cgroup memory and disk quotas. The
  * hard limits keep a child from raising them again.
  */
@@ -101,7 +103,9 @@ function resolveExecutable(name: string): string | undefined {
     try {
       accessSync(candidate, constants.X_OK);
       return candidate;
-    } catch {}
+    } catch {
+      // Why: a PATH entry that is not executable is skipped for the next candidate.
+    }
   }
   return undefined;
 }
@@ -115,7 +119,7 @@ export function resolvePastaBinary(): string | undefined {
 }
 
 /**
- * Keeps host PATH entries that also exist inside the sandbox. A per-user shell
+ * Why: Keeps host PATH entries that also exist inside the sandbox. A per-user shell
  * therefore sees system tools and the Nix store, but not tools under the host
  * user's home or Klein's repository.
  */
@@ -141,8 +145,10 @@ export function sandboxPathEntries(hostPath: string | undefined): string[] {
 export function createUserShellTool(environment: UserEnvironment): PiTool {
   return createBashTool(environment.workspaceDirectory, {
     operations: createBubblewrapBashOperations(environment),
-    // The host passes the full process environment to the tool; none of it is
-    // safe to expose. The sandbox gets its own variables below.
+    /**
+     * Security: The host passes the full process environment to the tool; none of it is
+     * safe to expose. The sandbox gets its own variables below.
+     */
     exposeSessionEnvironment: false,
   });
 }
@@ -150,7 +156,7 @@ export function createUserShellTool(environment: UserEnvironment): PiTool {
 export interface ShellCommandOptions {
   readonly timeoutSeconds?: number;
   readonly signal?: AbortSignal;
-  /** Values are exported only to this command, never written to the workspace. */
+  /** Security: Values are exported only to this command, never written to the workspace. */
   readonly secretEnvironment?: Readonly<Record<string, string>>;
 }
 
@@ -161,7 +167,7 @@ export interface ShellCommandResult {
 }
 
 /**
- * Runs a command for a worker and returns bounded output. Secret values
+ * Security: Runs a command for a worker and returns bounded output. Secret values
  * are passed through an owner-only file that is bind-mounted readonly into the
  * sandbox, so they never appear in process arguments or the workspace.
  */
@@ -208,7 +214,7 @@ export async function runSandboxedCommand(
       truncated,
     };
   } catch (error) {
-    if (error instanceof Error && error.message.startsWith("output limit exceeded")) {
+    if (error instanceof ShellCommandOutputLimitError) {
       return {
         output: Buffer.concat(chunks).toString("utf8"),
         exitCode: null,
@@ -220,14 +226,14 @@ export async function runSandboxedCommand(
 }
 
 export interface SandboxDns {
-  /** Address written to the sandbox's resolv.conf and intercepted by pasta. */
+  /** External: Address written to the sandbox's resolv.conf and intercepted by pasta. */
   readonly forward: string;
-  /** Host resolvers pasta forwards DNS queries to. */
+  /** Format: Host resolvers pasta forwards DNS queries to. */
   readonly hosts: readonly string[];
 }
 
 /**
- * Picks DNS servers for the sandbox. systemd-resolved commonly exposes a
+ * External: Picks DNS servers for the sandbox. systemd-resolved commonly exposes a
  * loopback stub, which is unreachable from pasta's netns, so loopback entries
  * are dropped in favour of the default gateway.
  */
@@ -289,14 +295,12 @@ export function parseDefaultIpv4Gateway(content: string): string | undefined {
 }
 
 export interface UserShellLimits {
-  /** Wall-clock timeout used when the tool call does not pass one. */
   readonly defaultTimeoutSeconds?: number;
-  /** Total output bytes before the command is killed. */
   readonly maxOutputBytes?: number;
 }
 
 /**
- * Runs each command in a pasta network namespace and a fresh bubblewrap
+ * Security: Runs each command in a pasta network namespace and a fresh bubblewrap
  * namespace. Pasta provides outbound NAT while keeping the host's loopback and
  * its local listeners out of reach. Filesystem access stays limited to the
  * user's workspace, home, and temporary directory.
@@ -339,8 +343,10 @@ export function createBubblewrapBashOperations(
           dns,
           secretFile,
         );
-        // Keep the sandbox tied to Klein's lifetime even though pasta sits between
-        // them; `--die-with-parent` alone only follows pasta.
+        /**
+         * External: Keep the sandbox tied to Klein's lifetime even though pasta sits between
+         * them; `--die-with-parent` alone only follows pasta.
+         */
         const setpriv = resolveExecutable("setpriv");
         const child = setpriv
           ? spawn(setpriv, ["--pdeathsig", "SIGKILL", "--", pasta, ...pastaArguments], {
@@ -396,9 +402,9 @@ export function createBubblewrapBashOperations(
           const { exitCode, signalCode } = await waitForExit(child);
           if (signal?.aborted) throw new Error("aborted");
           if (outputLimitExceeded) {
-            throw new Error(`output limit exceeded: ${maxOutputBytes} bytes`);
+            throw new ShellCommandOutputLimitError(maxOutputBytes);
           }
-          if (timedOut) throw new Error(`timeout:${effectiveTimeout}`);
+          if (timedOut) throw new ShellCommandTimeoutError(effectiveTimeout);
           const resolvedExitCode =
             exitCode ?? (signalCode ? 128 + (osConstants.signals[signalCode] ?? 0) : 1);
           return { exitCode: resolvedExitCode };
@@ -488,7 +494,7 @@ export function buildBubblewrapArguments(
           SECRET_ENVIRONMENT_TARGET,
         ]
       : []),
-    // Secrets and every other directory in the environment stay unmounted.
+    // Security: Secrets and every other directory in the environment stay unmounted.
     "--bind",
     environment.workspaceDirectory,
     environment.workspaceDirectory,
@@ -531,8 +537,10 @@ function writeSecretEnvironmentFile(
     }
   }
 
-  // The file lives in the credentials directory, which is otherwise not
-  // mounted. Only this one file is bound into the command's namespace.
+  /**
+   * Security: The file lives in the credentials directory, which is otherwise not
+   * mounted. Only this one file is bound into the command's namespace.
+   */
   const directory = resolve(environment.credentialsDirectory, SECRET_ENVIRONMENT_DIRECTORY);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   chmodSync(directory, 0o700);
@@ -551,7 +559,7 @@ function removeSecretEnvironmentFile(path: string): void {
   try {
     unlinkSync(path);
   } catch {
-    // The file is owner-only and short-lived; a failed cleanup is not fatal.
+    // Why: the file is owner-only and short-lived, so a failed cleanup is not fatal.
   }
 }
 
@@ -570,7 +578,7 @@ function sweepStaleSecretEnvironmentFiles(directory: string, now = Date.now()): 
         unlinkSync(path);
       }
     } catch {
-      // A concurrent run may have removed it already.
+      // Why: a concurrent run may have removed it already.
     }
   }
 }

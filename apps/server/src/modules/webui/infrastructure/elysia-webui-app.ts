@@ -1,3 +1,4 @@
+// Why: this module is infrastructure-only because it is an HTTP/static-serving adapter behind Cloudflare Access; the web UI app itself lives in @klein/webui-api, so there is no domain or application layer to add here.
 import { resolve } from "node:path";
 import { readFile } from "node:fs/promises";
 
@@ -25,15 +26,19 @@ export interface WebUiServer {
 }
 
 const IMMUTABLE_ASSET_CACHE_CONTROL = "public, max-age=31536000, immutable";
-// Never reuse the HTML document: behind Cloudflare Access a cached document can
-// outlive its Access session, leaving the browser to load auth-blocked assets
-// (a blank page) instead of being redirected to the Access login.
+/**
+ * External: Never reuse the HTML document: behind Cloudflare Access a cached document can
+ * outlive its Access session, leaving the browser to load auth-blocked assets
+ * (a blank page) instead of being redirected to the Access login.
+ */
 const HTML_CACHE_CONTROL = "no-store";
 
 export async function createWebUiServerApp(options: WebUiServerOptions) {
-  // Resolve assets from disk on every request. Registering the files that
-  // exist at startup would make every file a rebuild adds return 404 until the
-  // process restarts, even though the SPA entry point already points at it.
+  /**
+   * Why: Resolve assets from disk on every request. Registering the files that
+   * exist at startup would make every file a rebuild adds return 404 until the
+   * process restarts, even though the SPA entry point already points at it.
+   */
   const staticApp = await staticPlugin({
     assets: resolve(options.staticDirectory, "assets"),
     alwaysStatic: false,
@@ -51,8 +56,10 @@ export async function createWebUiServerApp(options: WebUiServerOptions) {
   return createWebUiApp(options)
     .onAfterHandle(({ request, set }) => {
       const { pathname } = new URL(request.url);
-      // Vite fingerprints everything under /assets, so those are immutable.
-      // Everything else (the HTML entry point and SPA routes) must not be stored.
+      /**
+       * External: Vite fingerprints everything under /assets, so those are immutable.
+       * Everything else (the HTML entry point and SPA routes) must not be stored.
+       */
       set.headers["cache-control"] = pathname.startsWith("/assets/")
         ? IMMUTABLE_ASSET_CACHE_CONTROL
         : HTML_CACHE_CONTROL;
@@ -72,8 +79,10 @@ export async function createWebUiServerApp(options: WebUiServerOptions) {
     .get("/", serveIndex)
     .get("/*", async ({ request, set }) => {
       const { pathname } = new URL(request.url);
-      // Unknown API and asset paths stay 404s. Every other GET is an SPA route,
-      // so the client router owns which paths exist.
+      /**
+       * Why: Unknown API and asset paths stay 404s. Every other GET is an SPA route,
+       * so the client router owns which paths exist.
+       */
       if (pathname === "/api" || pathname.startsWith("/api/") || pathname.includes(".")) {
         set.status = 404;
         return { error: "Not found" };
@@ -91,8 +100,10 @@ export async function startWebUi(options: WebUiServerOptions): Promise<WebUiServ
 
   const app = await createWebUiServerApp(options);
 
-  // Elysia enables SO_REUSEPORT by default, which lets a second Klein instance
-  // bind the same port and silently split traffic between old and new builds.
+  /**
+   * External: Elysia enables SO_REUSEPORT by default, which lets a second Klein instance
+   * bind the same port and silently split traffic between old and new builds.
+   */
   app.listen({ hostname: options.host, port: options.port, reusePort: false });
   let tunnel: CloudflareTunnel | undefined;
   try {

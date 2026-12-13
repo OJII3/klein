@@ -1,20 +1,23 @@
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import { writeFileAtomic } from "@shared/atomic-file";
+import { writeFileAtomic } from "@shared/io/atomic-file";
 import {
-  isConversationKey,
-  serializeConversationKey,
-  type ConversationKey,
-} from "@shared/conversation-key";
-import { DISCORD_CHANNEL_SESSION_KEY_PREFIX } from "@shared/discord-channel-session-key";
-import { readJsonRecord } from "@shared/record-file";
-import { isFileNotFound, isRecord } from "@shared/type-guards";
+  isDiscordConversationKey,
+  serializeDiscordConversationKey,
+  type DiscordConversationKey,
+} from "@shared/contracts/discord-conversation-key";
+import type {
+  ChannelSessionState,
+  ChannelSessionStateStore,
+} from "@shared/contracts/channel-session-state";
+import { DISCORD_CHANNEL_SESSION_KEY_PREFIX } from "@shared/kernel/discord-channel-session-key";
+import { japanDateKey, japanLocalParts } from "@shared/kernel/japan-time";
+import { readJsonRecord } from "@shared/io/record-file";
+import { isFileNotFound, isRecord } from "@shared/kernel/type-guards";
 
-export { serializeConversationKey, type ConversationKey };
-
-export function createConversationSessionKey(
-  key: ConversationKey,
+export function createDiscordConversationSessionKey(
+  key: DiscordConversationKey,
   options: {
     readonly accessScope?: string;
     readonly useAccessScope?: boolean;
@@ -25,40 +28,14 @@ export function createConversationSessionKey(
   return options.rotationBucket ? `${sessionKey}:rotation:${options.rotationBucket}` : sessionKey;
 }
 
-export interface ChannelSessionState {
-  readonly conversationKey: ConversationKey;
-  readonly accessScope?: string;
-  /** Last known Discord channel name, persisted so the web UI can label sessions without calling Discord. */
-  readonly channelName?: string;
-  readonly sessionKey: string;
-  readonly lastActivityAt: number | null;
-  readonly lastRotationDate: string;
-  readonly hasActivitySinceRotation: boolean;
-  readonly handoffContext?: string;
-}
-
 export const CHANNEL_ROTATION_IDLE_MS = 60 * 60 * 1_000;
 
-const ROTATION_TIME_ZONE = "Asia/Tokyo";
 const CHANNEL_ROTATION_INTERVAL_HOURS = 4;
-const rotationDateFormatter = new Intl.DateTimeFormat("en-CA", {
-  day: "2-digit",
-  hour: "2-digit",
-  hourCycle: "h23",
-  month: "2-digit",
-  timeZone: ROTATION_TIME_ZONE,
-  year: "numeric",
-});
 
 export function getChannelRotationBucket(timestamp: number): string {
-  const parts = Object.fromEntries(
-    rotationDateFormatter
-      .formatToParts(new Date(timestamp))
-      .map(({ type, value }) => [type, value]),
-  );
-  const hour = Number(parts.hour);
+  const { hour } = japanLocalParts(timestamp);
   const bucketHour = hour - (hour % CHANNEL_ROTATION_INTERVAL_HOURS);
-  return `${parts.year}-${parts.month}-${parts.day}T${String(bucketHour).padStart(2, "0")}`;
+  return `${japanDateKey(timestamp)}T${String(bucketHour).padStart(2, "0")}`;
 }
 
 export function isChannelRotationDue(state: ChannelSessionState, timestamp: number): boolean {
@@ -70,19 +47,9 @@ export function isChannelRotationDue(state: ChannelSessionState, timestamp: numb
   );
 }
 
-export interface ChannelSessionStateStore {
-  readonly getOrCreate: (
-    conversationKey: ConversationKey,
-    rotationBucket: string,
-  ) => Promise<ChannelSessionState>;
-  readonly list: () => Promise<readonly ChannelSessionState[]>;
-  readonly listChannelNames: () => Promise<ReadonlyMap<string, string>>;
-  readonly save: (state: ChannelSessionState) => Promise<void>;
-}
-
 export class FileChannelSessionStateStore implements ChannelSessionStateStore {
   readonly getOrCreate: (
-    conversationKey: ConversationKey,
+    conversationKey: DiscordConversationKey,
     rotationBucket: string,
   ) => Promise<ChannelSessionState>;
   readonly list: () => Promise<readonly ChannelSessionState[]>;
@@ -90,11 +57,14 @@ export class FileChannelSessionStateStore implements ChannelSessionStateStore {
   readonly save: (state: ChannelSessionState) => Promise<void>;
 
   constructor(directory: string) {
-    const getFilePath = (conversationKey: ConversationKey): string =>
-      resolve(directory, `${encodeURIComponent(serializeConversationKey(conversationKey))}.json`);
+    const getFilePath = (conversationKey: DiscordConversationKey): string =>
+      resolve(
+        directory,
+        `${encodeURIComponent(serializeDiscordConversationKey(conversationKey))}.json`,
+      );
 
     this.getOrCreate = async (
-      conversationKey: ConversationKey,
+      conversationKey: DiscordConversationKey,
       rotationBucket: string,
     ): Promise<ChannelSessionState> => {
       const state = await readJsonRecord(getFilePath(conversationKey), (value) =>
@@ -104,7 +74,7 @@ export class FileChannelSessionStateStore implements ChannelSessionStateStore {
 
       return {
         conversationKey,
-        sessionKey: createConversationSessionKey(conversationKey),
+        sessionKey: createDiscordConversationSessionKey(conversationKey),
         lastActivityAt: null,
         lastRotationDate: rotationBucket,
         hasActivitySinceRotation: true,
@@ -151,7 +121,7 @@ export class FileChannelSessionStateStore implements ChannelSessionStateStore {
 function isChannelSessionState(value: unknown): value is ChannelSessionState {
   if (!isRecord(value)) return false;
   return (
-    isConversationKey(value.conversationKey) &&
+    isDiscordConversationKey(value.conversationKey) &&
     typeof value.sessionKey === "string" &&
     value.sessionKey.length > 0 &&
     (value.accessScope === undefined || typeof value.accessScope === "string") &&
@@ -165,7 +135,7 @@ function isChannelSessionState(value: unknown): value is ChannelSessionState {
 
 function parseChannelSessionState(
   value: unknown,
-  expectedKey?: ConversationKey,
+  expectedKey?: DiscordConversationKey,
 ): ChannelSessionState {
   if (!isChannelSessionState(value)) throw new Error("Invalid channel session state");
   if (
@@ -173,7 +143,9 @@ function parseChannelSessionState(
     (value.conversationKey.kind !== expectedKey.kind ||
       value.conversationKey.channelId !== expectedKey.channelId)
   ) {
-    throw new Error(`Invalid channel session state: ${serializeConversationKey(expectedKey)}`);
+    throw new Error(
+      `Invalid channel session state: ${serializeDiscordConversationKey(expectedKey)}`,
+    );
   }
   return value;
 }

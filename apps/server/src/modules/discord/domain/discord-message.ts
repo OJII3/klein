@@ -78,7 +78,7 @@ export function formatDiscordUser(user: DiscordUser): string {
 }
 
 export function formatDiscordReply(reply: DiscordReplyReference): string {
-  const author = reply.author?.displayName ?? "不明なユーザー";
+  const author = reply.author?.displayName ?? "unknown user";
   const content = reply.content?.replaceAll(/\s+/gu, " ").trim() ?? "";
   const preview = Array.from(content).slice(0, DISCORD_REPLY_PREVIEW_LIMIT).join("");
   const truncated = content.length > preview.length ? `${preview}…` : preview;
@@ -88,10 +88,10 @@ export function formatDiscordReply(reply: DiscordReplyReference): string {
 
 export function formatDiscordMessage(message: DiscordMessage): string {
   const replyContext = message.replyTo ? `${formatDiscordReply(message.replyTo)}\n` : "";
-  const content = message.content || "(画像のみ)";
+  const content = message.content || "(image only)";
   const imageContext =
     message.images.length > 0
-      ? `\n[添付画像: ${message.images.map((image) => image.filename).join(", ")}]`
+      ? `\n[Attached images: ${message.images.map((image) => image.filename).join(", ")}]`
       : "";
 
   return `${replyContext}${formatDiscordUser(message.author)}:\n${content}${imageContext}`;
@@ -108,14 +108,14 @@ export function formatDiscordChannelHistoryMessage(
       : message.content;
   const attachmentContext =
     message.attachments.length > 0
-      ? `\n[添付: ${message.attachments
+      ? `\n[Attachment: ${message.attachments
           .map((attachment) => `${attachment.filename} (${attachment.url})`)
           .join(", ")}]`
       : "";
 
   return (
     `[${message.id}] ${message.occurredAt} | ${formatDiscordUser(message.author)} | userId=${message.author.id}\n` +
-    `${content || "(本文なし)"}${attachmentContext}`
+    `${content || "(no text)"}${attachmentContext}`
   );
 }
 

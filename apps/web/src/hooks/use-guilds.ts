@@ -15,7 +15,7 @@ export function useGuilds(active: boolean): ReadonlyMap<string, string> {
         if (!current) return;
         setGuildNames(new Map(response.items.map((item) => [item.guildId, item.name])));
       } catch {
-        // Guild names only label other data, so a failure keeps the raw ids.
+        // Why: Guild names only label other data, so a failure keeps the raw ids.
       }
     })();
 

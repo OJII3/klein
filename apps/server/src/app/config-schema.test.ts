@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { test } from "bun:test";
 import { Check } from "typebox/value";
 
-import { parseJson } from "@shared/type-guards";
+import { parseJson } from "@shared/kernel/type-guards";
 import { ConfigSchema } from "./config-schema";
 
 function createConfig(

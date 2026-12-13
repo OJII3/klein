@@ -1,7 +1,7 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { AuthRequestIntake } from "@modules/auth-requests/application/auth-request-service";
+import type { AuthRequestIntake } from "@modules/auth-requests/ports/auth-request-service";
 import {
   AUTH_REQUEST_CODE_MAX_LENGTH,
   AUTH_REQUEST_MAX_TTL_MINUTES,
@@ -9,7 +9,7 @@ import {
   AUTH_REQUEST_URL_MAX_LENGTH,
   AUTH_REQUEST_VERIFY_MAX_LENGTH,
 } from "@modules/auth-requests/domain/auth-request";
-import type { AccessScope } from "@shared/access";
+import type { AccessScope } from "@shared/kernel/access";
 
 export interface AuthRequestToolDependencies {
   readonly requests: AuthRequestIntake;

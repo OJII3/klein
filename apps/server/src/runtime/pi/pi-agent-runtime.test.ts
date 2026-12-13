@@ -23,14 +23,14 @@ import {
 import pino from "pino";
 import { Type } from "typebox";
 
-import type { AgentEvent } from "@agents/core/agent-event";
+import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { AgentTurnProgress } from "@agents/core/agent-runtime";
 import { TURN_MARKER_CUSTOM_TYPE } from "@agents/core/agent-turn";
-import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@agents/core/worker-result-translation";
+import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@shared/contracts/worker-result-translation";
 import { ImageAnalysisError } from "@agents/core/image-analysis";
 import { resolveProfile } from "@app/profile";
-import { isRecord, parseJson } from "@shared/type-guards";
-import { resolveUserEnvironment } from "@shared/user-environment";
+import { isRecord, parseJson } from "@shared/kernel/type-guards";
+import { resolveUserEnvironment } from "@shared/io/user-environment";
 import { createTempDir } from "../../testing/temp-dir";
 import {
   BACKGROUND_COMPACTION_LEAD_TOKENS,
@@ -1122,7 +1122,6 @@ test("updates requesterId only when a steered message begins its turn", async ()
     ]);
     assert.equal(getRequesterId(), undefined);
 
-    // Steering with an event that has no requester clears requesterId when delivered.
     let notifyEventToolStarted!: () => void;
     let releaseEventTool!: () => void;
     const eventToolStarted = new Promise<void>((resolve) => {

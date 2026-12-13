@@ -13,8 +13,8 @@ import type { Logger } from "pino";
 
 import type { DiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import type { DiscordReactionEvent } from "@modules/discord/domain/discord-reaction";
-import { parseDiscordChannelId } from "@shared/discord-channel-session-key";
-import { isRecord, parseJson } from "@shared/type-guards";
+import { parseDiscordChannelId } from "@shared/kernel/discord-channel-session-key";
+import { isRecord, parseJson } from "@shared/kernel/type-guards";
 import { TURN_CONTEXT_CUSTOM_TYPE } from "./pi-turn-context";
 
 export const DEFAULT_NEGATIVE_FEEDBACK_EMOJIS = ["👎"] as const;
@@ -293,7 +293,7 @@ export class SentMessageSessionIndex {
       return this.byMessageId.get(discordMessageId);
     }
 
-    // Re-read in case another process appended while running.
+    // Why: Re-read in case another process appended while running.
     await this.loadFromDisk();
     return this.byMessageId.get(discordMessageId);
   }
@@ -319,7 +319,9 @@ export class SentMessageSessionIndex {
         if (isSentDiscordMessageRecord(parsed)) {
           this.byMessageId.set(parsed.discordMessageId, parsed);
         }
-      } catch {}
+      } catch {
+        // Why: one malformed index line must not hide the other sent-message records.
+      }
     }
   }
 }
@@ -446,7 +448,9 @@ export class SessionEvalCaseStore {
         if (isEvalFeedbackCase(parsed)) {
           cases.push(parsed);
         }
-      } catch {}
+      } catch {
+        // Why: one malformed case file must not hide the other cases.
+      }
     }
 
     return cases.toSorted(
@@ -510,7 +514,9 @@ export class SessionEvalCaseStore {
       try {
         await readFile(record.sessionFile, "utf8");
         return record.sessionFile;
-      } catch {}
+      } catch {
+        // Why: fall through to the sessions-directory scan when the recorded file is gone.
+      }
     }
 
     const sessionsRoot = join(this.agentDir, "sessions", "conversation");

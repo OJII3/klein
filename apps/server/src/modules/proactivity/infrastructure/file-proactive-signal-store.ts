@@ -1,36 +1,35 @@
-import { readdir } from "node:fs/promises";
-import { resolve } from "node:path";
-
-import type { AccessScope } from "@shared/access";
-import { writeFileAtomic } from "@shared/atomic-file";
-import { readJsonRecord } from "@shared/record-file";
-import { isFileNotFound } from "@shared/type-guards";
+import type { AccessScope } from "@shared/kernel/access";
+import { JsonRecordStore } from "@shared/io/json-file-store";
 
 import type { ProactiveDeliveryMode } from "../domain/proactive-preference";
 import { parseProactiveSignal, type ProactiveSignal } from "../domain/proactive-signal";
 import type { ProactiveSignalStore } from "../ports/proactive-signal-store";
 
 export class FileProactiveSignalStore implements ProactiveSignalStore {
-  private readonly directory: string;
+  private readonly records: JsonRecordStore<ProactiveSignal>;
 
   constructor(directory: string) {
-    this.directory = resolve(directory);
+    this.records = new JsonRecordStore<ProactiveSignal>({
+      directory,
+      parse: parseProactiveSignal,
+      keyOf: (signal) => signal.id,
+    });
   }
 
   async create(signal: ProactiveSignal): Promise<void> {
-    await this.write(signal);
+    await this.records.save(signal);
   }
 
   async update(signal: ProactiveSignal): Promise<void> {
-    await this.write(signal);
+    await this.records.save(signal);
   }
 
   async get(id: string): Promise<ProactiveSignal | undefined> {
-    return readJsonRecord(this.getFilePath(id), parseProactiveSignal);
+    return this.records.get(id);
   }
 
   async findActiveByDedupeKey(dedupeKey: string): Promise<ProactiveSignal | undefined> {
-    const signals = await this.readAll();
+    const signals = await this.records.listAll();
     return signals
       .filter((signal) => signal.dedupeKey === dedupeKey && signal.status !== "expired")
       .toSorted(compareSignals)
@@ -42,7 +41,7 @@ export class FileProactiveSignalStore implements ProactiveSignalStore {
     accessScope: AccessScope,
     mode?: ProactiveDeliveryMode,
   ): Promise<readonly ProactiveSignal[]> {
-    const signals = await this.readAll();
+    const signals = await this.records.listAll();
     return signals
       .filter(
         (signal) =>
@@ -55,11 +54,11 @@ export class FileProactiveSignalStore implements ProactiveSignalStore {
   }
 
   async listAll(): Promise<readonly ProactiveSignal[]> {
-    return (await this.readAll()).toSorted(compareSignals);
+    return (await this.records.listAll()).toSorted(compareSignals);
   }
 
   async listAllQueued(): Promise<readonly ProactiveSignal[]> {
-    const signals = await this.readAll();
+    const signals = await this.records.listAll();
     return signals.filter((signal) => signal.status === "queued").toSorted(compareSignals);
   }
 
@@ -69,8 +68,8 @@ export class FileProactiveSignalStore implements ProactiveSignalStore {
     since: string,
   ): Promise<number> {
     const sinceTime = Date.parse(since);
-    if (!Number.isFinite(sinceTime)) throw new TypeError("集計の開始日時が不正です。");
-    const signals = await this.readAll();
+    if (!Number.isFinite(sinceTime)) throw new TypeError("Invalid aggregation start time.");
+    const signals = await this.records.listAll();
     return signals.filter(
       (signal) =>
         signal.channelId === channelId &&
@@ -79,37 +78,6 @@ export class FileProactiveSignalStore implements ProactiveSignalStore {
         signal.delivery?.surfacedAt !== undefined &&
         Date.parse(signal.delivery.surfacedAt) >= sinceTime,
     ).length;
-  }
-
-  private async readAll(): Promise<ProactiveSignal[]> {
-    const paths = await this.getFiles();
-    const signals = await Promise.all(
-      paths.map((path) => readJsonRecord(path, parseProactiveSignal)),
-    );
-    return signals.filter((signal): signal is ProactiveSignal => signal !== undefined);
-  }
-
-  private async getFiles(): Promise<string[]> {
-    let entries;
-    try {
-      entries = await readdir(this.directory, { withFileTypes: true });
-    } catch (error) {
-      if (isFileNotFound(error)) return [];
-      throw error;
-    }
-
-    return entries
-      .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
-      .map((entry) => resolve(this.directory, entry.name));
-  }
-
-  private async write(signal: ProactiveSignal): Promise<void> {
-    const path = this.getFilePath(signal.id);
-    await writeFileAtomic(path, `${JSON.stringify(signal, null, 2)}\n`);
-  }
-
-  private getFilePath(id: string): string {
-    return resolve(this.directory, `${encodeURIComponent(id)}.json`);
   }
 }
 

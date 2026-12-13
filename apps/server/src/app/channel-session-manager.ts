@@ -3,16 +3,20 @@ import type { Logger } from "pino";
 import type { ConversationAgent } from "@agents/core/conversation-agent";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type { DiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
-import { ownerAccessScope, PUBLIC_ACCESS_SCOPE } from "@shared/access";
+import { ownerAccessScope, PUBLIC_ACCESS_SCOPE } from "@shared/kernel/access";
+import type {
+  ChannelSessionState,
+  ChannelSessionStateStore,
+} from "@shared/contracts/channel-session-state";
+import {
+  serializeDiscordConversationKey,
+  type DiscordConversationKey,
+} from "@shared/contracts/discord-conversation-key";
 import {
   CHANNEL_ROTATION_IDLE_MS,
-  createConversationSessionKey,
+  createDiscordConversationSessionKey,
   getChannelRotationBucket,
   isChannelRotationDue,
-  serializeConversationKey,
-  type ChannelSessionState,
-  type ChannelSessionStateStore,
-  type ConversationKey,
 } from "./channel-session-state-store";
 
 export interface ChannelSessionManagerDependencies<
@@ -21,7 +25,7 @@ export interface ChannelSessionManagerDependencies<
   readonly accessPolicy?: DiscordAccessPolicy;
   readonly channelSessionStateStore?: ChannelSessionStateStore;
   readonly createAgent: (
-    conversationKey: ConversationKey,
+    conversationKey: DiscordConversationKey,
     sessionKey: string,
     handoffContext?: string,
     accessScope?: string,
@@ -41,8 +45,8 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
 
   constructor(private readonly dependencies: ChannelSessionManagerDependencies<TAgent>) {}
 
-  recordInbound(conversationKey: ConversationKey): void {
-    this.latestInboundAt.set(serializeConversationKey(conversationKey), Date.now());
+  recordInbound(conversationKey: DiscordConversationKey): void {
+    this.latestInboundAt.set(serializeDiscordConversationKey(conversationKey), Date.now());
   }
 
   async initialize(): Promise<void> {
@@ -101,10 +105,10 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
   }
 
   runForConversation(
-    conversationKey: ConversationKey,
+    conversationKey: DiscordConversationKey,
     operation: () => Promise<void>,
   ): Promise<void> {
-    const key = serializeConversationKey(conversationKey);
+    const key = serializeDiscordConversationKey(conversationKey);
     const previous = this.channelOperations.get(key) ?? Promise.resolve();
     const current = previous.catch(() => undefined).then(operation);
     const tracked = current.then(
@@ -121,7 +125,7 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
   }
 
   async runTurn(
-    conversationKey: ConversationKey,
+    conversationKey: DiscordConversationKey,
     accessScope: string,
     turn: (agent: TAgent, state: ChannelSessionState) => Promise<void>,
     details: { readonly channelName?: string } = {},
@@ -187,11 +191,11 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
   }
 
   async ensureConversationState(
-    conversationKey: ConversationKey,
+    conversationKey: DiscordConversationKey,
     now: number,
     accessScope?: string,
   ): Promise<ChannelSessionState> {
-    const key = serializeConversationKey(conversationKey);
+    const key = serializeDiscordConversationKey(conversationKey);
     const rotationBucket = getChannelRotationBucket(now);
     const existing = this.dependencies.channelSessionStateStore
       ? await this.dependencies.channelSessionStateStore.getOrCreate(
@@ -216,7 +220,7 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
       conversationKey,
       accessScope,
       ...(existing?.channelName ? { channelName: existing.channelName } : {}),
-      sessionKey: createConversationSessionKey(conversationKey, {
+      sessionKey: createDiscordConversationSessionKey(conversationKey, {
         accessScope,
         useAccessScope: !!this.dependencies.accessPolicy,
       }),
@@ -229,12 +233,12 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
   }
 
   saveConversationState(state: ChannelSessionState): Promise<void> {
-    this.inMemoryChannelStates.set(serializeConversationKey(state.conversationKey), state);
+    this.inMemoryChannelStates.set(serializeDiscordConversationKey(state.conversationKey), state);
     return this.dependencies.channelSessionStateStore?.save(state) ?? Promise.resolve();
   }
 
-  getAgent(conversationKey: ConversationKey, state: ChannelSessionState): Promise<TAgent> {
-    const key = serializeConversationKey(conversationKey);
+  getAgent(conversationKey: DiscordConversationKey, state: ChannelSessionState): Promise<TAgent> {
+    const key = serializeDiscordConversationKey(conversationKey);
     const existing = this.agents.get(key);
     if (existing && this.agentSessionKeys.get(key) === state.sessionKey) return existing;
     if (existing) {
@@ -262,13 +266,13 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
   }
 
   private async resetBlockedConversation(
-    conversationKey: ConversationKey,
+    conversationKey: DiscordConversationKey,
     state: ChannelSessionState,
     now: number,
     agent: TAgent,
   ): Promise<ChannelSessionState> {
     const rotationBucket = getChannelRotationBucket(now);
-    const sessionKey = createConversationSessionKey(conversationKey, {
+    const sessionKey = createDiscordConversationSessionKey(conversationKey, {
       accessScope: state.accessScope,
       useAccessScope: !!this.dependencies.accessPolicy,
       rotationBucket,
@@ -282,7 +286,7 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
     };
     await this.saveConversationState(nextState);
     agent.dispose();
-    const key = serializeConversationKey(conversationKey);
+    const key = serializeDiscordConversationKey(conversationKey);
     this.agents.delete(key);
     this.agentSessionKeys.delete(key);
     this.dependencies.logger.warn(
@@ -293,7 +297,7 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
   }
 
   async rotateConversationIfDue(
-    conversationKey: ConversationKey,
+    conversationKey: DiscordConversationKey,
     state: ChannelSessionState,
     now: number,
   ): Promise<ChannelSessionState> {
@@ -328,7 +332,7 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
       handoffContext,
       hasActivitySinceRotation: false,
       lastRotationDate: rotationBucket,
-      sessionKey: createConversationSessionKey(conversationKey, {
+      sessionKey: createDiscordConversationSessionKey(conversationKey, {
         accessScope: state.accessScope,
         useAccessScope: !!this.dependencies.accessPolicy,
         rotationBucket,
@@ -336,7 +340,7 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
     };
     await this.saveConversationState(nextState);
     agent.dispose();
-    const key = serializeConversationKey(conversationKey);
+    const key = serializeDiscordConversationKey(conversationKey);
     this.agents.delete(key);
     this.agentSessionKeys.delete(key);
     this.dependencies.logger.info(
@@ -347,7 +351,7 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
   }
 
   private async checkIdleChannels(): Promise<void> {
-    let conversations: readonly ConversationKey[];
+    let conversations: readonly DiscordConversationKey[];
     try {
       conversations = this.dependencies.channelSessionStateStore
         ? (await this.dependencies.channelSessionStateStore.list()).map(
@@ -366,7 +370,7 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
       await this.runForConversation(conversationKey, async () => {
         try {
           const now = Date.now();
-          const key = serializeConversationKey(conversationKey);
+          const key = serializeDiscordConversationKey(conversationKey);
           const latestInboundAt = this.latestInboundAt.get(key);
           if (latestInboundAt && now - latestInboundAt < CHANNEL_ROTATION_IDLE_MS) return;
           const state = await this.ensureConversationState(conversationKey, now);

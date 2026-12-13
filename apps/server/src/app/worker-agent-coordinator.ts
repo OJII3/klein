@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { Logger } from "pino";
 
-import type { AgentEvent } from "@agents/core/agent-event";
+import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { AgentFactory, AgentToolContext } from "@agents/core/agent-factory";
 import type { AgentRuntime } from "@agents/core/agent-runtime";
 import type {
@@ -13,12 +13,12 @@ import type {
   WorkerScope,
   WorkerStartInput,
   WorkerStatus,
-} from "@agents/core/worker-agent";
-import type { AccessScope } from "@shared/access";
-import { isSameConversationKey } from "@shared/conversation-key";
+} from "@shared/contracts/worker-control";
+import type { AccessScope } from "@shared/kernel/access";
+import { isSameDiscordConversationKey } from "@shared/contracts/discord-conversation-key";
 import type { WorkerStore } from "./worker-store";
-import type { ConversationKey } from "./channel-session-state-store";
-import type { TaskCoordinator } from "./task-coordinator";
+import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
+import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
 
 export const WORKER_SYSTEM_PROMPT = `You are a worker for a Discord conversation. You work in your own session and never post in the conversation.
 
@@ -67,7 +67,7 @@ export interface WorkerAgentCoordinatorOptions {
   readonly idleCloseMs?: number;
   readonly hasOwnedWatches?: (worker: WorkerReference) => Promise<boolean>;
   readonly createTools: (
-    conversationKey: ConversationKey,
+    conversationKey: DiscordConversationKey,
     accessScope: AccessScope,
     workerId: string,
     toolContext: AgentToolContext,
@@ -78,14 +78,13 @@ export interface WorkerAgentCoordinatorOptions {
 
 interface Worker {
   readonly id: string;
-  readonly conversationKey: ConversationKey;
+  readonly conversationKey: DiscordConversationKey;
   readonly accessScope: AccessScope;
   readonly ownerFeaturesAllowed: boolean;
   readonly prompt: string;
   readonly createdAt: string;
   status: WorkerStatus;
   updatedAt: string;
-  /** Absent until the first prompt runs, so a restored worker does not build a Pi session eagerly. */
   runtime?: AgentRuntime;
   readonly closeAfterResult: boolean;
   lastResult?: WorkerResult;
@@ -93,7 +92,7 @@ interface Worker {
   deliveringResult: boolean;
   queue: Promise<void>;
   pendingPrompts: number;
-  /** Tracks runtime creation and prompt execution (excluding `onResult`), so close/dispose can abort without deadlocking on conversation locks. */
+  /** Why: Tracks runtime creation and prompt execution (excluding `onResult`), so close/dispose can abort without deadlocking on conversation locks. */
   activeExecution?: Promise<void>;
   storageQueue: Promise<void>;
   closed: boolean;
@@ -110,7 +109,6 @@ export class WorkerAgentCoordinator implements WorkerControl {
     this.logger = options.logger.child({ component: "worker-agent-coordinator" });
   }
 
-  /** Restores the workers saved by a previous process. Call once before serving prompts. */
   async load(): Promise<void> {
     for (const stored of await this.options.store.list()) {
       const status: WorkerStatus = stored.status === "running" ? "interrupted" : stored.status;
@@ -139,7 +137,7 @@ export class WorkerAgentCoordinator implements WorkerControl {
   }
 
   /**
-   * Delivers results stored before the restart and resumes one-shot workers whose prompt was
+   * Why: Delivers results stored before the restart and resumes one-shot workers whose prompt was
    * interrupted. Call after `load` and after the conversation sessions are loaded.
    */
   async resumePendingWork(): Promise<void> {
@@ -306,7 +304,6 @@ export class WorkerAgentCoordinator implements WorkerControl {
     return this.disposePromise;
   }
 
-  /** Retries results whose `onResult` failed, once per worker on each cleanup tick. */
   private async retryPendingResultDelivery(): Promise<void> {
     for (const worker of Array.from(this.workers.values())) {
       if (this.disposed || worker.closed) continue;
@@ -363,7 +360,7 @@ export class WorkerAgentCoordinator implements WorkerControl {
 
   private async runPrompt(worker: Worker, text: string): Promise<void> {
     if (worker.closed) return;
-    // A result from the previous prompt must not become this run's result after a crash.
+    // Why: A result from the previous prompt must not become this run's result after a crash.
     worker.lastResult = undefined;
     worker.resultDeliveredAt = undefined;
     worker.status = "running";
@@ -412,7 +409,7 @@ export class WorkerAgentCoordinator implements WorkerControl {
   }
 
   /**
-   * Hands the stored result to the conversation and records the delivery. A failed delivery
+   * Why: Hands the stored result to the conversation and records the delivery. A failed delivery
    * leaves `resultDeliveredAt` unset so a restart and the idle cleanup retry it.
    */
   private async deliverResult(worker: Worker): Promise<boolean> {
@@ -442,7 +439,7 @@ export class WorkerAgentCoordinator implements WorkerControl {
         return false;
       }
 
-      // A new prompt started while the result was in flight; its state replaced the result.
+      // Why: A new prompt started while the result was in flight; its state replaced the result.
       if (worker.lastResult !== result) return true;
 
       worker.resultDeliveredAt = new Date().toISOString();
@@ -580,7 +577,7 @@ export class WorkerAgentCoordinator implements WorkerControl {
 
 function matchesScope(worker: Worker, scope: WorkerScope): boolean {
   return (
-    isSameConversationKey(worker.conversationKey, scope.conversationKey) &&
+    isSameDiscordConversationKey(worker.conversationKey, scope.conversationKey) &&
     worker.accessScope === scope.accessScope
   );
 }

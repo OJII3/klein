@@ -13,6 +13,7 @@ import type {
   SiteLoginPage,
   SiteLoginPageState,
 } from "../ports/site-login-browser";
+import { NodeSha1Hasher } from "../infrastructure/node-sha1-hasher";
 import type { SiteLoginStore } from "../ports/site-login-store";
 import { SiteLoginService, saveSiteLoginFromSecret } from "./site-login-service";
 
@@ -29,6 +30,7 @@ const COOKIE: SiteSessionCookie = {
   sameSite: "Lax",
 };
 const NOW = new Date("2026-01-01T00:00:00.000Z");
+const sha1Hasher = new NodeSha1Hasher();
 
 const loginPage: SiteLoginPageState = {
   url: "https://example.com/login",
@@ -205,7 +207,7 @@ function captureLogger(): { readonly logger: Logger; readonly entries: unknown[]
 test("returns approval-required when no login is saved", async () => {
   const store = new MemoryStore();
   const browser = new FakeBrowser(() => ({ states: [loginPage] }));
-  const service = new SiteLoginService({ logins: store, browser, now: () => NOW });
+  const service = new SiteLoginService({ logins: store, browser, sha1Hasher, now: () => NOW });
 
   const outcome = await service.ensureLogin("123", "example");
 
@@ -225,6 +227,7 @@ test("signs in from an owner-saved login and stores the session", async () => {
   const { logger, entries } = captureLogger();
   const service = new SiteLoginService({
     logins: store,
+    sha1Hasher,
     browser,
     now: () => NOW,
     logger,
@@ -261,7 +264,7 @@ test("reuses a verified session without filling credentials", async () => {
   const store = new MemoryStore();
   store.value = verifiedLogin();
   const browser = new FakeBrowser(() => ({ states: [dashboardPage], cookies: [COOKIE] }));
-  const service = new SiteLoginService({ logins: store, browser, now: () => NOW });
+  const service = new SiteLoginService({ logins: store, browser, sha1Hasher, now: () => NOW });
 
   const outcome = await service.ensureLogin("123", "example");
 
@@ -281,7 +284,7 @@ test("re-signs in once when the saved session expired", async () => {
       ? { states: [expiredPage], cookies: [COOKIE] }
       : { states: [loginPage, dashboardPage], cookies: [COOKIE] },
   );
-  const service = new SiteLoginService({ logins: store, browser, now: () => NOW });
+  const service = new SiteLoginService({ logins: store, browser, sha1Hasher, now: () => NOW });
 
   const outcome = await service.ensureLogin("123", "example");
 
@@ -302,6 +305,7 @@ test("injects a generated TOTP code without returning the secret", async () => {
   const { logger, entries } = captureLogger();
   const service = new SiteLoginService({
     logins: store,
+    sha1Hasher,
     browser,
     now: () => NOW,
     logger,
@@ -312,7 +316,7 @@ test("injects a generated TOTP code without returning the secret", async () => {
   assert.equal(outcome.kind, "authenticated");
   assert.deepEqual(browser.fills, [
     { kind: "credentials", username: USERNAME, password: PASSWORD },
-    { kind: "totp", code: generateTotp(TOTP_SECRET, NOW) },
+    { kind: "totp", code: generateTotp(TOTP_SECRET, NOW, (data) => sha1Hasher.hash(data)) },
   ]);
   assert.equal(JSON.stringify(outcome).includes(TOTP_SECRET), false);
   assert.equal(JSON.stringify(entries).includes(TOTP_SECRET), false);
@@ -324,6 +328,7 @@ test("stops when a verification code is required but no secret is saved", async 
   const browser = new FakeBrowser(() => ({ states: [loginPage, totpPage] }));
   const service = new SiteLoginService({
     logins: store,
+    sha1Hasher,
     browser,
     now: () => NOW,
   });
@@ -347,6 +352,7 @@ test("does not loop when the login is rejected", async () => {
   const browser = new FakeBrowser(() => ({ states: [loginPage] }));
   const service = new SiteLoginService({
     logins: store,
+    sha1Hasher,
     browser,
     now: () => NOW,
   });
@@ -401,6 +407,7 @@ test("keeps browser errors and logs free of saved values", async () => {
   const { logger, entries } = captureLogger();
   const service = new SiteLoginService({
     logins: store,
+    sha1Hasher,
     browser,
     now: () => NOW,
     logger,

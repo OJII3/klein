@@ -6,20 +6,18 @@ import {
   formatJapanDateTime,
   formatSchedule,
   getNextRunAt,
-  MAX_SCHEDULE_INTERVAL_MINUTES,
   resolveSchedule,
-  SCHEDULE_WEEKDAYS,
   type ScheduleInput,
   type StoredSchedule,
 } from "@modules/scheduling/domain/schedule";
+import { RecurringScheduleSchema } from "@modules/scheduling/domain/schedule-schema";
 import type {
   ScheduledTaskAccessScope,
   WatchTask,
 } from "@modules/scheduling/domain/scheduled-task";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
+import { toScheduleToolError } from "./schedule-error";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
-
-const weekdaySchema = Type.Union(SCHEDULE_WEEKDAYS.map((weekday) => Type.Literal(weekday)));
 
 const watchPrioritySchema = Type.Union([Type.Literal("normal"), Type.Literal("urgent")]);
 
@@ -36,21 +34,7 @@ interface WatchGetDetails {
   readonly priority?: "normal" | "urgent";
 }
 
-const recurringScheduleSchema = Type.Union([
-  Type.Object({
-    type: Type.Literal("daily"),
-    time: Type.String({ pattern: "^\\d{2}:\\d{2}$" }),
-  }),
-  Type.Object({
-    type: Type.Literal("weekly"),
-    time: Type.String({ pattern: "^\\d{2}:\\d{2}$" }),
-    weekdays: Type.Array(weekdaySchema, { minItems: 1, uniqueItems: true }),
-  }),
-  Type.Object({
-    type: Type.Literal("every"),
-    minutes: Type.Integer({ minimum: 1, maximum: MAX_SCHEDULE_INTERVAL_MINUTES }),
-  }),
-]);
+const recurringScheduleSchema = RecurringScheduleSchema;
 
 export function createWatchTools(
   store: ScheduledTaskStore,
@@ -86,7 +70,7 @@ export function createWatchTools(
       exposure: "deferred",
       async execute(_toolCallId, params) {
         const now = Date.now();
-        const resolved = resolveSchedule(params.schedule as ScheduleInput, now);
+        const resolved = resolveScheduleForTool(params.schedule, now);
         const watch: WatchTask = {
           kind: "watch",
           id: randomUUID(),
@@ -164,7 +148,7 @@ export function createWatchTools(
 
         const now = Date.now();
         const resolvedSchedule = params.schedule
-          ? resolveSchedule(params.schedule as ScheduleInput, now)
+          ? resolveScheduleForTool(params.schedule, now)
           : undefined;
         const enabled = params.enabled ?? current.enabled;
         const script = params.script?.trim() ?? current.script;
@@ -375,8 +359,21 @@ function formatWatchDetails(watch: WatchTask): string {
   ].join("\n");
 }
 
+function resolveScheduleForTool(schedule: ScheduleInput, now: number) {
+  try {
+    return resolveSchedule(schedule, now);
+  } catch (error) {
+    throw toScheduleToolError(error);
+  }
+}
+
 function requireNextRunAt(schedule: StoredSchedule, now: number): string {
-  const nextRunAt = getNextRunAt(schedule, now);
+  let nextRunAt: string | undefined;
+  try {
+    nextRunAt = getNextRunAt(schedule, now);
+  } catch (error) {
+    throw toScheduleToolError(error);
+  }
   if (!nextRunAt) throw new Error("Could not compute the next run time for the watch.");
   return nextRunAt;
 }

@@ -2,23 +2,23 @@ import { randomUUID } from "node:crypto";
 import { link, mkdir, readdir, unlink, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import type { AgentEvent, AgentEventContent } from "@agents/core/agent-event";
+import type { AgentEvent, AgentEventContent } from "@shared/contracts/agent-event";
 import type {
   DiscordImageAttachment,
   DiscordMessage,
   DiscordReplyReference,
   DiscordUser,
 } from "@modules/discord/domain/discord-message";
-import { parseAccessScope, type AccessScope } from "@shared/access";
-import { writeFileAtomic } from "@shared/atomic-file";
+import { parseAccessScope, type AccessScope } from "@shared/kernel/access";
+import { writeFileAtomic } from "@shared/io/atomic-file";
 import {
-  isConversationKey,
-  isSameConversationKey,
-  serializeConversationKey,
-  type ConversationKey,
-} from "@shared/conversation-key";
-import { readJsonRecord } from "@shared/record-file";
-import { getErrorCode, isFileNotFound, isRecord } from "@shared/type-guards";
+  isDiscordConversationKey,
+  isSameDiscordConversationKey,
+  serializeDiscordConversationKey,
+  type DiscordConversationKey,
+} from "@shared/contracts/discord-conversation-key";
+import { readJsonRecord } from "@shared/io/record-file";
+import { getErrorCode, isFileNotFound, isRecord } from "@shared/kernel/type-guards";
 
 export type InboxItemStatus = "pending" | "claimed" | "done" | "interrupted" | "failed";
 
@@ -26,7 +26,7 @@ export type InboxItemOutcome = "done" | "interrupted" | "failed";
 
 interface InboxItemBase {
   readonly id: string;
-  readonly conversationKey: ConversationKey;
+  readonly conversationKey: DiscordConversationKey;
   readonly accessScope?: AccessScope;
   readonly enqueuedAt: string;
   readonly status: InboxItemStatus;
@@ -38,7 +38,7 @@ interface InboxItemBase {
 
 interface NewInboxItemBase {
   readonly id: string;
-  readonly conversationKey: ConversationKey;
+  readonly conversationKey: DiscordConversationKey;
   readonly accessScope?: AccessScope;
   readonly enqueuedAt: string;
 }
@@ -53,10 +53,10 @@ export type NewInboxItem =
 
 export interface ConversationInboxStore {
   enqueue(item: NewInboxItem): Promise<boolean>;
-  claimNext(conversationKey: ConversationKey): Promise<InboxItem | undefined>;
+  claimNext(conversationKey: DiscordConversationKey): Promise<InboxItem | undefined>;
   finish(item: InboxItem, outcome: InboxItemOutcome, error?: string): Promise<void>;
   recoverClaims(): Promise<number>;
-  listPendingConversations(): Promise<readonly ConversationKey[]>;
+  listPendingConversations(): Promise<readonly DiscordConversationKey[]>;
 }
 
 export class ConversationInbox implements ConversationInboxStore {
@@ -84,7 +84,7 @@ export class ConversationInbox implements ConversationInboxStore {
     }
   }
 
-  async claimNext(conversationKey: ConversationKey): Promise<InboxItem | undefined> {
+  async claimNext(conversationKey: DiscordConversationKey): Promise<InboxItem | undefined> {
     const pending = (await this.readConversation(conversationKey))
       .filter((item) => item.status === "pending")
       .toSorted(compareItems);
@@ -118,12 +118,15 @@ export class ConversationInbox implements ConversationInboxStore {
     return claimed.length;
   }
 
-  async listPendingConversations(): Promise<readonly ConversationKey[]> {
-    const conversations = new Map<string, ConversationKey>();
+  async listPendingConversations(): Promise<readonly DiscordConversationKey[]> {
+    const conversations = new Map<string, DiscordConversationKey>();
     const items = await this.readAll();
     for (const item of items) {
       if (item.status !== "pending") continue;
-      conversations.set(serializeConversationKey(item.conversationKey), item.conversationKey);
+      conversations.set(
+        serializeDiscordConversationKey(item.conversationKey),
+        item.conversationKey,
+      );
     }
     return [...conversations]
       .toSorted(([left], [right]) => left.localeCompare(right))
@@ -167,9 +170,13 @@ export class ConversationInbox implements ConversationInboxStore {
     return items.filter((item): item is InboxItem => item !== undefined);
   }
 
-  private async readConversation(conversationKey: ConversationKey): Promise<readonly InboxItem[]> {
+  private async readConversation(
+    conversationKey: DiscordConversationKey,
+  ): Promise<readonly InboxItem[]> {
     const items = await this.readDirectory(this.getConversationDirectory(conversationKey));
-    return items.filter((item) => isSameConversationKey(item.conversationKey, conversationKey));
+    return items.filter((item) =>
+      isSameDiscordConversationKey(item.conversationKey, conversationKey),
+    );
   }
 
   private async readItem(path: string): Promise<InboxItem | undefined> {
@@ -181,14 +188,14 @@ export class ConversationInbox implements ConversationInboxStore {
     await writeFileAtomic(targetPath, serializeItem(item));
   }
 
-  private getConversationDirectory(conversationKey: ConversationKey): string {
+  private getConversationDirectory(conversationKey: DiscordConversationKey): string {
     return resolve(
       this.inboxDirectory,
-      encodeURIComponent(serializeConversationKey(conversationKey)),
+      encodeURIComponent(serializeDiscordConversationKey(conversationKey)),
     );
   }
 
-  private getItemPath(conversationKey: ConversationKey, id: string): string {
+  private getItemPath(conversationKey: DiscordConversationKey, id: string): string {
     return resolve(
       this.getConversationDirectory(conversationKey),
       `${encodeURIComponent(id)}.json`,
@@ -225,7 +232,7 @@ function hasInboxItemFields(value: Record<string, unknown>): boolean {
   return (
     typeof value.id === "string" &&
     value.id.length > 0 &&
-    isConversationKey(value.conversationKey) &&
+    isDiscordConversationKey(value.conversationKey) &&
     (value.accessScope === undefined || parseAccessScope(value.accessScope) !== undefined) &&
     typeof value.enqueuedAt === "string" &&
     value.enqueuedAt.length > 0 &&

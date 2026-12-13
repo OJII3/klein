@@ -1,12 +1,13 @@
 import { parseCodingSessionRef } from "../domain/coding-session";
-import type { CodingBackend } from "../ports/coding-backend";
+import type {
+  CodingBackend,
+  CodingBackendLookup,
+  ResolvedCodingSession,
+} from "../ports/coding-backend";
 
-export interface ResolvedCodingSession {
-  readonly backend: CodingBackend;
-  readonly sessionId: string;
-}
+export type { ResolvedCodingSession } from "../ports/coding-backend";
 
-export class CodingBackendRegistry {
+export class CodingBackendRegistry implements CodingBackendLookup {
   private readonly backends: ReadonlyMap<string, CodingBackend>;
   readonly defaultId: string;
 

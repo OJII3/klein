@@ -1,12 +1,12 @@
 import type { Logger } from "pino";
 
-import type { AgentEvent } from "@agents/core/agent-event";
-import type { ConversationKey } from "@app/channel-session-state-store";
+import type { AgentEvent } from "@shared/contracts/agent-event";
+import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
 import type { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import { ownerAccessScope, type AccessScope } from "@shared/access";
+import { ownerAccessScope, type AccessScope } from "@shared/kernel/access";
 
-import { japanDateKey, parseJapanTime } from "../domain/japan-time";
+import { japanDateKey, parseJapanTime } from "@shared/kernel/japan-time";
 import { markProactiveCheckInDelivered } from "../domain/proactive-check-in-state";
 import { dueCheckInSlots } from "../domain/proactive-check-in-schedule";
 import type { CheckInClock } from "../ports/check-in-clock";
@@ -19,7 +19,7 @@ export interface BotSelfChannel {
 }
 
 export interface ProactiveCheckInPrompt {
-  readonly conversationKey: ConversationKey;
+  readonly conversationKey: DiscordConversationKey;
   readonly accessScope: AccessScope;
   readonly event: AgentEvent;
 }

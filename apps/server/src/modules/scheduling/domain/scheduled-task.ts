@@ -1,5 +1,5 @@
-import { parseAccessScope, type AccessScope } from "@shared/access";
-import { isRecord } from "@shared/type-guards";
+import { parseAccessScope, type AccessScope } from "@shared/kernel/access";
+import { isRecord } from "@shared/kernel/type-guards";
 
 import { isRecurringSchedule, parseStoredSchedule, type StoredSchedule } from "./schedule";
 
@@ -19,11 +19,8 @@ interface ScheduledTaskBase {
 export interface ReminderTask extends ScheduledTaskBase {
   readonly kind: "reminder";
   readonly message: string;
-  /** The worker producing this occurrence's notification, until its result is recorded. */
   readonly runningWorkerId?: string;
-  /** Worker starts for this occurrence, including a start that threw. */
   readonly attempts?: number;
-  /** Why the last worker start or worker lifetime failed. */
   readonly lastError?: string;
 }
 
@@ -34,28 +31,41 @@ export interface WatchTask extends ScheduledTaskBase {
   readonly args: readonly string[];
   readonly message: string;
   /**
-   * How urgently the wake should reach the conversation. Older saved watches
+   * Format: How urgently the wake should reach the conversation. Older saved watches
    * without this field are read as "normal".
    */
   readonly priority?: WatchPriority;
   /**
-   * The worker that registered the watch. Its wake goes to that worker
+   * Why: The worker that registered the watch. Its wake goes to that worker
    * session instead of the conversation session.
    */
   readonly ownerWorkerId?: string;
   readonly enabled: boolean;
   readonly state?: Readonly<Record<string, unknown>>;
-  /** Check health: whether the script's last run succeeded. */
   readonly lastCheckedAt?: string;
   readonly lastTriggeredAt?: string;
   readonly lastStatus?: WatchStatus;
   readonly lastError?: string;
   readonly consecutiveFailures: number;
-  /** Delivery health: whether the last wake reached its recipient. */
   readonly lastDeliveryAt?: string;
   readonly lastDeliveryStatus?: WatchStatus;
   readonly lastDeliveryError?: string;
   readonly consecutiveDeliveryFailures?: number;
+}
+
+export type ScheduledTaskErrorCode =
+  | "invalid_stored_task_format"
+  | "invalid_stored_task"
+  | "invalid_stored_reminder"
+  | "invalid_stored_watch"
+  | "invalid_task_kind";
+
+// Format: domain errors carry only a machine-readable code; callers render English messages.
+export class ScheduledTaskError extends Error {
+  constructor(readonly code: ScheduledTaskErrorCode) {
+    super(code);
+    this.name = "ScheduledTaskError";
+  }
 }
 
 export type ScheduledTask = ReminderTask | WatchTask;
@@ -68,7 +78,7 @@ export function parseScheduledTask(value: unknown): ScheduledTask {
     "sessionKey" in value ||
     "ownerFeaturesAllowed" in value
   ) {
-    throw new Error("スケジュールの保存形式が不正です。旧形式には対応していません。");
+    throw new ScheduledTaskError("invalid_stored_task_format");
   }
 
   const { id, channelId, createdAt, nextRunAt, kind } = value;
@@ -85,7 +95,7 @@ export function parseScheduledTask(value: unknown): ScheduledTask {
     typeof nextRunAt !== "string" ||
     !Number.isFinite(Date.parse(nextRunAt))
   ) {
-    throw new Error("スケジュールの保存内容が不正です。");
+    throw new ScheduledTaskError("invalid_stored_task");
   }
 
   const schedule = parseStoredSchedule(value.schedule);
@@ -100,7 +110,7 @@ export function parseScheduledTask(value: unknown): ScheduledTask {
         (typeof attempts !== "number" || !Number.isInteger(attempts) || attempts < 0)) ||
       (lastError !== undefined && (typeof lastError !== "string" || lastError.length === 0))
     ) {
-      throw new Error("リマインダーの保存内容が不正です。");
+      throw new ScheduledTaskError("invalid_stored_reminder");
     }
     return {
       kind: "reminder",
@@ -174,7 +184,7 @@ export function parseScheduledTask(value: unknown): ScheduledTask {
           !Number.isInteger(consecutiveDeliveryFailures) ||
           consecutiveDeliveryFailures < 0))
     ) {
-      throw new Error("watch 設定の保存内容が不正です。");
+      throw new ScheduledTaskError("invalid_stored_watch");
     }
     return {
       kind: "watch",
@@ -204,7 +214,7 @@ export function parseScheduledTask(value: unknown): ScheduledTask {
     };
   }
 
-  throw new Error("スケジュールの種類が不正です。");
+  throw new ScheduledTaskError("invalid_task_kind");
 }
 
 function isStringArray(value: unknown): value is string[] {

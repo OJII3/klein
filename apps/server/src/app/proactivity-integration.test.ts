@@ -6,14 +6,14 @@ import pino from "pino";
 import type { AgentFactory } from "@agents/core/agent-factory";
 import type { AgentRuntime } from "@agents/core/agent-runtime";
 import type { AgentTurn } from "@agents/core/agent-turn";
-import type { WorkerControl } from "@agents/core/worker-agent";
+import type { WorkerControl } from "@shared/contracts/worker-control";
 import { DiscordAgent } from "@agents/discord/discord-agent";
-import { InMemoryScheduledTaskStore } from "@agents/testing/test-stubs";
+import { InMemoryScheduledTaskStore } from "../testing/test-stubs";
 import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import type { DiscordMessage } from "@modules/discord/domain/discord-message";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import type { InitiativeGoalResult } from "@modules/initiative/application/initiative-coordinator";
+import type { InitiativeGoalResult } from "@modules/initiative/ports/initiative-operations";
 import type { InitiativeGoal } from "@modules/initiative/domain/initiative-goal";
 import { ProactiveCoordinator } from "@modules/proactivity/application/proactive-coordinator";
 import type { FollowUp } from "@modules/proactivity/domain/follow-up";
@@ -23,9 +23,9 @@ import { FileProactivePreferenceStore } from "@modules/proactivity/infrastructur
 import { FileProactiveSignalStore } from "@modules/proactivity/infrastructure/file-proactive-signal-store";
 import { MemoryInbox } from "../testing/memory-inbox";
 import { createTempDir } from "../testing/temp-dir";
-import { parseAccessScope } from "@shared/access";
+import { parseAccessScope } from "@shared/kernel/access";
 import { AgentCoordinator, type AgentCoordinatorDependencies } from "./agent-coordinator";
-import { TaskCoordinator } from "./task-coordinator";
+import { TaskCoordinator } from "@shared/contracts/task-coordinator";
 
 const NOW = Date.parse("2026-11-20T01:00:00.000Z");
 

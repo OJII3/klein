@@ -6,13 +6,15 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { join } from "node:path";
 import test from "node:test";
 
-import { ensureBrowserDisplay } from "../../runtime/browser/display";
+import { BrowserDisplayManager } from "../../runtime/browser/display";
 import { createAgentBrowserEnvironment } from "../../runtime/pi/agent-browser-mcp";
 import { createTempDir } from "../../testing/temp-dir";
 import { generateTotp } from "./domain/site-login";
 import { SiteLoginService, saveSiteLoginFromSecret } from "./application/site-login-service";
 import { CdpSiteLoginBrowser } from "./infrastructure/cdp-site-login-browser";
 import { FileSiteLoginStore } from "./infrastructure/file-site-login-store";
+import { NodeSha1Hasher } from "./infrastructure/node-sha1-hasher";
+import { SecretCipher, secretKeyPath } from "@modules/secrets/infrastructure/secret-cipher";
 
 const USERNAME = "alice@example.test";
 const PASSWORD = "correct horse battery staple";
@@ -104,7 +106,7 @@ async function createBrowserOptions(
   directory: string,
   userId: string,
 ): Promise<ConstructorParameters<typeof CdpSiteLoginBrowser>[0]> {
-  const { display } = await ensureBrowserDisplay({
+  const { display } = await new BrowserDisplayManager().ensure({
     logFile: join(directory, "browser-display.log"),
   });
   return {
@@ -118,7 +120,8 @@ async function createService(
   now?: Date,
 ): Promise<SiteLoginService> {
   return new SiteLoginService({
-    logins: new FileSiteLoginStore(agentDir),
+    logins: new FileSiteLoginStore(agentDir, new SecretCipher(secretKeyPath(agentDir))),
+    sha1Hasher: new NodeSha1Hasher(),
     browser: new CdpSiteLoginBrowser(browserOptions),
     ...(now ? { now: () => now } : {}),
   });
@@ -131,7 +134,7 @@ async function saveLogin(
   options: { readonly verifyUrl?: string; readonly totpSecret?: string },
 ): Promise<void> {
   const saved = await saveSiteLoginFromSecret(
-    new FileSiteLoginStore(agentDir),
+    new FileSiteLoginStore(agentDir, new SecretCipher(secretKeyPath(agentDir))),
     "123",
     "mock-site",
     {
@@ -202,7 +205,9 @@ async function startMockSite(options: MockSiteOptions): Promise<MockSite> {
     if (request.method === "POST" && url.pathname === "/login/otp") {
       const body = new URLSearchParams(await readBody(request));
       const pendingId = cookieValue(request, "pending");
-      const expected = generateTotp(options.totpSecret ?? "", options.now());
+      const expected = generateTotp(options.totpSecret ?? "", options.now(), (data) =>
+        new NodeSha1Hasher().hash(data),
+      );
       if (!pendingId || !pending.has(pendingId) || body.get("otp") !== expected) {
         sendTotpForm(response, 401);
         return;

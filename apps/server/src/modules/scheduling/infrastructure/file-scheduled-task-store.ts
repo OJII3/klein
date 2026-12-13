@@ -1,9 +1,4 @@
-import { mkdir, readdir, rm } from "node:fs/promises";
-import { resolve } from "node:path";
-
-import { writeFileAtomic } from "@shared/atomic-file";
-import { readJsonRecord } from "@shared/record-file";
-import { isFileNotFound } from "@shared/type-guards";
+import { JsonRecordStore } from "@shared/io/json-file-store";
 
 import {
   parseScheduledTask,
@@ -14,15 +9,22 @@ import {
 import type { ScheduledTaskStore } from "../ports/scheduled-task-store";
 
 export class FileScheduledTaskStore implements ScheduledTaskStore {
-  constructor(private readonly directory: string) {}
+  private readonly records: JsonRecordStore<ScheduledTask>;
+
+  constructor(directory: string) {
+    this.records = new JsonRecordStore<ScheduledTask>({
+      directory,
+      parse: parseScheduledTask,
+      keyOf: (task) => task.id,
+    });
+  }
 
   async create(task: ScheduledTask): Promise<void> {
-    await mkdir(this.directory, { recursive: true });
-    await this.write(task);
+    await this.records.save(task);
   }
 
   async listDue(now: number): Promise<readonly ScheduledTask[]> {
-    const tasks = await this.readAll();
+    const tasks = await this.records.listAll();
     return tasks
       .filter((task) => task.kind !== "watch" || task.enabled)
       .filter((task) => Date.parse(task.nextRunAt) <= now)
@@ -49,7 +51,7 @@ export class FileScheduledTaskStore implements ScheduledTaskStore {
     channelId: string,
     accessScope: ScheduledTask["accessScope"],
   ): Promise<readonly ScheduledTask[]> {
-    const tasks = await this.readAll();
+    const tasks = await this.records.listAll();
     return tasks
       .filter(
         (task) =>
@@ -64,46 +66,15 @@ export class FileScheduledTaskStore implements ScheduledTaskStore {
     accessScope: ScheduledTask["accessScope"],
     taskId: string,
   ): Promise<boolean> {
-    const path = this.getFilePath(taskId);
-    const task = await readJsonRecord(path, parseScheduledTask);
+    const task = await this.records.get(taskId);
     if (task === undefined) return false;
     if (task.kind !== kind || task.channelId !== channelId || task.accessScope !== accessScope) {
       return false;
     }
-    await rm(path);
-    return true;
+    return this.records.delete(taskId);
   }
 
   async update(task: ScheduledTask): Promise<void> {
-    await this.write(task);
-  }
-
-  private async readAll(): Promise<ScheduledTask[]> {
-    const paths = await this.getFiles();
-    const tasks = await Promise.all(paths.map((path) => readJsonRecord(path, parseScheduledTask)));
-    return tasks.filter((task): task is ScheduledTask => task !== undefined);
-  }
-
-  private async getFiles(): Promise<string[]> {
-    let entries;
-    try {
-      entries = await readdir(this.directory, { withFileTypes: true });
-    } catch (error) {
-      if (isFileNotFound(error)) return [];
-      throw error;
-    }
-
-    return entries
-      .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
-      .map((entry) => resolve(this.directory, entry.name));
-  }
-
-  private async write(task: ScheduledTask): Promise<void> {
-    const path = this.getFilePath(task.id);
-    await writeFileAtomic(path, `${JSON.stringify(task, null, 2)}\n`);
-  }
-
-  private getFilePath(taskId: string): string {
-    return resolve(this.directory, `${encodeURIComponent(taskId)}.json`);
+    await this.records.save(task);
   }
 }

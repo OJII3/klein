@@ -1,9 +1,7 @@
 import { Type } from "typebox";
-import { Check, Errors } from "typebox/value";
 
-import { parseAccessScope } from "@shared/access";
-import { writeFileAtomic } from "@shared/atomic-file";
-import { readJsonRecord } from "@shared/record-file";
+import { parseAccessScope } from "@shared/kernel/access";
+import { JsonFileStore } from "@shared/io/json-file-store";
 
 import {
   SECRET_ENVIRONMENT_ALIAS_PATTERN,
@@ -52,54 +50,46 @@ const fileSchema = Type.Object(
   { additionalProperties: false },
 );
 
-/** A single owner-only file of pending requests; it never contains a secret value. */
+/** Security: A single owner-only file of pending requests; it never contains a secret value. */
 export class FileSecretRequestStore implements SecretRequestStore {
-  private requests = new Map<string, SecretRequest>();
-  private writeQueue: Promise<void> = Promise.resolve();
+  private readonly store: JsonFileStore<Map<string, SecretRequest>, typeof fileSchema>;
 
-  constructor(private readonly filePath: string) {}
+  constructor(filePath: string) {
+    this.store = new JsonFileStore<Map<string, SecretRequest>, typeof fileSchema>({
+      path: filePath,
+      schema: fileSchema,
+      label: "Secret requests",
+      initial: () => new Map(),
+      parse: (value) => {
+        const requests = value.requests.flatMap((request) => {
+          const accessScope = parseAccessScope(request.accessScope);
+          return accessScope ? [{ ...request, accessScope }] : [];
+        });
+        return new Map(requests.map((request) => [request.requestId, request]));
+      },
+      serialize: (requests) => ({ requests: [...requests.values()] }),
+      writeOptions: { mode: 0o600, directoryMode: 0o700 },
+    });
+  }
 
   async load(): Promise<void> {
-    const requests = await readJsonRecord(this.filePath, (value) => {
-      if (!Check(fileSchema, value)) {
-        const errors = Errors(fileSchema, value)
-          .slice(0, 5)
-          .map((error) => `${error.instancePath || "$"}: ${error.message}`)
-          .join("; ");
-        throw new Error(`Secret requests are invalid: ${this.filePath}. ${errors}`);
-      }
-      return value.requests.flatMap((request) => {
-        const accessScope = parseAccessScope(request.accessScope);
-        return accessScope ? [{ ...request, accessScope }] : [];
-      });
-    });
-    this.requests = new Map((requests ?? []).map((request) => [request.requestId, request]));
+    await this.store.load();
   }
 
   list(): readonly SecretRequest[] {
-    return [...this.requests.values()];
+    return [...this.store.getState().values()];
   }
 
   async save(request: SecretRequest): Promise<void> {
-    this.requests.set(request.requestId, request);
-    await this.persistQueued();
+    await this.store.update((requests) => {
+      requests.set(request.requestId, request);
+    });
   }
 
   async remove(requestId: string): Promise<void> {
-    if (!this.requests.delete(requestId)) return;
-    await this.persistQueued();
-  }
-
-  private persistQueued(): Promise<void> {
-    this.writeQueue = this.writeQueue.catch(() => undefined).then(() => this.persist());
-    return this.writeQueue;
-  }
-
-  private async persist(): Promise<void> {
-    await writeFileAtomic(
-      this.filePath,
-      `${JSON.stringify({ requests: this.list() }, undefined, 2)}\n`,
-      { mode: 0o600, directoryMode: 0o700 },
-    );
+    if (!this.store.getState().has(requestId)) return;
+    await this.store.update((requests) => {
+      requests.delete(requestId);
+    });
   }
 }

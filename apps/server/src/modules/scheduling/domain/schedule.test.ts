@@ -14,7 +14,10 @@ test("resolves relative schedules to a single absolute run", () => {
     schedule: { type: "once", at: "2026-10-14T01:30:00.000Z" },
     nextRunAt: "2026-10-14T01:30:00.000Z",
   });
-  assert.throws(() => resolveSchedule({ type: "after", minutes: 0 }, now), /1分以上/u);
+  assert.throws(
+    () => resolveSchedule({ type: "after", minutes: 0 }, now),
+    /relative_minutes_too_small/u,
+  );
 });
 
 test("converts one-time JST date and time to an absolute timestamp", () => {
@@ -29,7 +32,7 @@ test("converts one-time JST date and time to an absolute timestamp", () => {
         { type: "at", date: "2026-10-14", time: "09:30" },
         Date.parse("2026-10-14T00:30:00.000Z"),
       ),
-    /未来/u,
+    /datetime_in_past/u,
   );
 });
 
@@ -78,15 +81,15 @@ test("rejects intervals that would overflow a Date", () => {
   const now = Date.parse("2026-10-14T00:00:00.000Z");
   assert.throws(
     () => resolveSchedule({ type: "every", minutes: MAX_SCHEDULE_INTERVAL_MINUTES + 1 }, now),
-    /1年以内/u,
+    /interval_too_large/u,
   );
   assert.throws(
     () => resolveSchedule({ type: "after", minutes: MAX_SCHEDULE_INTERVAL_MINUTES + 1 }, now),
-    /1年以内/u,
+    /relative_minutes_too_large/u,
   );
   assert.throws(
     () => parseStoredSchedule({ type: "every", minutes: MAX_SCHEDULE_INTERVAL_MINUTES + 1 }),
-    /1年以内/u,
+    /interval_too_large/u,
   );
 });
 
@@ -99,10 +102,10 @@ test("parses only the new stored schedule shape", () => {
     type: "once",
     at: "2026-10-14T00:00:00.000Z",
   });
-  assert.throws(() => parseStoredSchedule({ type: "after", minutes: 5 }), /種類/u);
-  assert.throws(() => parseStoredSchedule({ type: "daily", time: "25:00" }), /時刻/u);
+  assert.throws(() => parseStoredSchedule({ type: "after", minutes: 5 }), /invalid_schedule_type/u);
+  assert.throws(() => parseStoredSchedule({ type: "daily", time: "25:00" }), /invalid_time/u);
   assert.throws(
     () => parseStoredSchedule({ type: "weekly", time: "09:00", weekdays: [] }),
-    /曜日/u,
+    /weekly_weekdays_required/u,
   );
 });

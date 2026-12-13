@@ -25,7 +25,7 @@ test("parses a valid goal", () => {
 test("rejects a goal with an invalid status", () => {
   assert.throws(
     () => parseInitiativeGoal({ ...makeGoal(), status: "pending" }),
-    /Goal の保存内容が不正です/u,
+    /invalid_stored_goal/u,
   );
 });
 
@@ -36,7 +36,7 @@ test("rejects a goal whose expiry is before its due time", () => {
         ...makeGoal(),
         expiresAt: "2026-11-22T11:00:00+09:00",
       }),
-    /Goal の保存内容が不正です/u,
+    /invalid_stored_goal/u,
   );
 });
 

@@ -7,10 +7,9 @@ import test from "node:test";
 
 import { createTempDir } from "../../testing/temp-dir";
 import {
+  BrowserDisplayManager,
   displaySocketPath,
-  ensureBrowserDisplay,
   isDisplaySocketLive,
-  startBrowserDisplay,
   type SpawnXvfb,
 } from "./display";
 
@@ -53,7 +52,7 @@ test("skips a stale socket and provisions the next free display number", async (
   const children: ChildProcess[] = [];
   const servers: Server[] = [];
   const spawnArguments: string[][] = [];
-  const display = await startBrowserDisplay({
+  const display = await new BrowserDisplayManager().start({
     socketDirectory,
     firstDisplayNumber: 98,
     logFile: join(temp.path, "browser-display.log"),
@@ -91,12 +90,13 @@ test("drops the memoized display when its Xvfb process exits", async () => {
     spawnXvfb: createFakeSpawn(socketDirectory, children, servers, spawnArguments),
   };
 
-  assert.equal((await ensureBrowserDisplay(options)).display, ":200");
+  const manager = new BrowserDisplayManager();
+  assert.equal((await manager.ensure(options)).display, ":200");
   const firstChild = children[0];
   assert.ok(firstChild);
   firstChild.kill("SIGKILL");
   await waitForExit(firstChild);
-  assert.equal((await ensureBrowserDisplay(options)).display, ":201");
+  assert.equal((await manager.ensure(options)).display, ":201");
 
   try {
     assert.deepEqual(

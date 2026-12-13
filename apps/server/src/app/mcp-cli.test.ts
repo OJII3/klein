@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 
-import { isRecord, parseJson } from "@shared/type-guards";
+import { isRecord, parseJson } from "@shared/kernel/type-guards";
 import { runMcpCommand } from "./mcp-cli";
 import { createTempDir } from "../testing/temp-dir";
 
@@ -29,11 +29,6 @@ function json(response: ServerResponse, status: number, body: unknown): void {
   response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
 }
 
-/**
- * An MCP server that answers 401 until it receives the token its authorization server issues, plus
- * the authorization server itself (protected resource metadata, authorization server metadata,
- * authorization and token endpoints) on the same origin.
- */
 async function startOAuthMcpServer(): Promise<OAuthMcpServer> {
   let origin = "";
   const handleRequest = async (
@@ -195,7 +190,6 @@ async function withWorkspace(
   }
 }
 
-/** Follow the authorization endpoint's redirect to the loopback callback, as the browser would. */
 async function visitAuthorizationUrl(authorizationUrl: string): Promise<string> {
   const authorization = await fetch(authorizationUrl, { redirect: "manual" });
   const redirectUrl = authorization.headers.get("location");

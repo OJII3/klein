@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 
 import type { Logger } from "pino";
 
-import { getErrorCode, isFileNotFound } from "@shared/type-guards";
+import { getErrorCode, isFileNotFound } from "@shared/kernel/type-guards";
 
 const LEGACY_DIRECTORIES = [
   "channel-sessions",
@@ -31,12 +31,11 @@ export interface StateMigrationOptions {
   readonly agentDir: string;
   readonly stateDir: string;
   readonly logger: StateMigrationLogger;
-  /** State directories that only move when the caller knows they use the default path. */
   readonly extraDirectories?: readonly string[];
 }
 
 /**
- * Moves mutable runtime state from `agentDir` to `stateDir` once. Pi sessions, credentials and
+ * Why: Moves mutable runtime state from `agentDir` to `stateDir` once. Pi sessions, credentials and
  * user environments stay in `agentDir`; only the paths listed here move.
  */
 export async function migrateStateDirectories({
@@ -92,8 +91,10 @@ async function movePath(kind: LegacyKind, source: string, target: string): Promi
     if (getErrorCode(error) !== "EXDEV") throw error;
   }
 
-  // A custom stateDir can sit on another filesystem. Copy to a staging path first so a crash
-  // never leaves a partial copy at the destination where the legacy path would hide it.
+  /**
+   * Why: A custom stateDir can sit on another filesystem. Copy to a staging path first so a crash
+   * never leaves a partial copy at the destination where the legacy path would hide it.
+   */
   const staging = `${target}.migrating-${randomUUID()}`;
   try {
     if (kind === "directory") {

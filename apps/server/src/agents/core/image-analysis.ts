@@ -1,4 +1,4 @@
-import { isRecord, parseJson } from "@shared/type-guards";
+import { isRecord, parseJson } from "@shared/kernel/type-guards";
 
 export type ImageAnalysisFailureReason =
   "rate_limited" | "http_error" | "empty_result" | "unavailable" | "unknown";
@@ -6,7 +6,6 @@ export type ImageAnalysisFailureReason =
 export interface ImageAnalysisFailure {
   readonly reason: ImageAnalysisFailureReason;
   readonly status?: number;
-  /** Whether asking the user to send the image again could succeed. */
   readonly retryable: boolean;
 }
 
@@ -55,7 +54,9 @@ function extractHttpStatus(message: string): number | undefined {
     try {
       const status = findHttpStatus(parseJson(message.slice(jsonStart)));
       if (status !== undefined) return status;
-    } catch {}
+    } catch {
+      // Why: a non-JSON error body can still yield an HTTP status via the patterns below.
+    }
   }
 
   for (const pattern of STATUS_PATTERNS) {

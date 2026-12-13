@@ -4,7 +4,7 @@ import type { TSchema } from "typebox";
 import type { SurfaceTextAdapter } from "./surface-text-adapter";
 
 /**
- * Defines a tool that writes to the conversation surface. The core layer uses
+ * Why: Defines a tool that writes to the conversation surface. The core layer uses
  * the marker to keep surface tools away from roles that may not speak. A
  * primary surface tool is the default way the agent reaches the conversation;
  * other surface tools serve narrower purposes.

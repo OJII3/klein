@@ -2,7 +2,7 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { Logger } from "pino";
 
 import type { AgentImageAnalyzer } from "@agents/core/agent-factory";
-import type { WorkerControl } from "@agents/core/worker-agent";
+import type { WorkerControl } from "@shared/contracts/worker-control";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type { DiscordUserResolver } from "@modules/discord/ports/discord-user-resolver";
 import type { HostCommandProbe } from "@modules/host-tooling/ports/host-command-probe";
@@ -10,10 +10,12 @@ import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-tas
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
 import type { TextToSpeech } from "@modules/tts/ports/text-to-speech";
 import type { UserMemoryStore } from "@modules/user-memory/ports/user-memory-store";
-import { ownerAccessScope, PUBLIC_ACCESS_SCOPE, type AccessScope } from "@shared/access";
+import { ownerAccessScope, PUBLIC_ACCESS_SCOPE, type AccessScope } from "@shared/kernel/access";
 import { createReminderTools } from "../tools/reminder";
-import { createProactiveTools, type ProactiveToolCoordinator } from "../tools/proactive";
-import { createInitiativeTools, type InitiativeToolCoordinator } from "../tools/initiative";
+import type { ProactiveToolOperations } from "@modules/proactivity/ports/proactive-operations";
+import { createProactiveTools } from "../tools/proactive";
+import type { InitiativeGoalTools } from "@modules/initiative/ports/initiative-operations";
+import { createInitiativeTools } from "../tools/initiative";
 import { createHostTools } from "../tools/host-tools";
 import { createPromiseGuard, type PromiseGuardMode } from "../tools/promise-guard";
 import { createUserMemoryTools } from "../tools/user-memory";
@@ -57,13 +59,13 @@ export interface DiscordAgentToolsOptions {
   readonly hostCommandProbe?: HostCommandProbe;
   readonly workers?: WorkerControl;
   readonly sessionFilePath?: () => string | undefined;
-  readonly proactive?: ProactiveToolCoordinator;
-  readonly initiative?: InitiativeToolCoordinator;
+  readonly proactive?: ProactiveToolOperations;
+  readonly initiative?: InitiativeGoalTools;
   readonly promiseGuard?: { readonly mode: PromiseGuardMode; readonly logger: Logger };
   readonly onMessageSent?: () => void;
 }
 
-/** エージェント本体ではなく composition root から呼ぶ。 */
+/** Why: call from the composition root, not from the agent itself. */
 export function createDiscordAgentTools(
   options: DiscordAgentToolsOptions,
 ): readonly ToolDefinition[] {

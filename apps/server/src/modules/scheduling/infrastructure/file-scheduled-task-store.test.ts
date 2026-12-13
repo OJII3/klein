@@ -132,6 +132,22 @@ test("quarantines the old reminder file shape", async () => {
   assert.equal((await readdir(join(directory, "corrupt"))).length, 1);
 });
 
+test("returns false when deleting a missing task", async () => {
+  await using temp = await createTempDir("klein-schedules-");
+  const store = new FileScheduledTaskStore(temp.path);
+
+  assert.equal(await store.delete("reminder", "channel-a", "public", "missing"), false);
+});
+
+test("returns false when deleting the same task twice", async () => {
+  await using temp = await createTempDir("klein-schedules-");
+  const store = new FileScheduledTaskStore(temp.path);
+  await store.create(reminder);
+
+  assert.equal(await store.delete("reminder", "channel-a", "public", reminder.id), true);
+  assert.equal(await store.delete("reminder", "channel-a", "public", reminder.id), false);
+});
+
 test("quarantines a corrupt task when deleting it", async () => {
   await using temp = await createTempDir("klein-schedules-");
   const directory = temp.path;

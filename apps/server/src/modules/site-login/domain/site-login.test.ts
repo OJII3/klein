@@ -1,25 +1,29 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 
 import {
   generateTotp,
   isSiteLoginUrl,
   siteLoginFromSecret,
+  type Sha1HashFunction,
   type SiteLoginSecretSnapshot,
 } from "./site-login";
 
 const RFC_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+const hashSha1: Sha1HashFunction = (data) =>
+  new Uint8Array(createHash("sha1").update(data).digest());
 
 test("generates RFC 6238 codes", () => {
-  assert.equal(generateTotp(RFC_SECRET, new Date(59_000)), "287082");
-  assert.equal(generateTotp(RFC_SECRET, new Date(1_111_111_109_000)), "081804");
-  assert.equal(generateTotp(RFC_SECRET, new Date(1_234_567_890_000)), "005924");
+  assert.equal(generateTotp(RFC_SECRET, new Date(59_000), hashSha1), "287082");
+  assert.equal(generateTotp(RFC_SECRET, new Date(1_111_111_109_000), hashSha1), "081804");
+  assert.equal(generateTotp(RFC_SECRET, new Date(1_234_567_890_000), hashSha1), "005924");
 });
 
 test("rejects invalid TOTP secrets without echoing them", () => {
   const secret = "not-a-base32-secret!";
   assert.throws(
-    () => generateTotp(secret, new Date()),
+    () => generateTotp(secret, new Date(), hashSha1),
     (error: unknown) => error instanceof Error && !error.message.includes(secret),
   );
 });

@@ -1,3 +1,4 @@
+// Why: this module has no domain layer because speech recognition is an external streaming-protocol adapter; the shared contract is the port in ports/asr-client.ts.
 import { Check } from "typebox/value";
 
 import type { AsrClient, AsrConnection, AsrRequest } from "../ports/asr-client";

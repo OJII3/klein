@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { parseJson, isRecord } from "@shared/type-guards";
+import { parseJson, isRecord } from "@shared/kernel/type-guards";
 import { createLogFilePath, createLogger, flushLogger } from "./logger";
 import { createTempDir } from "../testing/temp-dir";
 

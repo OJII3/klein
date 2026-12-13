@@ -31,7 +31,7 @@ export class SileroVadModel implements VadFrameScorer {
 
   async score(frame: Float32Array): Promise<number> {
     if (frame.length !== 512) throw new Error("Silero VAD expects 512-sample frames");
-    // Silero's streaming input includes the previous frame's last 64 samples.
+    // External: Silero's streaming input includes the previous frame's last 64 samples.
     const input = new Float32Array(this.context.length + frame.length);
     input.set(this.context);
     input.set(frame, this.context.length);

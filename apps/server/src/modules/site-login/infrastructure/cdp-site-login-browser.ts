@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 
-import { isRecord, parseJson } from "@shared/type-guards";
+import { isRecord, parseJson } from "@shared/kernel/type-guards";
 
 import type { SiteSession, SiteSessionCookie } from "../domain/site-login";
 import type {
@@ -8,130 +8,18 @@ import type {
   SiteLoginPage,
   SiteLoginPageState,
 } from "../ports/site-login-browser";
+import {
+  focusScript,
+  NAVIGATION_STATUS_SCRIPT,
+  PAGE_STATE_SCRIPT,
+  SUBMIT_SCRIPT,
+} from "./cdp-login-scripts";
 
 const AGENT_BROWSER_COMMAND = "agent-browser";
 const AGENT_BROWSER_TIMEOUT_MS = 60_000;
 const CDP_COMMAND_TIMEOUT_MS = 15_000;
 const PAGE_LOAD_TIMEOUT_MS = 10_000;
 const SUBMIT_LOAD_TIMEOUT_MS = 5_000;
-
-const PAGE_STATE_SCRIPT = `(() => {
-  const visible = (element) => {
-    if (!(element instanceof HTMLElement)) return false;
-    const style = getComputedStyle(element);
-    if (style.display === "none" || style.visibility === "hidden") return false;
-    const rect = element.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0;
-  };
-  const inputs = [...document.querySelectorAll("input")];
-  const hint = (input) => [
-    input.name,
-    input.id,
-    input.autocomplete,
-    input.placeholder,
-    input.getAttribute("aria-label"),
-    input.inputMode,
-  ].join(" ");
-  const password = inputs.find((input) => input.type === "password" && visible(input));
-  const username = inputs.find((input) => {
-    if (input === password || !visible(input)) return false;
-    const type = (input.type || "text").toLowerCase();
-    if (!["text", "email", "tel"].includes(type)) return false;
-    return input.autocomplete === "username" || /user|email|login|account|phone/i.test(hint(input));
-  }) ?? inputs.find((input) => {
-    if (input === password || !visible(input)) return false;
-    const type = (input.type || "text").toLowerCase();
-    return type === "text" || type === "email";
-  });
-  const totp = inputs.find((input) => {
-    if (!visible(input)) return false;
-    return input.autocomplete === "one-time-code" || /otp|totp|one[- ]?time|verification|code/i.test(hint(input));
-  });
-  const buttons = [...document.querySelectorAll("button, input[type=submit], input[type=button]")].filter(visible);
-  const submit = buttons.find((button) => /sign.?in|log.?in|submit|continue|next|verify/i.test([
-    button.innerText,
-    button.value,
-    button.getAttribute("aria-label"),
-  ].join(" "))) ?? buttons[0];
-  return {
-    url: location.href,
-    title: document.title,
-    readyState: document.readyState,
-    hasUsernameField: Boolean(username),
-    hasPasswordField: Boolean(password),
-    hasTotpField: Boolean(totp),
-    hasSubmit: Boolean(submit),
-  };
-})()`;
-
-const SUBMIT_SCRIPT = `(() => {
-  const visible = (element) => {
-    if (!(element instanceof HTMLElement)) return false;
-    const style = getComputedStyle(element);
-    if (style.display === "none" || style.visibility === "hidden") return false;
-    const rect = element.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0;
-  };
-  const buttons = [...document.querySelectorAll("button, input[type=submit], input[type=button]")].filter(visible);
-  const submit = buttons.find((button) => /sign.?in|log.?in|submit|continue|next|verify/i.test([
-    button.innerText,
-    button.value,
-    button.getAttribute("aria-label"),
-  ].join(" "))) ?? buttons[0];
-  if (submit) {
-    submit.click();
-    return true;
-  }
-  const form = document.querySelector("form");
-  if (!form) return false;
-  form.requestSubmit();
-  return true;
-})()`;
-
-function focusScript(kind: "username" | "password" | "totp"): string {
-  return `(() => {
-    const visible = (element) => {
-      if (!(element instanceof HTMLElement)) return false;
-      const style = getComputedStyle(element);
-      if (style.display === "none" || style.visibility === "hidden") return false;
-      const rect = element.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0;
-    };
-    const inputs = [...document.querySelectorAll("input")];
-    const hint = (input) => [
-      input.name,
-      input.id,
-      input.autocomplete,
-      input.placeholder,
-      input.getAttribute("aria-label"),
-      input.inputMode,
-    ].join(" ");
-    const password = inputs.find((input) => input.type === "password" && visible(input));
-    const username = inputs.find((input) => {
-      if (input === password || !visible(input)) return false;
-      const type = (input.type || "text").toLowerCase();
-      if (!["text", "email", "tel"].includes(type)) return false;
-      return input.autocomplete === "username" || /user|email|login|account|phone/i.test(hint(input));
-    }) ?? inputs.find((input) => {
-      if (input === password || !visible(input)) return false;
-      const type = (input.type || "text").toLowerCase();
-      return type === "text" || type === "email";
-    });
-    const totp = inputs.find((input) => {
-      if (!visible(input)) return false;
-      return input.autocomplete === "one-time-code" || /otp|totp|one[- ]?time|verification|code/i.test(hint(input));
-    });
-    const input = ${JSON.stringify(kind)} === "username" ? username : ${JSON.stringify(kind)} === "password" ? password : totp;
-    if (!input) return false;
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-    if (setter) setter.call(input, "");
-    else input.value = "";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-    input.focus();
-    return document.activeElement === input;
-  })()`;
-}
 
 export interface CdpSiteLoginBrowserOptions {
   readonly environment: Readonly<Record<string, string>>;
@@ -365,12 +253,7 @@ class CdpSiteLoginPage implements SiteLoginPage {
   }
 
   private async readHttpStatus(): Promise<number | undefined> {
-    const value = await this.evaluate(
-      `(() => {
-        const entry = performance.getEntriesByType("navigation")[0];
-        return entry && "responseStatus" in entry ? entry.responseStatus : 0;
-      })()`,
-    ).catch(() => undefined);
+    const value = await this.evaluate(NAVIGATION_STATUS_SCRIPT).catch(() => undefined);
     if (typeof value === "number" && value > 0) return value;
     return this.lastDocumentStatus;
   }

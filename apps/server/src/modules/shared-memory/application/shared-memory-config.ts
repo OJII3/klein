@@ -1,9 +1,31 @@
-import type { AppConfig } from "@app/config-schema";
+import type { ModelConfiguration } from "@shared/contracts/model-configuration";
 
 const DEFAULT_SHARED_MEMORY_DIRECTORY = ".runtime/memory";
 const DEFAULT_SHARED_MEMORY_IDLE_SECONDS = 180;
 const DEFAULT_SHARED_MEMORY_MAX_BATCH_AGE_SECONDS = 1800;
 const DEFAULT_SHARED_MEMORY_MAX_BATCH_MESSAGES = 32;
+
+export interface SharedMemoryFeatureConfig {
+  readonly enabled: boolean;
+  readonly directory?: string;
+  readonly llm?: ModelConfiguration;
+  readonly idleSeconds?: number;
+  readonly maxBatchAgeSeconds?: number;
+  readonly maxBatchMessages?: number;
+  readonly relevance?: {
+    readonly mode: "off" | "shadow" | "on";
+    readonly provider: string;
+    readonly model: string;
+    readonly threshold?: number;
+    readonly maxCandidates?: number;
+    readonly timeoutMs?: number;
+  };
+}
+
+export interface SharedMemoryConfigInput {
+  readonly sharedMemory: SharedMemoryFeatureConfig;
+  readonly llm: ModelConfiguration;
+}
 
 export interface SharedMemoryRelevanceConfig {
   readonly mode: "shadow" | "on";
@@ -20,12 +42,12 @@ export interface SharedMemoryConfig {
   readonly idleSeconds: number;
   readonly maxBatchAgeSeconds: number;
   readonly maxBatchMessages: number;
-  readonly llm: Pick<AppConfig["llm"], "provider" | "model" | "thinkingLevel">;
+  readonly llm: ModelConfiguration;
   readonly relevance?: SharedMemoryRelevanceConfig;
 }
 
-export function resolveSharedMemoryConfig(config: AppConfig): SharedMemoryConfig {
-  const sharedMemory = config.features.sharedMemory;
+export function resolveSharedMemoryConfig(input: SharedMemoryConfigInput): SharedMemoryConfig {
+  const { sharedMemory, llm } = input;
   const relevance = sharedMemory.relevance;
 
   return {
@@ -35,7 +57,7 @@ export function resolveSharedMemoryConfig(config: AppConfig): SharedMemoryConfig
     maxBatchAgeSeconds:
       sharedMemory.maxBatchAgeSeconds ?? DEFAULT_SHARED_MEMORY_MAX_BATCH_AGE_SECONDS,
     maxBatchMessages: sharedMemory.maxBatchMessages ?? DEFAULT_SHARED_MEMORY_MAX_BATCH_MESSAGES,
-    llm: sharedMemory.llm ?? config.llm,
+    llm: sharedMemory.llm ?? llm,
     ...(relevance && relevance.mode !== "off"
       ? {
           relevance: {

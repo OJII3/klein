@@ -22,7 +22,7 @@ export interface AgentRuntime {
   compactForHandoff?(): Promise<string>;
   isSessionBlocked?(): boolean;
   getTurnProgress?(eventId: string): AgentTurnProgress;
-  /** Leaves a model-visible note that the turn was interrupted after partial output. */
+  /** Why: Leaves a model-visible note that the turn was interrupted after partial output. */
   markInterrupted?(eventId: string): Promise<void>;
   dispose(): void;
 }
