@@ -103,13 +103,14 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
     releaseWorkerSchedules,
   } = dependencies;
 
+  const codingLlm = llm.worker ?? llm;
   const codingBackends = new CodingBackendRegistry([
     createPiCodingBackend({
       agentDir,
       logger,
       runner: sessionRunner,
-      model: resolveConfiguredModel(llm.provider, llm.model, modelRuntime),
-      ...(llm.thinkingLevel ? { thinkingLevel: llm.thinkingLevel } : {}),
+      model: resolveConfiguredModel(codingLlm.provider, codingLlm.model, modelRuntime),
+      ...(codingLlm.thinkingLevel ? { thinkingLevel: codingLlm.thinkingLevel } : {}),
     }),
   ]);
   const workerAgentCoordinatorRef = createLateRef<WorkerAgentCoordinator>("workerAgentCoordinator");
