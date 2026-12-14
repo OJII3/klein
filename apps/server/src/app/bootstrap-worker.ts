@@ -1,4 +1,5 @@
-import { resolve } from "node:path";
+import { stat } from "node:fs/promises";
+import { join, resolve } from "node:path";
 
 import type { Logger } from "pino";
 
@@ -65,6 +66,7 @@ export type WorkerCommandRunner = (
 export interface WorkerRuntimeDependencies {
   readonly agentDir: string;
   readonly stateDir: string;
+  readonly skillsDirectories: readonly string[];
   readonly llm: AppConfig["llm"];
   readonly logger: Logger;
   readonly piAgentFactory: PiAgentFactory;
@@ -104,6 +106,9 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
   } = dependencies;
 
   const codingLlm = llm.worker ?? llm;
+  const codingSessionRulesPath = await resolveCodingSessionRulesPath(
+    dependencies.skillsDirectories,
+  );
   const codingBackends = new CodingBackendRegistry([
     createPiCodingBackend({
       agentDir,
@@ -111,6 +116,7 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
       runner: sessionRunner,
       model: resolveConfiguredModel(codingLlm.provider, codingLlm.model, modelRuntime),
       ...(codingLlm.thinkingLevel ? { thinkingLevel: codingLlm.thinkingLevel } : {}),
+      ...(codingSessionRulesPath ? { sessionRulesPath: codingSessionRulesPath } : {}),
     }),
   ]);
   const workerAgentCoordinatorRef = createLateRef<WorkerAgentCoordinator>("workerAgentCoordinator");
@@ -292,4 +298,18 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
   workerAgentCoordinatorRef.set(workerAgentCoordinator);
 
   return { secretService, authRequestService, workerAgentCoordinator };
+}
+
+async function resolveCodingSessionRulesPath(
+  skillsDirectories: readonly string[],
+): Promise<string | undefined> {
+  for (const directory of skillsDirectories) {
+    const path = join(directory, "coding-task", "session-rules.md");
+    const isFile = await stat(path).then(
+      (stats) => stats.isFile(),
+      () => false,
+    );
+    if (isFile) return path;
+  }
+  return undefined;
 }

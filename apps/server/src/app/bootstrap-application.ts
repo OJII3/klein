@@ -207,6 +207,7 @@ export async function bootstrapApplication(): Promise<void> {
   const { secretService, authRequestService, workerAgentCoordinator } = await createWorkerRuntime({
     agentDir,
     stateDir,
+    skillsDirectories: profile.skillsDirectories,
     llm: config.llm,
     logger,
     piAgentFactory,

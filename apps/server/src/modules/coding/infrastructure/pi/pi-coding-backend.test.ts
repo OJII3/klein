@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve as resolvePath } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
@@ -90,6 +90,7 @@ function createBackend(
   runner: Pick<PiStandaloneSessionRunner, "createSession">,
   sessionDir: string,
   thinkingLevel?: ThinkingLevel,
+  sessionRulesPath?: string,
 ) {
   return createPiCodingBackend({
     agentDir: join(sessionDir, ".."),
@@ -98,6 +99,7 @@ function createBackend(
     model: createModel(),
     sessionDir,
     ...(thinkingLevel ? { thinkingLevel } : {}),
+    ...(sessionRulesPath ? { sessionRulesPath } : {}),
   });
 }
 
@@ -160,6 +162,47 @@ test("starts a session and waits for its reply", async () => {
     { role: "user", text: "Fix the parser." },
     { role: "assistant", text: "Fixed the parser." },
   ]);
+});
+
+test("injects the coding session rules into the session system prompt", async () => {
+  await using temp = await createTempDir("klein-pi-coding-");
+  const { a: project } = await createProjectDirectories(temp.path);
+  const sessionRulesPath = join(temp.path, "session-rules.md");
+  const rules = [
+    "# Coding Session Rules",
+    "",
+    '- **Git & PR hygiene**: `git commit -m "..." -m "Co-authored-by: Klein <klein@ojii3.dev>"`.',
+  ].join("\n");
+  await writeFile(sessionRulesPath, `${rules}\n`, "utf8");
+  const { runner, created } = createFakeRunner(() => "ok");
+  const backend = createBackend(runner, join(temp.path, "sessions"), undefined, sessionRulesPath);
+
+  const run = await backend.start({ project, message: "Fix the parser.", wait: true });
+
+  assert.equal(run.status, "idle");
+  assert.equal(created[0]?.appendSystemPrompt, rules);
+  const detail = await backend.show(run.sessionId, 10);
+  assert.deepEqual(
+    detail.messages.filter((message) => message.role === "user"),
+    [{ role: "user", text: "Fix the parser." }],
+  );
+});
+
+test("starts without appended rules when the rules file cannot be read", async () => {
+  await using temp = await createTempDir("klein-pi-coding-");
+  const { a: project } = await createProjectDirectories(temp.path);
+  const { runner, created } = createFakeRunner(() => "ok");
+  const backend = createBackend(
+    runner,
+    join(temp.path, "sessions"),
+    undefined,
+    join(temp.path, "missing-session-rules.md"),
+  );
+
+  const run = await backend.start({ project, message: "Fix the parser.", wait: true });
+
+  assert.equal(run.status, "idle");
+  assert.equal(created[0]?.appendSystemPrompt, undefined);
 });
 
 test("returns while the run is still going when wait is false", async () => {

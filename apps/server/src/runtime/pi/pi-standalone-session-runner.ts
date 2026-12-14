@@ -44,6 +44,7 @@ export interface PiSessionOptions {
   readonly model: Model<Api>;
   readonly sessionId: string;
   readonly systemPrompt?: string;
+  readonly appendSystemPrompt?: string;
   readonly thinkingLevel?: ThinkingLevel;
   readonly toolNames: readonly string[];
   readonly tools: readonly PiTool[];
@@ -106,6 +107,7 @@ export class PiStandaloneSessionRunner {
       noThemes: true,
       noContextFiles: options.projectContext !== true,
       systemPrompt: options.systemPrompt,
+      ...(options.appendSystemPrompt ? { appendSystemPrompt: [options.appendSystemPrompt] } : {}),
     });
     await resourceLoader.reload();
 
