@@ -35,21 +35,22 @@ export function useMemory({ active, onUpdated, selectedScopeKey }: UseMemoryOpti
   const effectiveScope = useMemo<MemorySelection | null>(() => {
     if (selectedScope) {
       if (selectedScope.type === "user") {
+        if (!userMemoryEnabled) return null;
         if (users.length === 0) return selectedScope;
         if (users.some((user) => user.userId === selectedScope.userId)) return selectedScope;
-      } else if (scopes.length === 0) {
-        return selectedScope;
-      } else if (
-        scopes.some((item) => memoryScopeKey(item.scope) === memoryScopeKey(selectedScope))
-      ) {
-        return selectedScope;
+      } else {
+        if (!enabled) return null;
+        if (scopes.length === 0) return selectedScope;
+        if (scopes.some((item) => memoryScopeKey(item.scope) === memoryScopeKey(selectedScope))) {
+          return selectedScope;
+        }
       }
     }
     const firstScope = scopes[0]?.scope;
     if (firstScope) return firstScope;
     const firstUser = users[0];
     return firstUser ? { type: "user", userId: firstUser.userId } : null;
-  }, [scopes, selectedScope, users]);
+  }, [enabled, scopes, selectedScope, userMemoryEnabled, users]);
   const [sharedMemory, setSharedMemory] = useState<readonly SharedMemoryFile[] | null>(null);
   const [userMemory, setUserMemory] = useState<UserMemory | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);

@@ -37,7 +37,7 @@ export interface ToolUsageReport {
   readonly totalCalls: number;
   readonly totalErrors: number;
   readonly sessionCount: number;
-  readonly tools: readonly ToolUsageStat[];
-  readonly mcpServers: readonly McpServerUsageStat[];
-  readonly daily: readonly DailyToolUsagePoint[];
+  readonly tools: ToolUsageStat[];
+  readonly mcpServers: McpServerUsageStat[];
+  readonly daily: DailyToolUsagePoint[];
 }

@@ -15,9 +15,9 @@ export interface SkillSummary {
   readonly name: string;
   readonly description: string;
   readonly source: string;
-  readonly files: readonly SkillFileSummary[];
+  readonly files: SkillFileSummary[];
   readonly modelInvocable: boolean;
-  readonly requirements: readonly SkillRequirement[];
+  readonly requirements: SkillRequirement[];
   readonly availability: SkillAvailability;
   readonly promptEntry: string | null;
 }
@@ -32,16 +32,11 @@ export interface SkillsReport {
   readonly profile: string;
   readonly directory: string;
   readonly directoryExists: boolean;
-  readonly skills: readonly SkillSummary[];
-  readonly diagnostics: readonly SkillDiagnostic[];
+  readonly skills: SkillSummary[];
+  readonly diagnostics: SkillDiagnostic[];
 }
 
 export interface SkillFileContent {
   readonly path: string;
   readonly content: string;
-}
-
-export interface SkillReader {
-  list(): Promise<SkillsReport>;
-  readFile(skillName: string, path: string): Promise<SkillFileContent | undefined>;
 }

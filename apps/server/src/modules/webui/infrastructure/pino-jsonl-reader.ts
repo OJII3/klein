@@ -3,11 +3,12 @@ import { basename, resolve } from "node:path";
 
 import { isFileNotFound, isRecord, parseJson } from "@shared/kernel/type-guards";
 
-import type {
-  PinoViewerEvent,
-  ViewerLogQuery,
-  ViewerLogReader,
-  ViewerPage,
+import {
+  WebUiBadRequestError,
+  type PinoViewerEvent,
+  type ViewerLogQuery,
+  type ViewerLogReader,
+  type ViewerPage,
 } from "@klein/webui-api";
 
 const PinoLevelLabels: Readonly<Record<number, string>> = {
@@ -37,7 +38,7 @@ export class PinoJsonlReader implements ViewerLogReader {
     let fileIndex = 0;
     if (cursor) {
       fileIndex = files.findIndex((file) => basename(file) === cursor.file);
-      if (fileIndex < 0) throw new Error("Unknown log cursor file");
+      if (fileIndex < 0) throw new WebUiBadRequestError("Unknown log cursor file");
     }
 
     const items: PinoViewerEvent[] = [];
@@ -175,17 +176,17 @@ function decodeCursor(value: string): PinoLogCursor {
   try {
     decoded = parseJson(Buffer.from(value, "base64url").toString("utf8"));
   } catch {
-    throw new Error("Invalid log cursor");
+    throw new WebUiBadRequestError("Invalid log cursor");
   }
 
   if (!isRecord(decoded) || typeof decoded.file !== "string" || decoded.file.length === 0) {
-    throw new Error("Invalid log cursor");
+    throw new WebUiBadRequestError("Invalid log cursor");
   }
   if (
     decoded.line !== null &&
     (typeof decoded.line !== "number" || !Number.isInteger(decoded.line) || decoded.line < 0)
   ) {
-    throw new Error("Invalid log cursor");
+    throw new WebUiBadRequestError("Invalid log cursor");
   }
 
   return { file: decoded.file, line: decoded.line };
@@ -194,7 +195,7 @@ function decodeCursor(value: string): PinoLogCursor {
 function normalizeLimit(value: number | undefined): number {
   if (value === undefined) return 50;
   if (!Number.isInteger(value) || value < 1 || value > 200) {
-    throw new Error("Log limit must be an integer between 1 and 200");
+    throw new WebUiBadRequestError("Log limit must be an integer between 1 and 200");
   }
   return value;
 }

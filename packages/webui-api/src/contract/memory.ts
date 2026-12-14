@@ -4,8 +4,8 @@ export type SharedMemoryScope =
   | { readonly type: "thread"; readonly channelId: string; readonly threadId: string };
 
 export interface SharedMemory {
-  readonly facts: readonly string[];
-  readonly preferences: readonly string[];
+  readonly facts: string[];
+  readonly preferences: string[];
 }
 
 export interface SharedMemoryFile extends SharedMemory {
@@ -16,7 +16,7 @@ export interface SharedMemoryFile extends SharedMemory {
 
 export interface SharedMemoryGuild {
   readonly guildId: string;
-  readonly files: readonly SharedMemoryFile[];
+  readonly files: SharedMemoryFile[];
 }
 
 export type MemoryScope = { readonly type: "guild"; readonly guildId: string };
@@ -25,16 +25,6 @@ export interface MemoryScopeSummary {
   readonly scope: MemoryScope;
   readonly entryCount: number;
   readonly updatedAt: string | null;
-}
-
-export interface MemoryScopeReader {
-  listScopes(): Promise<readonly MemoryScopeSummary[]>;
-  readGuild(guildId: string): Promise<SharedMemoryGuild>;
-}
-
-export interface SharedMemoryEditor {
-  writeFile(guildId: string, scope: SharedMemoryScope, content: string): Promise<void>;
-  deleteFile(guildId: string, scope: SharedMemoryScope): Promise<void>;
 }
 
 export const USER_MEMORY_SECTION_KEYS = [
@@ -63,6 +53,10 @@ export interface UserMemory {
   readonly recent: string;
 }
 
+export interface UserMemoryResponse {
+  readonly memory: UserMemory;
+}
+
 export interface UserMemorySummary {
   readonly userId: string;
   readonly discordId: string;
@@ -70,13 +64,4 @@ export interface UserMemorySummary {
   readonly summary: string;
   readonly impression: number;
   readonly updatedAt: string;
-}
-
-export interface UserMemoryReader {
-  list(): Promise<readonly UserMemorySummary[]>;
-  read(userId: string): Promise<UserMemory | undefined>;
-}
-
-export interface UserMemoryEditor {
-  delete(userId: string): Promise<boolean>;
 }

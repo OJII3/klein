@@ -56,12 +56,12 @@ export interface ProactivePreferenceView {
     readonly digestAt?: string;
     readonly maxPerDay?: number;
   };
-  readonly topics: readonly {
+  readonly topics: {
     readonly topic: string;
     readonly mode: ProactiveTopicMode;
     readonly until?: string;
   }[];
-  readonly notes: readonly string[];
+  readonly notes: string[];
 }
 
 export type InitiativeGoalStatus =
@@ -92,17 +92,13 @@ export interface InitiativeGoalView {
 }
 
 export interface ProactivitySnapshot {
-  readonly signals: readonly ProactiveSignalView[];
+  readonly signals: ProactiveSignalView[];
   readonly signalsTruncated: boolean;
-  readonly followUps: readonly FollowUpView[];
-  readonly goals: readonly InitiativeGoalView[];
-  readonly preferences: readonly ProactivePreferenceView[];
+  readonly followUps: FollowUpView[];
+  readonly goals: InitiativeGoalView[];
+  readonly preferences: ProactivePreferenceView[];
 }
 
 export interface ProactivityReport extends ProactivitySnapshot {
   readonly enabled: boolean;
-}
-
-export interface ProactivityReader {
-  read(): Promise<ProactivitySnapshot>;
 }

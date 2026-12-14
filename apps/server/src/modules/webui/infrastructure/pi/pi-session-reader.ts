@@ -8,14 +8,15 @@ import {
   type SessionInfo,
 } from "@earendil-works/pi-coding-agent";
 
-import type {
-  DiscordNameReader,
-  ViewerPage,
-  ViewerSessionAgentRole,
-  ViewerSessionDetail,
-  ViewerSessionQuery,
-  ViewerSessionReader,
-  ViewerSessionSummary,
+import {
+  WebUiBadRequestError,
+  type DiscordNameReader,
+  type ViewerPage,
+  type ViewerSessionAgentRole,
+  type ViewerSessionDetail,
+  type ViewerSessionQuery,
+  type ViewerSessionReader,
+  type ViewerSessionSummary,
 } from "@klein/webui-api";
 import {
   decodeSessionCursor,
@@ -61,7 +62,8 @@ export class PiSessionReader implements ViewerSessionReader {
     const pageStart = cursor
       ? sessions.findIndex((session) => session.id === cursor.beforeSessionId) + 1
       : 0;
-    if (cursor && pageStart === 0) throw new Error("Unknown session list cursor session");
+    if (cursor && pageStart === 0)
+      throw new WebUiBadRequestError("Unknown session list cursor session");
 
     const pageEnd = Math.min(sessions.length, pageStart + limit);
     const pageItems = sessions.slice(pageStart, pageEnd);
@@ -99,7 +101,7 @@ export class PiSessionReader implements ViewerSessionReader {
     const endIndex = cursor
       ? sessionEntries.findIndex((entry) => entry.id === cursor.beforeEntryId)
       : sessionEntries.length;
-    if (cursor && endIndex < 0) throw new Error("Unknown session cursor entry");
+    if (cursor && endIndex < 0) throw new WebUiBadRequestError("Unknown session cursor entry");
 
     const pageEnd = cursor ? endIndex + 1 : sessionEntries.length;
     const pageStart = Math.max(0, pageEnd - limit);

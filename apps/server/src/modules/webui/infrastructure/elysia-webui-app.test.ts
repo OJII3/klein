@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { createPiSessionManager } from "@runtime/pi/pi-agent-runtime";
 import { isRecord, parseJson } from "@shared/kernel/type-guards";
-import { createWebUiApp } from "./elysia-webui-app";
+import { createWebUiApp } from "@klein/webui-api";
 import { PinoJsonlReader } from "./pino-jsonl-reader";
 import { PiSessionReader } from "./pi/pi-session-reader";
 import { PiToolUsageReader } from "./pi/pi-tool-usage-reader";
