@@ -247,6 +247,14 @@ test("describes worker capabilities that the conversation scope grants", () => {
   assert.match(ownerTools.workerStart.description, /agent-browser/);
   assert.match(ownerTools.workerStart.description, /coding_session_start, coding_session_send/);
   assert.match(ownerTools.workerStart.description, /unsandboxed shell \(bash\) on the host/);
+  assert.match(ownerTools.workerStart.description, /external accounts and services reachable/);
+  assert.match(ownerTools.workerStart.description, /checking feasibility is the worker's job/);
+  assert.match(
+    ownerTools.workerStart.description,
+    /Do not decline such a request as impossible before a worker has checked/,
+  );
+  assert.doesNotMatch(ownerTools.workerStart.description, /host_tools/);
+  assert.doesNotMatch(publicTools.workerStart.description, /external accounts and services/);
   assert.doesNotMatch(ownerTools.workerStart.description, /a sandboxed shell/);
   assert.match(linkedTools.workerStart.description, /agent-browser/);
   assert.match(linkedTools.workerStart.description, /sandboxed shell/);

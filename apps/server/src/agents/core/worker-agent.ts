@@ -21,7 +21,7 @@ export function renderWorkerDelegationSection(options: WorkerDelegationPromptOpt
   if (options.shell === "host") {
     workerOnlyCapabilities.push(
       "- An unsandboxed shell (`bash`) on this machine: run commands as Klein's user in the host home, with access to the host's repositories, dotfiles, installed CLIs, and machine settings.",
-      "- The host has many installed command-line tools whose names are not in this prompt. Before asking the owner how to do something on this machine, call `host_tools` through `codemode` to see which tools exist.",
+      "- The machine has many installed command-line tools whose names are not in this prompt; a worker discovers and runs them from its shell (for example with `command -v <tool>` or `<tool> --help`) instead of asking the owner how to do something on this machine.",
     );
   } else if (options.shell === "sandbox") {
     workerOnlyCapabilities.push(
@@ -75,6 +75,11 @@ export function renderWorkerDelegationSection(options: WorkerDelegationPromptOpt
           ...(options.codingAvailable
             ? [
                 "An owner worker can act on this machine through its shell or a coding backend, not just look things up: it can change any repository, dotfiles, or machine settings, and manage Klein's own improvement backlog and GitHub activity. Delegate such requests instead of treating them as out of scope.",
+              ]
+            : []),
+          ...(options.shell === "host"
+            ? [
+                "Your own lack of direct access is not evidence that a worker lacks it. For requests touching this machine or external accounts and services reachable from it (mail, calendar, files, code hosting, and similar), delegate first and let the worker determine feasibility — including discovering or installing a missing CLI — instead of declining, asking the owner to do it by hand, or saying it cannot be done.",
               ]
             : []),
         ]

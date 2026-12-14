@@ -19,7 +19,7 @@ export function createWorkerControlTools(
       ? [
           "real browser use (agent-browser)",
           ownerFeaturesAllowed
-            ? "an unsandboxed shell (bash) on the host"
+            ? "an unsandboxed shell (bash) on the host, including external accounts and services reachable from this machine"
             : "a sandboxed shell (bash)",
           "secret requests by direct message (secret_request, secret_list, secret_run, secret_delete)",
           "browser auth steps by direct message (auth_request)",
@@ -31,7 +31,7 @@ export function createWorkerControlTools(
   ];
   const capabilitiesNote =
     workerCapabilities.length > 0
-      ? ` Workers in this conversation also have ${workerCapabilities.join(" and ")}, which you do not have directly.`
+      ? ` Workers in this conversation also have ${workerCapabilities.join(" and ")}, which you do not have directly. Delegate requests needing these capabilities — including host-file or account/service requests — even when you are unsure they are possible: your lack of direct access is not evidence that a worker lacks it, and checking feasibility is the worker's job, not yours. Do not decline such a request as impossible before a worker has checked.`
       : "";
   return [
     defineTool({

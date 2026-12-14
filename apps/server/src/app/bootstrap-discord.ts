@@ -30,8 +30,6 @@ import type { ProactiveCoordinator } from "@modules/proactivity/application/proa
 import type { ResolvedProactivityConfig } from "@modules/proactivity/application/proactive-config";
 import type { InitiativeCoordinator } from "@modules/initiative/application/initiative-coordinator";
 import type { PiVoiceTranscriptQueueSelector } from "@modules/discord/infrastructure/pi/pi-voice-transcript-queue-selector";
-import { PathHostCommandProbe } from "@modules/host-tooling/infrastructure/path-host-command-probe";
-import { hostHomeDirectory, hostShellEnvironment } from "@runtime/pi/worker-shell";
 import { isOwnerAccessScope, parseAccessScope } from "@shared/kernel/access";
 import type { PiAgentFactory } from "./bootstrap-model-runtime";
 
@@ -152,9 +150,6 @@ export function createDiscordRuntime(dependencies: DiscordRuntimeDependencies) {
   ) => {
     const ownerFeaturesAllowed = isOwnerAccessScope(accessScope, ownerUserId);
     const scope = parseAccessScope(accessScope);
-    const hostCommandProbe = ownerFeaturesAllowed
-      ? new PathHostCommandProbe(hostShellEnvironment(process.env, hostHomeDirectory()).PATH)
-      : undefined;
     return DiscordAgent.create(piAgentFactory, channelId, systemPrompt, {
       accessScope: scope,
       handoffContext,
@@ -168,7 +163,6 @@ export function createDiscordRuntime(dependencies: DiscordRuntimeDependencies) {
           channelApi: getDiscordService(),
           channelId,
           discordUserDirectory,
-          hostCommandProbe,
           ownerFeaturesAllowed,
           ownerUserId,
           requesterUserId: toolContext.requesterId,
