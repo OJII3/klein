@@ -6,9 +6,17 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    - cron: "0 18 * * 0"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
+  fast:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -28,6 +36,24 @@ jobs:
       - name: Typecheck (bun check)
         run: bun run typecheck
 
+      - name: Test (Bun test)
+        run: bun test
+
+      - name: Build
+        run: bun run build
+
+  heavy:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - run: bun install --frozen-lockfile
+
       - name: Install headful browser test dependencies
         run: |
           sudo apt-get update
@@ -35,8 +61,26 @@ jobs:
           npm install -g agent-browser
           agent-browser install --with-deps
 
-      - name: Test (Bun test)
-        run: bun test
+      - name: Test browser E2E (Bun test)
+        run: bun test apps/server/src/modules/site-login/site-login.e2e.test.ts
 
-      - name: Build
-        run: bun run build
+  ci-gate:
+    needs: [fast, heavy]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify required jobs
+        env:
+          FAST_RESULT: ${{ needs.fast.result }}
+          HEAVY_RESULT: ${{ needs.heavy.result }}
+        run: |
+          failed=0
+          for result in "fast:$FAST_RESULT" "heavy:$HEAVY_RESULT"; do
+            case "${result#*:}" in
+              failure|cancelled)
+                echo "::error::${result%%:*} job finished with '${result#*:}'"
+                failed=1
+                ;;
+            esac
+          done
+          exit "$failed"
