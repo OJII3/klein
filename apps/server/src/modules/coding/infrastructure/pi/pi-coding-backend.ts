@@ -45,6 +45,7 @@ export interface PiCodingBackendOptions {
   readonly model: Model<Api>;
   readonly thinkingLevel?: ThinkingLevel;
   readonly sessionDir?: string;
+  readonly sessionRulesPath?: string;
 }
 
 interface SessionRunOutcome {
@@ -74,6 +75,26 @@ export function createPiCodingBackend(options: PiCodingBackendOptions): CodingBa
   const liveSessions = new Map<string, LiveSession>();
   const restoring = new Map<string, Promise<LiveSession>>();
 
+  let sessionRulesCache: Promise<string | undefined> | undefined;
+  const loadSessionRules = (): Promise<string | undefined> =>
+    (sessionRulesCache ??= (async (): Promise<string | undefined> => {
+      if (!options.sessionRulesPath) return undefined;
+      try {
+        const rules = (await readFile(options.sessionRulesPath, "utf8")).trim();
+        return rules || undefined;
+      } catch (error) {
+        options.logger.warn(
+          {
+            err: errorMessage(error),
+            event: "coding_session_rules_unavailable",
+            path: options.sessionRulesPath,
+          },
+          "Coding session rules could not be read; sessions start without them",
+        );
+        return undefined;
+      }
+    })());
+
   const readDetail = async (sessionId: string, messages: number): Promise<CodingSessionDetail> => {
     const live = liveSessions.get(sessionId);
     const info = findSessionInfo(await listSessionInfos(), sessionId);
@@ -96,20 +117,24 @@ export function createPiCodingBackend(options: PiCodingBackendOptions): CodingBa
     readonly sessionId: string;
     readonly sessionName?: string;
     readonly sessionFile?: string;
-  }): Promise<PiSessionOptions> => ({
-    cwd: input.project,
-    model: options.model,
-    sessionId: input.sessionId,
-    ...(options.thinkingLevel ? { thinkingLevel: options.thinkingLevel } : {}),
-    toolNames: SESSION_TOOL_NAMES,
-    tools: [],
-    sessionDir,
-    projectContext: true,
-    skillPaths: await resolveCodingProjectSkillPaths(input.project),
-    excludedSkillNames: excludedSkillNamesFor({ browser: false, coding: false }, "coding"),
-    ...(input.sessionName ? { sessionName: input.sessionName } : {}),
-    ...(input.sessionFile ? { sessionFile: input.sessionFile } : {}),
-  });
+  }): Promise<PiSessionOptions> => {
+    const sessionRules = await loadSessionRules();
+    return {
+      cwd: input.project,
+      model: options.model,
+      sessionId: input.sessionId,
+      ...(options.thinkingLevel ? { thinkingLevel: options.thinkingLevel } : {}),
+      toolNames: SESSION_TOOL_NAMES,
+      tools: [],
+      sessionDir,
+      projectContext: true,
+      ...(sessionRules ? { appendSystemPrompt: sessionRules } : {}),
+      skillPaths: await resolveCodingProjectSkillPaths(input.project),
+      excludedSkillNames: excludedSkillNamesFor({ browser: false, coding: false }, "coding"),
+      ...(input.sessionName ? { sessionName: input.sessionName } : {}),
+      ...(input.sessionFile ? { sessionFile: input.sessionFile } : {}),
+    };
+  };
 
   const logBackgroundFailure = (outcome: SessionRunOutcome): void => {
     if (!outcome.error) return;

@@ -88,6 +88,25 @@ test("requires new comments to justify themselves", () => {
   );
 });
 
+test("credits Klein as co-author in the rules injected into every coding session", () => {
+  const trailer = "Co-authored-by: Klein <klein@ojii3.dev>";
+  const file = join(repositoryRoot, "config/skills/coding-task/session-rules.md");
+  const violations = readFileSync(file, "utf8").includes(trailer)
+    ? []
+    : [relative(repositoryRoot, file)];
+
+  assert.deepEqual(
+    violations,
+    [],
+    [
+      "The coding backend injects session-rules.md into every coding session's system prompt,",
+      "regardless of the target repository. It must keep the exact co-author trailer so commits",
+      "created in any coding session credit Klein.",
+      ...violations,
+    ].join("\n"),
+  );
+});
+
 test("prevents stray markdown docs in the repository", () => {
   const markdownFiles = listMarkdownFiles(repositoryRoot).map((file) =>
     relative(repositoryRoot, file).split("\\").join("/"),
