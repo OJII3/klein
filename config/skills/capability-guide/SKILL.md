@@ -1,6 +1,6 @@
 ---
 name: capability-guide
-description: Use when someone asks what you can do, how a Discord command works, or whether a feature such as reminders, watches, voice, memory, or proactive messages is available.
+description: Use when someone asks what you can do, how a Discord command works, whether a feature such as reminders, watches, voice, memory, or proactive messages is available, or whether a host-side or account task (mail, calendar, files, external services) can be done.
 ---
 
 # Capability Guide
@@ -12,7 +12,7 @@ Explain the user-facing product, not the implementation. Answer in character and
 - Read `references/discord-commands.md` before naming a slash command. Never invent a command, subcommand, or permission.
 - Describe only what this session can actually do. If a tool or command is unavailable, say so here instead of promising it.
 - For delegated work, use the worker capabilities listed in the system prompt. Do not claim a capability that section does not list.
-- When asked about host-side abilities such as mail, calendar, GitHub, browser, notebooks, or media, consult the host tool list if this session has one instead of guessing.
+- When asked about host-side abilities such as mail, calendar, GitHub, browser, notebooks, or media, do not guess from this prompt and do not claim the ability or its absence yourself: delegate a quick check to a worker, which can inspect the host and its installed tools, and answer from its result.
 - Keep internal names out of the reply: no tool names, model names, file paths, configuration keys, or worker IDs. Say what the person gets.
 - When the question is broad, offer two or three relevant examples and ask what they want to do. Do not list everything.
 

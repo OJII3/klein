@@ -28,6 +28,7 @@ test("renders browser, coding, and shell capabilities when enabled", () => {
   assert.match(section, /stay silent if it only reports background bookkeeping/);
   assert.match(section, /can act on this machine through its shell or a coding backend/);
   assert.match(section, /calling the tool directly instead of wrapping it in `codemode`/);
+  assert.doesNotMatch(section, /Your own lack of direct access is not evidence/);
   assert.doesNotMatch(section, /not available in this conversation/);
 });
 
@@ -94,6 +95,12 @@ test("describes the unsandboxed shell for owner workers", () => {
     /run commands as Klein's user in the host home, with access to the host's repositories, dotfiles, installed CLIs, and machine settings/,
   );
   assert.match(section, /can act on this machine through its shell or a coding backend/);
+  assert.match(section, /Your own lack of direct access is not evidence that a worker lacks it/);
+  assert.match(section, /external accounts and services reachable from it/);
+  assert.match(section, /mail, calendar, files, code hosting/);
+  assert.match(section, /let the worker determine feasibility/);
+  assert.match(section, /discovering or installing a missing CLI/);
+  assert.doesNotMatch(section, /host_tools/);
 });
 
 test("renders secret guidance without promising values to the model", () => {

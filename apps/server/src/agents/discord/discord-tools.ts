@@ -5,7 +5,6 @@ import type { AgentImageAnalyzer } from "@agents/core/agent-factory";
 import type { WorkerControl } from "@shared/contracts/worker-control";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type { DiscordUserResolver } from "@modules/discord/ports/discord-user-resolver";
-import type { HostCommandProbe } from "@modules/host-tooling/ports/host-command-probe";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
 import type { TextToSpeech } from "@modules/tts/ports/text-to-speech";
@@ -16,7 +15,6 @@ import type { ProactiveToolOperations } from "@modules/proactivity/ports/proacti
 import { createProactiveTools } from "../tools/proactive";
 import type { InitiativeGoalTools } from "@modules/initiative/ports/initiative-operations";
 import { createInitiativeTools } from "../tools/initiative";
-import { createHostTools } from "../tools/host-tools";
 import { createPromiseGuard, type PromiseGuardMode } from "../tools/promise-guard";
 import { createUserMemoryTools } from "../tools/user-memory";
 import { createWatchTools } from "../tools/watch";
@@ -56,7 +54,6 @@ export interface DiscordAgentToolsOptions {
   readonly watchCheckRunner: WatchCheckRunner;
   readonly userMemoryStore?: UserMemoryStore;
   readonly discordUserDirectory?: DiscordUserResolver;
-  readonly hostCommandProbe?: HostCommandProbe;
   readonly workers?: WorkerControl;
   readonly sessionFilePath?: () => string | undefined;
   readonly proactive?: ProactiveToolOperations;
@@ -161,9 +158,6 @@ export function createDiscordAgentTools(
       : []),
     ...(options.userMemoryStore && options.discordUserDirectory
       ? createUserMemoryTools(options.userMemoryStore, options.discordUserDirectory)
-      : []),
-    ...(ownerFeaturesAllowed && options.hostCommandProbe
-      ? createHostTools(options.hostCommandProbe)
       : []),
     ...(options.proactive
       ? createProactiveTools(options.proactive, options.channelId, accessScope)
