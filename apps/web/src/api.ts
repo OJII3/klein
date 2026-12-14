@@ -1,11 +1,15 @@
 import { treaty } from "@elysia/eden";
 
 import type {
+  ChannelsResponse,
+  ChannelSummary,
   DailyToolCount,
   DailyToolUsagePoint,
   FollowUpStatus,
   FollowUpView,
   FollowUpWatcherKind,
+  GuildsResponse,
+  GuildSummary,
   InitiativeGoalDelivery,
   InitiativeGoalRisk,
   InitiativeGoalStatus,
@@ -16,6 +20,8 @@ import type {
   McpServerUsageStat,
   MemoryScope,
   MemoryScopeSummary,
+  MemoryScopesResponse,
+  MetaResponse,
   PiViewerEvent,
   PinoViewerEvent,
   ProactiveDeliveryMode,
@@ -38,6 +44,7 @@ import type {
   ToolUsageScope,
   ToolUsageStat,
   UserMemory,
+  UserMemoryResponse,
   UserMemorySectionKey,
   UserMemorySummary,
   ViewerLogQuery,
@@ -51,11 +58,15 @@ import type {
 } from "@klein/webui-api";
 
 export type {
+  ChannelsResponse,
+  ChannelSummary,
   DailyToolCount,
   DailyToolUsagePoint,
   FollowUpStatus,
   FollowUpView,
   FollowUpWatcherKind,
+  GuildsResponse,
+  GuildSummary,
   InitiativeGoalDelivery,
   InitiativeGoalRisk,
   InitiativeGoalStatus,
@@ -66,6 +77,8 @@ export type {
   McpServerUsageStat,
   MemoryScope,
   MemoryScopeSummary,
+  MemoryScopesResponse,
+  MetaResponse,
   ProactiveDeliveryMode,
   ProactivePreferenceView,
   ProactiveSignalStatus,
@@ -86,6 +99,7 @@ export type {
   ToolUsageScope,
   ToolUsageStat,
   UserMemory,
+  UserMemoryResponse,
   UserMemorySectionKey,
   UserMemorySummary,
   ViewerSessionAgentRole,
@@ -101,47 +115,11 @@ export type PiSessionEvent = PiViewerEvent;
 export type SessionDetailResponse = ViewerSessionDetail;
 export type SessionQuery = ViewerSessionQuery;
 
-export interface ChannelSummary {
-  channelId: string;
-  name: string;
-}
-
-export interface ChannelsResponse {
-  items: ChannelSummary[];
-}
-
-export interface GuildSummary {
-  guildId: string;
-  name: string;
-}
-
-export interface GuildsResponse {
-  items: GuildSummary[];
-}
-
-export interface MetaResponse {
-  displayName: string;
-}
-
 export type UserMemoryScope = { type: "user"; userId: string };
 
 export type MemorySelection = MemoryScope | UserMemoryScope;
 
-export interface MemoryScopesResponse {
-  enabled: boolean;
-  items: readonly MemoryScopeSummary[];
-  userMemoryEnabled: boolean;
-  users: readonly UserMemorySummary[];
-}
-
-export interface UserMemoryResponse {
-  memory: UserMemory;
-}
-
-export interface SharedMemoryResponse {
-  guildId: string;
-  files: readonly SharedMemoryFile[];
-}
+export type SharedMemoryResponse = SharedMemoryGuild;
 
 const apiOrigin = typeof window === "undefined" ? "http://127.0.0.1:4310" : window.location.origin;
 

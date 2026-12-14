@@ -45,8 +45,8 @@ export interface PiViewerEvent {
 export interface SurfaceTextRewriteView {
   readonly toolName: string;
   readonly model: { readonly provider: string; readonly modelId: string };
-  readonly originalTexts: readonly string[];
-  readonly rewrittenTexts: readonly string[];
+  readonly originalTexts: string[];
+  readonly rewrittenTexts: string[];
 }
 
 export interface WorkerResultTranslationView {
@@ -71,6 +71,20 @@ export interface ViewerSessionSummary {
   readonly modified: string;
   readonly messageCount: number;
   readonly firstMessage: string;
+}
+
+export interface ViewerLogQuery {
+  readonly limit?: number;
+  readonly cursor?: string;
+  readonly level?: string;
+  readonly q?: string;
+  readonly channelId?: string;
+  readonly event?: string;
+}
+
+export interface ViewerSessionQuery {
+  readonly limit?: number;
+  readonly cursor?: string;
 }
 
 export interface ViewerSessionDetail {

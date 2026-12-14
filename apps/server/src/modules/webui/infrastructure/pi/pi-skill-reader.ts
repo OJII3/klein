@@ -9,15 +9,16 @@ import {
   type Skill,
 } from "@earendil-works/pi-coding-agent";
 
-import type {
-  SkillAvailability,
-  SkillDiagnostic,
-  SkillFileContent,
-  SkillFileSummary,
-  SkillReader,
-  SkillRequirement,
-  SkillSummary,
-  SkillsReport,
+import {
+  WebUiBadRequestError,
+  type SkillAvailability,
+  type SkillDiagnostic,
+  type SkillFileContent,
+  type SkillFileSummary,
+  type SkillReader,
+  type SkillRequirement,
+  type SkillSummary,
+  type SkillsReport,
 } from "@klein/webui-api";
 
 import { skillRequirements, type SkillAudienceCapabilities } from "@runtime/pi/skill-availability";
@@ -90,7 +91,7 @@ export class PiSkillReader implements SkillReader {
         const target = await resolveSkillPath(skill.baseDir, path);
         const expected = await realpath(skill.filePath);
         if (target !== expected) {
-          throw new Error(`Skill file path is outside the skill directory: ${path}`);
+          throw new WebUiBadRequestError(`Skill file path is outside the skill directory: ${path}`);
         }
         const file = await readSkillFile(skill.baseDir, path);
         return { path: basename(file.path), content: file.content };
@@ -102,9 +103,12 @@ export class PiSkillReader implements SkillReader {
       if (!(error instanceof SkillFileError)) throw error;
       if (error.reason === "missing" || error.reason === "not-file") return undefined;
       if (error.reason === "unsafe") {
-        throw new Error(`Skill file path is outside the skill directory: ${path}`, {
+        throw new WebUiBadRequestError(`Skill file path is outside the skill directory: ${path}`, {
           cause: error,
         });
+      }
+      if (error.reason === "too-large" || error.reason === "binary") {
+        throw new WebUiBadRequestError(error.message, { cause: error });
       }
       throw error;
     }
@@ -161,7 +165,7 @@ export class PiSkillReader implements SkillReader {
           : toPosixPath(skill.baseDir),
       files: flat ? await flatSkillFiles(skill) : await listSkillFiles(skill.baseDir),
       modelInvocable: !skill.disableModelInvocation,
-      requirements,
+      requirements: [...requirements],
       availability: availabilityFor(requirements, this.options.capabilities),
       promptEntry: promptEntryFor(skill),
     };

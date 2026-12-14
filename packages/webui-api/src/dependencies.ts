@@ -1,17 +1,15 @@
 import type {
-  SharedMemoryEditor,
+  DiscordNameReader,
   MemoryScopeReader,
+  ProactivityReader,
+  SharedMemoryEditor,
+  SkillReader,
+  ToolUsageReader,
   UserMemoryEditor,
   UserMemoryReader,
-} from "./memory";
-import type { ProactivityReader } from "./proactivity";
-import type { SkillReader } from "./skills";
-import type {
-  DiscordNameReader,
-  ToolUsageReader,
   ViewerLogReader,
   ViewerSessionReader,
-} from "./viewer-readers";
+} from "./ports";
 
 export interface WebUiLogger {
   error(object: unknown, message?: string): void;
@@ -31,4 +29,13 @@ export interface WebUiDependencies {
   readonly proactivity?: ProactivityReader;
   readonly skills?: SkillReader;
   readonly logger?: WebUiLogger;
+}
+
+export interface WebUiAppOptions {
+  /**
+   * External: When provided, every `/api/` request must pass this check.
+   * The server composition supplies the Cloudflare Access check; leaving it
+   * unset keeps the previous loopback-only deployment behaviour.
+   */
+  readonly authorizeRequest?: (request: Request) => boolean | Promise<boolean>;
 }

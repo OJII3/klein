@@ -5,8 +5,10 @@ import test from "node:test";
 
 import { isRecord, parseJson } from "@shared/kernel/type-guards";
 
+import { createWebUiApp } from "@klein/webui-api";
+import { createStubWebUiDependencies } from "@klein/webui-api/testing";
+
 import type { SkillAudienceCapabilities } from "@runtime/pi/skill-availability";
-import { createWebUiApp } from "./elysia-webui-app";
 import { PiSkillReader } from "./pi/pi-skill-reader";
 import { createTempDir } from "../../../testing/temp-dir";
 
@@ -19,24 +21,7 @@ const CAPABILITIES: SkillAudienceCapabilities = {
 const SKILL_CONTENT = "---\nname: shared\ndescription: A shared skill.\n---\n\n# Shared\n";
 
 function stubDependencies() {
-  return {
-    displayName: "Klein",
-    pinoLogs: { list: async () => ({ items: [], nextCursor: null }) },
-    piSessions: {
-      list: async () => ({ items: [], nextCursor: null }),
-      get: async () => undefined,
-    },
-    toolUsage: {
-      read: async () => ({
-        totalCalls: 0,
-        totalErrors: 0,
-        sessionCount: 0,
-        tools: [],
-        mcpServers: [],
-        daily: [],
-      }),
-    },
-  };
+  return createStubWebUiDependencies();
 }
 
 test("serves the skills report and confined skill files", async () => {

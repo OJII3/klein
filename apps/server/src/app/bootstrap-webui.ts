@@ -3,18 +3,14 @@ import type { Logger } from "pino";
 import { DEFAULT_PROFILE, type LoadedProfile } from "./profile";
 import type { AppConfig } from "./config-schema";
 import type { FileChannelSessionStateStore } from "./channel-session-state-store";
+import { createCloudflareAccessAuthorizer } from "@modules/webui/infrastructure/cloudflare-access";
+import { createWebUiDependencies } from "@modules/webui/infrastructure/create-webui-dependencies";
 import {
   resolveWebUiConfig,
   resolveWebUiStaticDirectory,
 } from "@modules/webui/infrastructure/webui-config";
 import { startWebUi } from "@modules/webui/infrastructure/elysia-webui-app";
-import { PinoJsonlReader } from "@modules/webui/infrastructure/pino-jsonl-reader";
-import { PiSessionReader } from "@modules/webui/infrastructure/pi/pi-session-reader";
-import { PiSkillReader } from "@modules/webui/infrastructure/pi/pi-skill-reader";
-import { PiToolUsageReader } from "@modules/webui/infrastructure/pi/pi-tool-usage-reader";
-import { ProactivityStoreReader } from "@modules/webui/infrastructure/proactivity-store-reader";
 import { resolveSkillAudienceCapabilities } from "@runtime/pi/skill-availability";
-import { createWebUiSharedMemoryAccessor } from "@modules/shared-memory/application/shared-memory-web-accessor";
 import type { SharedMemoryCoordinator } from "@modules/shared-memory/application/shared-memory-coordinator";
 import type { MarkdownUserMemoryStore } from "@modules/user-memory/infrastructure/markdown-user-memory-store";
 import type { FileProactivePreferenceStore } from "@modules/proactivity/infrastructure/file-proactive-preference-store";
@@ -65,45 +61,43 @@ export async function createWebUiRuntime(dependencies: WebUiRuntimeDependencies)
   const webUiConfig = resolveWebUiConfig(config);
   if (!webUiConfig.enabled) return undefined;
 
-  const webUiMemory = createWebUiSharedMemoryAccessor(sharedMemoryCoordinator);
-  return startWebUi({
+  const webUiDependencies = createWebUiDependencies({
     displayName: profile.displayName,
-    host: webUiConfig.host,
-    logger,
-    memory: webUiMemory,
-    memoryEditor: webUiMemory,
-    userMemory: userMemoryStore,
-    userMemoryEditor: userMemoryStore,
-    channelNames: {
-      read: () => channelSessionStateStore.listChannelNames(),
-    },
-    guildNames: {
-      read: async () => discordService.listGuildNames(),
-    },
-    piSessions: new PiSessionReader(agentDir, {
-      read: () => channelSessionStateStore.listChannelNames(),
-    }),
-    pinoLogs: new PinoJsonlReader(logDirectory),
-    toolUsage: new PiToolUsageReader(agentDir),
-    skills: new PiSkillReader({
-      profile: config.profile ?? DEFAULT_PROFILE,
-      skillsDirectories: profile.skillsDirectories,
-      agentDirectory: agentDir,
-      capabilities: resolveSkillAudienceCapabilities(config.permissions, ownerUserId !== undefined),
-    }),
+    agentDir,
+    logDirectory,
+    profile: config.profile ?? DEFAULT_PROFILE,
+    skillsDirectories: profile.skillsDirectories,
+    skillCapabilities: resolveSkillAudienceCapabilities(
+      config.permissions,
+      ownerUserId !== undefined,
+    ),
+    channelNameSource: channelSessionStateStore,
+    guildNameSource: discordService,
+    ...(sharedMemoryCoordinator ? { sharedMemory: sharedMemoryCoordinator } : {}),
+    ...(userMemoryStore ? { userMemory: userMemoryStore } : {}),
     ...(proactivityEnabled
       ? {
-          proactivity: new ProactivityStoreReader({
+          proactivity: {
             preferenceStore: proactivePreferenceStore,
             followUpStore: proactiveFollowUpStore,
             signalStore: proactiveSignalStore,
             ...(initiativeGoalStore ? { goalStore: initiativeGoalStore } : {}),
-          }),
+          },
         }
       : {}),
+    logger,
+  });
+
+  return startWebUi({
+    ...webUiDependencies,
+    host: webUiConfig.host,
     port: webUiConfig.port,
     staticDirectory: resolveWebUiStaticDirectory(),
     cloudflaredEnabled: webUiConfig.cloudflaredEnabled,
     tunnelToken,
+    logger,
+    ...(webUiConfig.cloudflaredEnabled
+      ? { authorizeRequest: createCloudflareAccessAuthorizer() }
+      : {}),
   });
 }

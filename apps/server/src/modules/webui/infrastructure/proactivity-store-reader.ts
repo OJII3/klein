@@ -124,8 +124,8 @@ function toGoalView(goal: InitiativeGoal): InitiativeGoalView {
 function toPreferenceView(stored: StoredProactivePreferences): ProactivePreferenceView | undefined {
   const preferences = {
     delivery: stored.preferences.delivery,
-    topics: stored.preferences.topics,
-    notes: stored.preferences.notes,
+    topics: [...stored.preferences.topics],
+    notes: [...stored.preferences.notes],
   };
   if (stored.key.startsWith("user-")) {
     return {

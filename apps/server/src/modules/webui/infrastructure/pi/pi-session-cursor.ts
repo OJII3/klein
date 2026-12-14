@@ -1,3 +1,4 @@
+import { WebUiBadRequestError } from "@klein/webui-api";
 import { isRecord, parseJson } from "@shared/kernel/type-guards";
 
 interface SessionCursor {
@@ -22,7 +23,7 @@ export function decodeSessionCursor(value: string, sessionId: string): SessionCu
   try {
     decoded = parseJson(Buffer.from(value, "base64url").toString("utf8"));
   } catch {
-    throw new Error("Invalid session cursor");
+    throw new WebUiBadRequestError("Invalid session cursor");
   }
 
   if (
@@ -31,7 +32,7 @@ export function decodeSessionCursor(value: string, sessionId: string): SessionCu
     typeof decoded.beforeEntryId !== "string" ||
     decoded.beforeEntryId.length === 0
   ) {
-    throw new Error("Invalid session cursor");
+    throw new WebUiBadRequestError("Invalid session cursor");
   }
 
   return { beforeEntryId: decoded.beforeEntryId, sessionId: decoded.sessionId };
@@ -42,7 +43,7 @@ export function decodeSessionListCursor(value: string): SessionListCursor {
   try {
     decoded = parseJson(Buffer.from(value, "base64url").toString("utf8"));
   } catch {
-    throw new Error("Invalid session list cursor");
+    throw new WebUiBadRequestError("Invalid session list cursor");
   }
 
   if (
@@ -50,7 +51,7 @@ export function decodeSessionListCursor(value: string): SessionListCursor {
     typeof decoded.beforeSessionId !== "string" ||
     decoded.beforeSessionId.length === 0
   ) {
-    throw new Error("Invalid session list cursor");
+    throw new WebUiBadRequestError("Invalid session list cursor");
   }
 
   return { beforeSessionId: decoded.beforeSessionId };
@@ -59,7 +60,7 @@ export function decodeSessionListCursor(value: string): SessionListCursor {
 export function normalizeSessionLimit(value: number | undefined): number {
   if (value === undefined) return 100;
   if (!Number.isInteger(value) || value < 1 || value > 200) {
-    throw new Error("Session event limit must be an integer between 1 and 200");
+    throw new WebUiBadRequestError("Session event limit must be an integer between 1 and 200");
   }
   return value;
 }

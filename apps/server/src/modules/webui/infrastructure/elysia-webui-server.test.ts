@@ -3,31 +3,12 @@ import { mkdir, writeFile } from "node:fs/promises";
 import test from "node:test";
 import { join } from "node:path";
 
-import type { WebUiDependencies } from "@klein/webui-api";
+import { createStubWebUiDependencies } from "@klein/webui-api/testing";
 
 import { createWebUiServerApp } from "./elysia-webui-app";
 import { createTempDir } from "../../../testing/temp-dir";
 
-const dependencies = {
-  displayName: "Klein",
-  pinoLogs: {
-    list: async () => ({ items: [], nextCursor: null }),
-  },
-  piSessions: {
-    list: async () => ({ items: [], nextCursor: null }),
-    get: async () => undefined,
-  },
-  toolUsage: {
-    read: async () => ({
-      totalCalls: 0,
-      totalErrors: 0,
-      sessionCount: 0,
-      tools: [],
-      mcpServers: [],
-      daily: [],
-    }),
-  },
-} satisfies WebUiDependencies;
+const dependencies = createStubWebUiDependencies();
 
 test("serves client-side routes without enumerating views on the server", async () => {
   await using temp = await createTempDir("klein-webui-server-");

@@ -65,6 +65,9 @@
       "dependencies": {
         "elysia": "^1.4.32",
       },
+      "devDependencies": {
+        "@types/node": "^26.6.12",
+      },
     },
   },
   "packages": {

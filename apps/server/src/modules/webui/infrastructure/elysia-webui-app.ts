@@ -5,12 +5,10 @@ import { readFile } from "node:fs/promises";
 import { staticPlugin } from "@elysia/static";
 import type { Logger } from "pino";
 
-import { createWebUiApp, type WebUiApp, type WebUiDependencies } from "@klein/webui-api";
+import { createWebUiApp, type WebUiDependencies } from "@klein/webui-api";
 
+import { isLoopbackHost } from "./cloudflare-access";
 import { startCloudflareTunnel, type CloudflareTunnel } from "./cloudflare-tunnel";
-
-export { createWebUiApp };
-export type { WebUiApp, WebUiDependencies };
 
 export interface WebUiServerOptions extends WebUiDependencies {
   readonly host: string;
@@ -19,6 +17,7 @@ export interface WebUiServerOptions extends WebUiDependencies {
   readonly cloudflaredEnabled?: boolean;
   readonly tunnelToken?: string;
   readonly logger?: Logger;
+  readonly authorizeRequest?: (request: Request) => boolean | Promise<boolean>;
 }
 
 export interface WebUiServer {
@@ -53,7 +52,7 @@ export async function createWebUiServerApp(options: WebUiServerOptions) {
         "content-type": "text/html; charset=utf-8",
       },
     });
-  return createWebUiApp(options)
+  return createWebUiApp(options, { authorizeRequest: options.authorizeRequest })
     .onAfterHandle(({ request, set }) => {
       const { pathname } = new URL(request.url);
       /**
@@ -96,6 +95,11 @@ export async function startWebUi(options: WebUiServerOptions): Promise<WebUiServ
   const tunnelToken = options.cloudflaredEnabled ? options.tunnelToken : undefined;
   if (options.cloudflaredEnabled && !tunnelToken) {
     throw new Error("TUNNEL_TOKEN is required when features.webui.cloudflared.enabled is true");
+  }
+  if (options.cloudflaredEnabled && !isLoopbackHost(options.host)) {
+    throw new Error(
+      "features.webui.host must be a loopback host when features.webui.cloudflared.enabled is true",
+    );
   }
 
   const app = await createWebUiServerApp(options);
