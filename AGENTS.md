@@ -20,6 +20,20 @@ Every LLM-facing surface — system prompts (`SOUL.md`, `PROACTIVITY.md`, worker
 
 Read `.agents/skills/llm-ux/SKILL.md` before adding, editing, or reviewing any LLM-facing surface.
 
+## Development flow
+
+`main` is the trunk. This section overrides any global "feature branch and PR for everything" default for this repository.
+
+Default — push to `main` first, check in CI:
+
+- For small, verifiable, reversible changes, work on the latest `main`, commit small, and push directly without waiting for the full local suite. Run only a cheap targeted check for the touched area first (affected tests, or typecheck when types changed); CI on `main` runs the full suite after the push.
+- Watch CI for that push. Fix a red `main` forward with a follow-up commit before stacking unrelated changes on it, and do not rebuild, restart, or deploy until CI on `main` is green.
+- Serialize pushes: fetch the latest `main` immediately before pushing, and never force-push `main`.
+
+Large or risky changes — short-lived branch and PR:
+
+- Cross-cutting refactors, schema or migration changes, auth/security or data-loss risk, infrastructure or CI changes, and designs uncertain enough to need review go on a short-lived branch with a PR instead. Keep the branch short-lived, require CI green before merging, and squash-merge.
+
 ## Rules
 
 | Rule                                                                                                                                                                                                                                                                                | Enforced by                                                                               |
@@ -30,12 +44,14 @@ Read `.agents/skills/llm-ux/SKILL.md` before adding, editing, or reviewing any L
 | A new comment records a constraint the code cannot show and starts with `Why:`, `Security:`, `External:`, `Protocol:`, `Format:`, or `Config:`. Delete comments that restate code or tests. Existing comments are grandfathered in `apps/server/src/testing/comment-baseline.json`. | `bun test` (`repository-conventions.test.ts`)                                             |
 | Domain does not import ports, application, or infrastructure; ports do not import application or infrastructure; application does not import infrastructure.                                                                                                                        | `bun lint` (`.oxlintrc.json` overrides)                                                   |
 | Imports do not form cycles.                                                                                                                                                                                                                                                         | `bun lint` (`import/no-cycle`)                                                            |
-| Format, lint, and tests pass before a commit.                                                                                                                                                                                                                                       | CI (`.github/workflows/ci.yml`)                                                           |
+| CI on `main` is green before rebuild/restart/deploy, and a red `main` is fixed forward before unrelated changes stack on it.                                                                                                                                                        | CI (`.github/workflows/ci.yml`)                                                           |
 | Do not add design docs, specs, plans, or notes as `.md` files inside the repository (outside `config/`, `.agents/`, `docs/*-protocol.md`, `README.md`, and `AGENTS.md`). Enforce constraints with types, lint rules, and tests instead.                                             | `bun test` (`repository-conventions.test.ts`)                                             |
 
-## Before committing
+## Before pushing
 
-Run the following commands and confirm they pass before committing.
+For a direct push to `main`, run only the cheap targeted check for the touched area (see Development flow); the full suite runs in CI after the push.
+
+For a branch-and-PR change, confirm the full suite passes before requesting merge:
 
 - `bun fmt`
 - `bun lint:fix`
