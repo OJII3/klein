@@ -27,6 +27,9 @@
               pkgs.bubblewrap
               pkgs.bun
               pkgs.cloudflared
+              # Why: Chrome reads the devShell's font directories from XDG_DATA_DIRS.
+              pkgs.noto-fonts-cjk-sans
+              pkgs.noto-fonts-cjk-serif
               pkgs.passt
               pkgs.xvfb
             ];
