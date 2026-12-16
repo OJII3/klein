@@ -104,3 +104,15 @@ test("rejects an image model without image input", () => {
     /Configured Pi image model does not support image input: opencode-go\/glm-5.3/,
   );
 });
+
+test("resolves a configured OpenKodo model from the built-in catalog", () => {
+  const model = resolveConfiguredModel("openkodo", "deepseek-v4.1-flash-1214");
+
+  assert.equal(model.provider, "openkodo");
+  assert.equal(model.id, "deepseek-v4.1-flash-1214");
+  assert.equal(model.reasoning, true);
+  assert.deepEqual(model.input, ["text", "image"]);
+  assert.equal(model.contextWindow, 1_000_000);
+  assert.equal(model.maxTokens, 65_536);
+  assert.equal(model.thinkingLevelMap?.off, "none");
+});

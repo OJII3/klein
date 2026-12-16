@@ -17,6 +17,7 @@ test("reads the Discord bot token and the optional credentials", () => {
   assert.equal(credentials.discordBotToken, BOT_TOKEN);
   assert.equal(credentials.tunnelToken, "tunnel-token");
   assert.equal(credentials.openCodeGoApiKey, undefined);
+  assert.equal(credentials.openKodoApiKey, undefined);
 });
 
 test("requires the Discord bot token", () => {
@@ -42,6 +43,30 @@ test("requires the OpenCode API key only when an OpenCode model is in use", () =
       }),
     /OPENCODE_API_KEY is required/,
   );
+});
+
+test("requires the OpenKodo API key only when an OpenKodo model is in use", () => {
+  assert.doesNotThrow(() =>
+    resolveCredentials({
+      modelsInUse: [{ provider: "google", model: "main-model" }],
+      environment: { DISCORD_BOT_TOKEN: BOT_TOKEN },
+    }),
+  );
+
+  assert.throws(
+    () =>
+      resolveCredentials({
+        modelsInUse: [{ provider: "openkodo", model: "deepseek-v4.1-flash-1214" }],
+        environment: { DISCORD_BOT_TOKEN: BOT_TOKEN },
+      }),
+    /OPENKODO_API_KEY is required/,
+  );
+
+  const credentials = resolveCredentials({
+    modelsInUse: [{ provider: "openkodo", model: "deepseek-v4.1-flash-1214" }],
+    environment: { DISCORD_BOT_TOKEN: BOT_TOKEN, OPENKODO_API_KEY: "openkodo-key" },
+  });
+  assert.equal(credentials.openKodoApiKey, "openkodo-key");
 });
 
 test("reads optional Slack tokens when both are set", () => {

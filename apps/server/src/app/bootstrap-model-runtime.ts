@@ -70,7 +70,7 @@ export async function createModelRuntime(dependencies: ModelRuntimeDependencies)
   }
   await ensureConfiguredModels(modelRuntime, modelsInUse);
   for (const provider of providersInUse) {
-    if (provider === "opencode-go" || provider === "google") continue;
+    if (provider === "opencode-go" || provider === "openkodo" || provider === "google") continue;
     if (!(await modelRuntime.checkAuth(provider))) {
       throw new Error(
         `Configured Pi provider "${provider}" is missing credentials. Set "apiKey" (for example, "unused" for a local OpenAI-compatible server) in models.json or configure auth.json.`,

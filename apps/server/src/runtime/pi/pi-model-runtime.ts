@@ -4,9 +4,12 @@ import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 import type { Api, Model, Models } from "@earendil-works/pi-ai";
 
+import { createOpenKodoProvider } from "./pi-openkodo-provider";
+
 const MODEL_CATALOG_REFRESH_TIMEOUT_MS = 5_000;
 
 const BUILTIN_MODEL_CATALOG = builtinModels();
+BUILTIN_MODEL_CATALOG.setProvider(createOpenKodoProvider());
 
 interface ModelCatalog {
   getModel(provider: string, modelId: string): Model<Api> | undefined;
@@ -23,13 +26,15 @@ interface ConfiguredModelRef {
 }
 
 export async function createPiModelRuntime(agentDir: string): Promise<ModelRuntime> {
-  return ModelRuntime.create({
+  const modelRuntime = await ModelRuntime.create({
     authPath: resolve(agentDir, "auth.json"),
     modelsPath: resolve(agentDir, "models.json"),
     modelsStorePath: resolve(agentDir, "models-store.json"),
     allowModelNetwork: true,
     modelRefreshTimeoutMs: MODEL_CATALOG_REFRESH_TIMEOUT_MS,
   });
+  modelRuntime.registerNativeProvider(createOpenKodoProvider());
+  return modelRuntime;
 }
 
 /**

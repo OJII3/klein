@@ -371,6 +371,7 @@ export async function bootstrapApplication(): Promise<void> {
     agentDirectory: agentDir,
     provider: config.llm.provider,
     openCodeGoApiKey: credentials.openCodeGoApiKey,
+    openKodoApiKey: credentials.openKodoApiKey,
   });
   const getMonthlyUsageLimit = usageProvider
     ? createGetMonthlyUsageLimit(usageProvider)

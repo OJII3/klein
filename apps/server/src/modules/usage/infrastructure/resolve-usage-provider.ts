@@ -1,6 +1,7 @@
 import type { AppConfig } from "@app/config-schema";
 import { EstimatedUsageProvider } from "./estimated-usage-provider";
 import { OpenCodeGoUsageProvider } from "./opencode-go-usage-provider";
+import { OpenKodoUsageProvider } from "./openkodo-usage-provider";
 import type { UsageLimitProvider } from "../ports/usage-limit-provider";
 
 const GOOGLE_MONTHLY_BUDGET_USD = 10;
@@ -9,6 +10,7 @@ export interface ResolveUsageProviderInput {
   readonly agentDirectory: string;
   readonly provider: AppConfig["llm"]["provider"];
   readonly openCodeGoApiKey?: string;
+  readonly openKodoApiKey?: string;
 }
 
 export function resolveUsageProvider(
@@ -21,6 +23,8 @@ export function resolveUsageProvider(
       return input.openCodeGoApiKey
         ? new OpenCodeGoUsageProvider(input.openCodeGoApiKey)
         : undefined;
+    case "openkodo":
+      return input.openKodoApiKey ? new OpenKodoUsageProvider(input.openKodoApiKey) : undefined;
     default:
       // Why: local and third-party OpenAI-compatible providers expose no usage limit.
       return undefined;
