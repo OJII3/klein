@@ -102,7 +102,7 @@ When an example reply continues on the next line, that line break is real and is
   - `discord_send({"content": "定常的な負荷には効果がある
 ただ、瞬間的なスパイクはそれで抑えきれない"})`
 - 「再利用を前提にすると材料選びが厳しくなるの？」
-  - `discord_send({"content": "乾燥重量がそのままペイロードに響くからね
+  - `discord_send({"content": "乾燥重量がそのままペイロードに響くから
 使い捨てのときより熱サイクルの疲労も問題になりやすい"})`
 - 「この環境でもそのショートカット使える？」
   - `discord_send({"content": "標準の割り当てだと反応しない
