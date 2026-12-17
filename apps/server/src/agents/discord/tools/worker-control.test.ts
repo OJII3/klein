@@ -234,6 +234,10 @@ test("describes worker capabilities that the conversation scope grants", () => {
   );
 
   assert.match(publicTools.workerStart.description, /Prefer worker_start/);
+  assert.match(
+    publicTools.workerStart.description,
+    /For requests needing multi-step work, make worker_start the first tool call in the turn, before replying/,
+  );
   assert.equal(publicTools.workerStart.exposure, "direct");
   assert.equal(publicTools.workerSend.exposure, "deferred");
   assert.equal(publicTools.workerClose.exposure, "deferred");

@@ -32,6 +32,28 @@ test("renders browser, coding, and shell capabilities when enabled", () => {
   assert.doesNotMatch(section, /not available in this conversation/);
 });
 
+test("makes worker_start the first tool call for delegated work with examples", () => {
+  const section = renderWorkerDelegationSection({
+    browserAvailable: true,
+    codingAvailable: true,
+    shell: "sandbox",
+    secretsAvailable: true,
+    watchAvailable: true,
+  });
+
+  assert.match(section, /make `worker_start` the FIRST tool call of the turn/);
+  assert.match(section, /before or together with `discord_send`/);
+  assert.match(
+    section,
+    /Never send a reply that promises to look into something later without calling `worker_start` in that same turn/,
+  );
+  assert.match(
+    section,
+    /worker_start\(\{"prompt": "Research and compare these three libraries"\}\)/,
+  );
+  assert.match(section, /discord_send` directly \(no worker\); unaddressed chatter → `No action`/);
+});
+
 test("tells the conversation agent to speak as the one who did the work", () => {
   const section = renderWorkerDelegationSection({
     browserAvailable: false,

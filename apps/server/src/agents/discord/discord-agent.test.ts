@@ -14,6 +14,7 @@ import type { DiscordMessage } from "@modules/discord/domain/discord-message";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
+import type { WorkerControl } from "@shared/contracts/worker-control";
 import type { AccessScope } from "@shared/kernel/access";
 import { isRecord } from "@shared/kernel/type-guards";
 import type { AgentEvent } from "@shared/contracts/agent-event";
@@ -238,6 +239,40 @@ test("registers discord_channel_history with its stored-content reader", () => {
 
   assert.ok(toolNames.has("discord_channel_history"));
   assert.ok(toolNames.has("discord_channel_history_content"));
+});
+
+test("declares worker_start before the Discord surface tools", () => {
+  const workerControl: WorkerControl = {
+    async start() {
+      return "worker-1";
+    },
+    async send() {
+      return false;
+    },
+    async close() {
+      return false;
+    },
+    list() {
+      return [];
+    },
+  };
+  const tools = createDiscordAgentTools({
+    analyzeImage: async () => "",
+    channelApi: createStubDiscordChannelApi(),
+    channelId: "channel-123",
+    ownerFeaturesAllowed: false,
+    workers: workerControl,
+    watchCheckRunner: silentWatchCheckRunner,
+  });
+  const names = tools.map((tool) => tool.name);
+  const workerStartIndex = names.indexOf("worker_start");
+
+  assert.ok(workerStartIndex >= 0);
+  for (const surfaceTool of ["discord_read", "discord_send", "discord_send_image"]) {
+    const surfaceIndex = names.indexOf(surfaceTool);
+    assert.ok(surfaceIndex >= 0);
+    assert.ok(workerStartIndex < surfaceIndex);
+  }
 });
 
 test("marks the Discord surface tools so the core layer can reject them", () => {

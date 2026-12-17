@@ -87,6 +87,15 @@ export function createDiscordAgentTools(
       : undefined;
   const channelHistoryStore = new DiscordChannelHistoryStore();
   return [
+    ...(options.workers
+      ? createWorkerControlTools(
+          options.workers,
+          options.channelId,
+          accessScope,
+          ownerFeaturesAllowed,
+          options.sessionFilePath,
+        )
+      : []),
     createDiscordReadTool(
       options.channelApi,
       options.channelId,
@@ -145,15 +154,6 @@ export function createDiscordAgentTools(
           options.channelId,
           accessScope,
           options.watchCheckRunner,
-        )
-      : []),
-    ...(options.workers
-      ? createWorkerControlTools(
-          options.workers,
-          options.channelId,
-          accessScope,
-          ownerFeaturesAllowed,
-          options.sessionFilePath,
         )
       : []),
     ...(options.userMemoryStore && options.discordUserDirectory
