@@ -234,6 +234,8 @@ export function createStubExtensionApi(
       });
     },
     registerCommand: () => undefined,
+    registerPendingNamespace: () => undefined,
+    getPendingNamespaces: () => [],
     registerShortcut: () => undefined,
     registerFlag: () => undefined,
     getFlag: () => undefined,
