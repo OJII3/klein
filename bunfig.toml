@@ -1,6 +1,8 @@
 [install]
 linker = "hoisted"
-minimumReleaseAge = 259200 # 3day
+# Supply-chain gate: wait 3 days after publish before resolving newer versions.
+# Applies to manual and periodic dependency updates via bun install/update/add.
+minimumReleaseAge = "3d"
 
 [fmt]
 printWidth = 100
