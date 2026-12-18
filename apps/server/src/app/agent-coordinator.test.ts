@@ -4,7 +4,11 @@ import pino from "pino";
 
 import { DiscordAgent } from "@agents/discord/discord-agent";
 import type { AgentFactory } from "@agents/core/agent-factory";
-import type { AgentRuntime, AgentTurnProgress } from "@agents/core/agent-runtime";
+import type {
+  AgentConversationMessage,
+  AgentRuntime,
+  AgentTurnProgress,
+} from "@agents/core/agent-runtime";
 import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { AgentTurn } from "@agents/core/agent-turn";
 import type { DiscordMessage } from "@modules/discord/domain/discord-message";
@@ -92,6 +96,7 @@ function createHarness(
     readonly error?: Error;
     readonly turnProgress?:
       AgentTurnProgress | ((eventId: string, sessionKey: string) => AgentTurnProgress);
+    readonly recentConversation?: readonly AgentConversationMessage[];
   } = {},
 ): TestHarness {
   const resolvedWatchCheckRunner: WatchCheckRunner = watchCheckRunner ?? {
@@ -151,6 +156,9 @@ function createHarness(
         },
         async markInterrupted(eventId) {
           interruptedNotes.push(eventId);
+        },
+        getRecentConversation() {
+          return runtimeBehavior.recentConversation ?? [];
         },
         async compactForHandoff() {
           return "previous conversation summary";
@@ -250,6 +258,7 @@ function createMessage(
     "guildId" | "parentChannelId" | "threadId" | "mentionsSelf" | "replyTo"
   > & {
     readonly author?: DiscordMessage["author"];
+    readonly images?: DiscordMessage["images"];
   } = {},
 ): DiscordMessage {
   return {
@@ -263,8 +272,8 @@ function createMessage(
     content,
     id,
     occurredAt: "2026-10-14T09:30:42.123Z",
-    images: [],
     ...options,
+    images: options.images ?? [],
   };
 }
 
@@ -790,6 +799,66 @@ test("passes the turn query to shared memory context", async () => {
       {
         location: { channelId: "channel-a", guildId: "guild-123" },
         request: { query: "ユーザー\nこんにちは\n前の話題" },
+      },
+    ]);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("passes recent conversation and attached images to shared memory context", async () => {
+  const calls: {
+    location: { guildId: string; channelId: string; threadId?: string };
+    request?: {
+      query?: string;
+      recentConversation?: readonly AgentConversationMessage[];
+      images?: readonly { data: string; mimeType: string }[];
+    };
+  }[] = [];
+  const recentConversation: readonly AgentConversationMessage[] = [
+    { role: "user", text: "前の話題" },
+  ];
+  const harness = createHarness(
+    undefined,
+    undefined,
+    {
+      sharedMemoryCoordinator: {
+        async getContext(location, request) {
+          calls.push({ location, request });
+          return undefined;
+        },
+        enqueue() {},
+      },
+    },
+    undefined,
+    false,
+    false,
+    { recentConversation },
+  );
+
+  try {
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("channel-a", "message-a", "こんにちは", {
+        guildId: "guild-123",
+        images: [
+          {
+            data: "c2VjcmV0",
+            filename: "sample.png",
+            id: "image-1",
+            mimeType: "image/png",
+          },
+        ],
+      }),
+    );
+
+    assert.deepEqual(calls, [
+      {
+        location: { channelId: "channel-a", guildId: "guild-123" },
+        request: {
+          query: "ユーザー\nこんにちは",
+          recentConversation,
+          images: [{ data: "c2VjcmV0", mimeType: "image/png" }],
+        },
       },
     ]);
   } finally {

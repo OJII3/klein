@@ -21,6 +21,8 @@ import {
 } from "../domain/shared-memory";
 import type {
   MemoryRelevanceFilter,
+  MemoryRelevanceImage,
+  MemoryRelevanceMessage,
   MemoryRelevanceVerdict,
 } from "../ports/memory-relevance-filter";
 import type { SharedMemoryProcessor } from "../ports/shared-memory-processor";
@@ -41,6 +43,8 @@ export interface SharedMemoryCoordinatorOptions {
     readonly maxCandidates: number;
   };
 }
+
+const RELEVANCE_FAILURE_FACT_LIMIT = 10;
 
 interface RelevanceLogFact {
   readonly scopeKey: string;
@@ -88,7 +92,11 @@ export class SharedMemoryCoordinator implements SharedMemoryReader, SharedMemory
 
   async getContext(
     location: SharedMemoryLocation,
-    request?: { readonly query?: string },
+    request?: {
+      readonly query?: string;
+      readonly recentConversation?: readonly MemoryRelevanceMessage[];
+      readonly images?: readonly MemoryRelevanceImage[];
+    },
   ): Promise<string | undefined> {
     if (this.disposed) return undefined;
 
@@ -122,7 +130,18 @@ export class SharedMemoryCoordinator implements SharedMemoryReader, SharedMemory
       ) {
         return renderSharedMemoryContextForInjection(states);
       }
-      return await this.renderRelevantContext(location, states, query, relevance);
+      return await this.renderRelevantContext(
+        location,
+        states,
+        {
+          query,
+          ...(request?.recentConversation
+            ? { recentConversation: request.recentConversation }
+            : {}),
+          ...(request?.images ? { images: request.images } : {}),
+        },
+        relevance,
+      );
     } catch (error) {
       this.logger.warn(
         { err: error, event: "shared_memory_context_read_failed", guildId: location.guildId },
@@ -188,11 +207,21 @@ export class SharedMemoryCoordinator implements SharedMemoryReader, SharedMemory
   private async renderRelevantContext(
     location: SharedMemoryLocation,
     states: readonly SharedMemoryScopeState[],
-    query: string,
+    request: {
+      readonly query: string;
+      readonly recentConversation?: readonly MemoryRelevanceMessage[];
+      readonly images?: readonly MemoryRelevanceImage[];
+    },
     relevance: NonNullable<SharedMemoryCoordinatorOptions["relevance"]>,
   ): Promise<string | undefined> {
     const startedAt = Date.now();
-    const ranked = rankSharedMemoryFacts(query, states);
+    const rankingQuery = [
+      request.query,
+      ...(request.recentConversation ?? []).map((message) => message.text),
+    ]
+      .filter((part) => part.length > 0)
+      .join("\n");
+    const ranked = rankSharedMemoryFacts(rankingQuery, states);
     if (ranked.length === 0) return renderSharedMemoryContextForInjection(states);
 
     const candidates = ranked
@@ -209,7 +238,9 @@ export class SharedMemoryCoordinator implements SharedMemoryReader, SharedMemory
       try {
         const result = await relevance.filter.filter({
           candidates: candidates.map(({ fact, id }) => ({ id, text: fact.text })),
-          query,
+          query: request.query,
+          ...(request.recentConversation ? { recentConversation: request.recentConversation } : {}),
+          ...(request.images ? { images: request.images } : {}),
         });
         verdicts = result.verdicts;
         if (verdicts.length === 0) error = result.error ?? "no verdict";
@@ -219,22 +250,28 @@ export class SharedMemoryCoordinator implements SharedMemoryReader, SharedMemory
     }
 
     if (error !== undefined) {
+      const fallbackSelected = new Set(
+        ranked.slice(0, RELEVANCE_FAILURE_FACT_LIMIT).map((fact) => factKey(fact)),
+      );
+      const keptCount = fallbackSelected.size;
       this.logger.info(
         {
-          droppedCount: 0,
+          droppedCount: ranked.length - keptCount,
           durationMs: Date.now() - startedAt,
           error,
           event: "shared_memory_relevance_decided",
           failed: true,
           facts: [],
           guildId: location.guildId,
-          keptCount: ranked.length,
+          keptCount,
           mode: relevance.mode,
           noMatchCount: 0,
         },
         "Decided shared memory relevance",
       );
-      return renderSharedMemoryContextForInjection(states);
+      return renderSharedMemoryContextForInjection(
+        selectSharedMemoryFacts(states, fallbackSelected),
+      );
     }
 
     const verdictById = new Map(verdicts.map((verdict) => [verdict.id, verdict] as const));

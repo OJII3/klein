@@ -139,11 +139,29 @@ export async function createModelRuntime(dependencies: ModelRuntimeDependencies)
       `Shared memory relevance classifier model was not found: ${relevanceConfiguration.provider}/${relevanceConfiguration.model}`,
     );
   }
+  const relevanceImageModel = relevanceConfiguration?.image
+    ? modelRuntime.getModelOfType(
+        "classifier",
+        relevanceConfiguration.image.provider,
+        relevanceConfiguration.image.model,
+      )
+    : undefined;
+  if (relevanceConfiguration?.image && !relevanceImageModel) {
+    throw new Error(
+      `Shared memory relevance image classifier model was not found: ${relevanceConfiguration.image.provider}/${relevanceConfiguration.image.model}`,
+    );
+  }
+  if (relevanceImageModel && !relevanceImageModel.input.includes("image")) {
+    throw new Error(
+      `Shared memory relevance image classifier model does not support image input: ${relevanceImageModel.provider}/${relevanceImageModel.id}`,
+    );
+  }
   const relevanceFilter =
     relevanceConfiguration && relevanceModel
       ? new PiMemoryRelevanceFilter(modelRuntime, relevanceModel, {
           threshold: relevanceConfiguration.threshold,
           timeoutMs: relevanceConfiguration.timeoutMs,
+          ...(relevanceImageModel ? { imageModel: relevanceImageModel } : {}),
         })
       : undefined;
   const evalFeedbackObserver = createEvalFeedbackObserver({

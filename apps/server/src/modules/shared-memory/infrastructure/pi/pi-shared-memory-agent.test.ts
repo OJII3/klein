@@ -82,6 +82,9 @@ test("lets the background agent edit the shared memory files directly", async ()
   assert.match(SHARED_MEMORY_AGENT_SYSTEM_PROMPT, /Merge near-duplicates/u);
   assert.match(SHARED_MEMORY_AGENT_SYSTEM_PROMPT, /no longer true/u);
   assert.match(SHARED_MEMORY_AGENT_SYSTEM_PROMPT, /trivial chatter/u);
+  assert.match(SHARED_MEMORY_AGENT_SYSTEM_PROMPT, /self-contained sentence/u);
+  assert.match(SHARED_MEMORY_AGENT_SYSTEM_PROMPT, /one authoritative entry per subject/u);
+  assert.match(SHARED_MEMORY_AGENT_SYSTEM_PROMPT, /contradicts an old entry/u);
 });
 
 test("restores edited files when the agent fails", async () => {

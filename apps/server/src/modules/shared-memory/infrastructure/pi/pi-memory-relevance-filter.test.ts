@@ -1,10 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { ClassifierAnswer, ClassifierContext, ClassifierResult } from "@earendil-works/pi-ai";
+import type {
+  ClassifierAnswer,
+  ClassifierApi,
+  ClassifierContext,
+  ClassifierModel,
+  ClassifierResult,
+} from "@earendil-works/pi-ai";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 
-import { PiMemoryRelevanceFilter } from "./pi-memory-relevance-filter";
+import {
+  MEMORY_RELEVANCE_INSTRUCTIONS,
+  PiMemoryRelevanceFilter,
+} from "./pi-memory-relevance-filter";
 import { createStubClassifierModel } from "@runtime/pi/pi-test-helpers";
 
 test("asks one bool question per candidate and applies the threshold", async () => {
@@ -41,6 +50,95 @@ test("asks one bool question per candidate and applies the threshold", async () 
   for (const question of Object.values(contexts[0]?.questions ?? {})) {
     assert.equal(question.type, "bool");
   }
+  assert.match(MEMORY_RELEVANCE_INSTRUCTIONS, /no substantive topic/u);
+  assert.match(MEMORY_RELEVANCE_INSTRUCTIONS, /recentConversation/u);
+});
+
+test("passes recent conversation and images to the image classifier model", async () => {
+  const contexts: ClassifierContext[] = [];
+  const models: ClassifierModel<ClassifierApi>[] = [];
+  const runtime: Pick<ModelRuntime, "classify"> = {
+    async classify(model, context) {
+      models.push(model);
+      contexts.push(context);
+      return createResult({ a: 0.8 });
+    },
+  };
+  const textModel = createStubClassifierModel({ id: "text-model" });
+  const imageModel = createStubClassifierModel({
+    id: "image-model",
+    input: ["text", "image"],
+  });
+  const filter = new PiMemoryRelevanceFilter(runtime, textModel, {
+    threshold: 0.4,
+    timeoutMs: 1_000,
+    imageModel,
+  });
+
+  await filter.filter({
+    query: "画像の内容について",
+    recentConversation: [{ role: "user", text: "前の話題" }],
+    images: [{ data: "c2VjcmV0", mimeType: "image/png" }],
+    candidates: [{ id: "a", text: "猫の話が好き" }],
+  });
+  await filter.filter({
+    query: "テキストだけ",
+    candidates: [{ id: "a", text: "猫の話が好き" }],
+  });
+
+  assert.deepEqual(
+    models.map((model) => model.id),
+    ["image-model", "text-model"],
+  );
+  assert.deepEqual(contexts[0]?.state, {
+    facts: [{ id: "a", text: "猫の話が好き" }],
+    recentConversation: [{ role: "user", text: "前の話題" }],
+    message: "画像の内容について",
+  });
+  assert.deepEqual(contexts[0]?.images, [
+    { type: "image", data: "c2VjcmV0", mimeType: "image/png" },
+  ]);
+  assert.deepEqual(contexts[1]?.state, {
+    facts: [{ id: "a", text: "猫の話が好き" }],
+    message: "テキストだけ",
+  });
+  assert.equal(contexts[1]?.images, undefined);
+});
+
+test("limits recent conversation and images sent to the classifier", async () => {
+  const contexts: ClassifierContext[] = [];
+  const imageModel = createStubClassifierModel({
+    id: "image-model",
+    input: ["text", "image"],
+  });
+  const filter = new PiMemoryRelevanceFilter(
+    createRuntime(contexts, () => createResult({ a: 0.8 })),
+    imageModel,
+    { threshold: 0.4, timeoutMs: 1_000 },
+  );
+
+  await filter.filter({
+    query: "最新の話",
+    recentConversation: Array.from({ length: 8 }, (_, index) => ({
+      role: "user" as const,
+      text: `話題${String(index)}`,
+    })),
+    images: Array.from({ length: 6 }, (_, index) => ({
+      data: `image-${String(index)}`,
+      mimeType: "image/png",
+    })),
+    candidates: [{ id: "a", text: "猫の話が好き" }],
+  });
+
+  assert.deepEqual(
+    contexts[0]?.state.recentConversation,
+    Array.from({ length: 6 }, (_, index) => ({
+      role: "user",
+      text: `話題${String(index + 2)}`,
+    })),
+  );
+  assert.equal(contexts[0]?.images?.length, 4);
+  assert.equal(contexts[0]?.images?.[0]?.data, "image-0");
 });
 
 test("returns the classifier error cause", async () => {

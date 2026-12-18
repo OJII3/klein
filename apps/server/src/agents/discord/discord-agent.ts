@@ -2,7 +2,11 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 
 import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { AgentFactory, AgentToolContext } from "../core/agent-factory";
-import type { AgentRuntime, AgentTurnProgress } from "../core/agent-runtime";
+import type {
+  AgentConversationMessage,
+  AgentRuntime,
+  AgentTurnProgress,
+} from "../core/agent-runtime";
 import type { AgentTurn, AgentTurnContext } from "../core/agent-turn";
 import type { ConversationAgent } from "../core/conversation-agent";
 import type { DiscordMessage } from "@modules/discord/domain/discord-message";
@@ -138,6 +142,10 @@ export class DiscordAgent implements DiscordConversationAgent {
 
   isSessionBlocked(): boolean {
     return this.runtime.isSessionBlocked?.() ?? false;
+  }
+
+  getRecentConversation(limit?: number): readonly AgentConversationMessage[] {
+    return this.runtime.getRecentConversation?.(limit) ?? [];
   }
 
   abort(): Promise<void> {

@@ -334,6 +334,88 @@ test("keeps every item in shadow mode and when no query is supplied", async () =
   }
 });
 
+test("uses recent conversation for candidates and passes conversation and images to the filter", async () => {
+  await using temp = await createTempDir("klein-memory-");
+  const calls: Parameters<MemoryRelevanceFilter["filter"]>[0][] = [];
+  const coordinator = await createRelevanceCoordinator(temp.path, {
+    filter: {
+      async filter(input) {
+        calls.push(input);
+        return {
+          verdicts: input.candidates.map((candidate) => ({
+            id: candidate.id,
+            keep: true,
+            probability: 0.9,
+          })),
+        };
+      },
+    },
+    maxCandidates: 8,
+    mode: "on",
+  });
+  const recentConversation = [{ role: "user", text: "猫の話をしよう" }] as const;
+  const images = [{ data: "c2VjcmV0", mimeType: "image/png" }] as const;
+
+  try {
+    const context = await coordinator.getContext(
+      { channelId: "channel-1", guildId: "guild-a" },
+      { query: "そうだね", recentConversation, images },
+    );
+
+    assert.match(context ?? "", /猫の話は面白い/u);
+    assert.match(context ?? "", /猫の話が好き/u);
+    assert.equal(calls[0]?.query, "そうだね");
+    assert.deepEqual(calls[0]?.recentConversation, recentConversation);
+    assert.deepEqual(calls[0]?.images, images);
+    assert.deepEqual(
+      calls[0]?.candidates.map((candidate) => candidate.text),
+      ["猫の話が好き", "猫の話は面白い"],
+    );
+  } finally {
+    coordinator.dispose();
+  }
+});
+
+test("limits relevance-failure fallback to the top ten ranked facts", async () => {
+  await using temp = await createTempDir("klein-memory-");
+  const logs: Array<Record<string, unknown>> = [];
+  const facts = Array.from(
+    { length: 15 },
+    (_, index) => `猫の話 ${String(index).padStart(2, "0")}`,
+  );
+  const coordinator = await createRelevanceCoordinator(
+    temp.path,
+    {
+      filter: {
+        async filter() {
+          throw new Error("classifier unavailable");
+        },
+      },
+      maxCandidates: 8,
+      mode: "on",
+    },
+    { facts, logger: createCapturingLogger(logs) },
+  );
+
+  try {
+    const context = await coordinator.getContext(
+      { channelId: "channel-1", guildId: "guild-a" },
+      { query: "猫の話" },
+    );
+
+    assert.match(context ?? "", /猫の話 00/u);
+    assert.match(context ?? "", /猫の話 09/u);
+    assert.doesNotMatch(context ?? "", /猫の話 10|猫の話 14/u);
+    assert.match(context ?? "", /猫が好き/u);
+    const event = logs.find((entry) => entry.event === "shared_memory_relevance_decided");
+    assert.equal(event?.failed, true);
+    assert.equal(event?.keptCount, 10);
+    assert.equal(event?.droppedCount, 5);
+  } finally {
+    coordinator.dispose();
+  }
+});
+
 test("keeps every fact, including non-matching ones, when the relevance filter fails", async () => {
   await using temp = await createTempDir("klein-memory-");
   const logs: Array<Record<string, unknown>> = [];
