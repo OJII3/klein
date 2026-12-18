@@ -61,6 +61,38 @@ test("sends image attachments to a one-shot analysis request", async () => {
   ]);
 });
 
+test("leaves budget for the report after a reasoning model's thinking", async () => {
+  const reasoningTokens = 552;
+  const analyzer = new PiImageAnalyzer(
+    {
+      async completeSimple(_model, _context, options) {
+        const maxTokens = options?.maxTokens ?? 0;
+        if (maxTokens <= reasoningTokens) {
+          return createStubAssistantMessage({
+            content: [{ type: "thinking", thinking: "Considering the attached image" }],
+            stopReason: "length",
+          });
+        }
+        return createStubAssistantMessage({
+          content: [
+            { type: "thinking", thinking: "Considering the attached image" },
+            { type: "text", text: "ログイン画面が表示されています。" },
+          ],
+        });
+      },
+    },
+    resolveConfiguredImageModel("openkodo", "deepseek-v4.1-flash-1214"),
+    "medium",
+  );
+
+  const analysis = await analyzer.analyze({
+    text: "この画像を確認して",
+    images: [{ data: "c2VjcmV0", mimeType: "image/png" }],
+  });
+
+  assert.equal(analysis, "ログイン画面が表示されています。");
+});
+
 test("adds the caller's focus to the analysis request", async () => {
   let receivedContent: unknown;
   const analyzer = new PiImageAnalyzer(
