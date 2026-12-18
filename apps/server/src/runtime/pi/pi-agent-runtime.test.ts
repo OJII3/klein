@@ -1228,6 +1228,39 @@ test("returns assistant text from prompt only when the role sends it to the call
   assert.equal(await conversation.prompt(turn), undefined);
 });
 
+test("returns recent conversation text without event metadata", () => {
+  const session = createStubPiRuntimeSession({
+    messages: [
+      {
+        role: "user",
+        content:
+          '<event-metadata>\n{"type":"discord.message"}\n</event-metadata>\n\nAlice:\n最初の話',
+        timestamp: 1,
+      },
+      createStubAssistantMessage({
+        content: [
+          { type: "thinking", thinking: "hidden" },
+          { type: "text", text: "返答" },
+        ],
+      }),
+      { role: "user", content: "次の話", timestamp: 2 },
+    ],
+    sessionManager: createSessionManagerStub(),
+  });
+  const runtime = new PiAgentRuntime(session);
+
+  assert.deepEqual(runtime.getRecentConversation(), [
+    { role: "user", text: "Alice:\n最初の話" },
+    { role: "assistant", text: "返答" },
+    { role: "user", text: "次の話" },
+  ]);
+  assert.deepEqual(runtime.getRecentConversation(2), [
+    { role: "assistant", text: "返答" },
+    { role: "user", text: "次の話" },
+  ]);
+  assert.deepEqual(runtime.getRecentConversation(0), []);
+});
+
 test("keeps caller assistant text for workers", async () => {
   await using temp = await createTempDir("klein-worker-runtime-");
   const previousAgentDir = process.env.PI_CODING_AGENT_DIR;

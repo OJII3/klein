@@ -74,6 +74,10 @@ test("keeps configured relevance values", () => {
       mode: "shadow",
       provider: "cloudflare-workers-ai",
       model: "@cf/cloudflare/clef-flash",
+      image: {
+        provider: "cloudflare-workers-ai",
+        model: "@cf/cloudflare/clef-2",
+      },
       threshold: 0.7,
       maxCandidates: 3,
       timeoutMs: 500,
@@ -84,6 +88,10 @@ test("keeps configured relevance values", () => {
     mode: "shadow",
     provider: "cloudflare-workers-ai",
     model: "@cf/cloudflare/clef-flash",
+    image: {
+      provider: "cloudflare-workers-ai",
+      model: "@cf/cloudflare/clef-2",
+    },
     threshold: 0.7,
     maxCandidates: 3,
     timeoutMs: 500,

@@ -154,6 +154,7 @@ export class DiscordMessageTurnProcessor {
             .filter((part): part is string => typeof part === "string" && part.length > 0)
             .join("\n")
             .slice(0, 2_000);
+          const recentConversation = agent.getRecentConversation?.(6) ?? [];
           const sharedMemory = message.guildId
             ? await this.deps.sharedMemoryCoordinator?.getContext(
                 {
@@ -161,7 +162,18 @@ export class DiscordMessageTurnProcessor {
                   guildId: message.guildId,
                   ...(message.threadId ? { threadId: message.threadId } : {}),
                 },
-                { query: memoryQuery },
+                {
+                  query: memoryQuery,
+                  ...(recentConversation.length > 0 ? { recentConversation } : {}),
+                  ...(message.images.length > 0
+                    ? {
+                        images: message.images.map(({ data, mimeType }) => ({
+                          data,
+                          mimeType,
+                        })),
+                      }
+                    : {}),
+                },
               )
             : undefined;
           const channelRule = message.guildId

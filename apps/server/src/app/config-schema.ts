@@ -128,6 +128,15 @@ const SharedMemoryRelevanceConfigurationSchema = Type.Object(
     mode: Type.Union([Type.Literal("off"), Type.Literal("shadow"), Type.Literal("on")]),
     provider: Type.String({ minLength: 1 }),
     model: Type.String({ minLength: 1 }),
+    image: Type.Optional(
+      Type.Object(
+        {
+          provider: Type.String({ minLength: 1 }),
+          model: Type.String({ minLength: 1 }),
+        },
+        { additionalProperties: false },
+      ),
+    ),
     threshold: Type.Optional(Type.Number({ minimum: 0, maximum: 1 })),
     maxCandidates: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })),
     timeoutMs: Type.Optional(Type.Integer({ minimum: 100, maximum: 10000 })),

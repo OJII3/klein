@@ -17,7 +17,12 @@ import {
   type AgentTurnContext,
 } from "@agents/core/agent-turn";
 import type { AgentPolicy } from "@agents/core/agent-role";
-import type { AgentPrompt, AgentRuntime, AgentTurnProgress } from "@agents/core/agent-runtime";
+import type {
+  AgentConversationMessage,
+  AgentPrompt,
+  AgentRuntime,
+  AgentTurnProgress,
+} from "@agents/core/agent-runtime";
 import { toImageAnalysisFailure } from "@agents/core/image-analysis";
 import {
   WORKER_RESULT_TRANSLATION_CUSTOM_TYPE,
@@ -159,6 +164,38 @@ export class PiAgentRuntime implements AgentRuntime {
         : "started";
     }
     return "none";
+  }
+
+  getRecentConversation(limit = 6): readonly AgentConversationMessage[] {
+    const max = Math.max(0, Math.floor(limit));
+    if (max === 0) return [];
+    const messages: AgentConversationMessage[] = [];
+    for (const message of this.session.messages.toReversed()) {
+      if (message.role === "user") {
+        const text =
+          typeof message.content === "string"
+            ? stripEventMetadata(message.content)
+            : message.content
+                .filter((block) => block.type === "text")
+                .map((block) => block.text)
+                .join("\n")
+                .trim();
+        if (!text) continue;
+        messages.push({ role: "user", text });
+      } else if (message.role === "assistant") {
+        const text = message.content
+          .filter((block) => block.type === "text")
+          .map((block) => block.text)
+          .join("\n")
+          .trim();
+        if (!text) continue;
+        messages.push({ role: "assistant", text });
+      } else {
+        continue;
+      }
+      if (messages.length >= max) break;
+    }
+    return messages.toReversed();
   }
 
   async markInterrupted(_eventId: string): Promise<void> {
@@ -483,4 +520,8 @@ function escapeXmlAttribute(value: string): string {
     .replaceAll('"', "&quot;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
+}
+
+function stripEventMetadata(text: string): string {
+  return text.replace(/^\s*<event-metadata>[\s\S]*?<\/event-metadata>\s*/u, "").trim();
 }

@@ -67,6 +67,10 @@
         "mode": "off",
         "provider": "cloudflare-workers-ai",
         "model": "@cf/cloudflare/clef-flash",
+        "image": {
+          "provider": "cloudflare-workers-ai",
+          "model": "@cf/cloudflare/clef-2"
+        },
         "threshold": 0.4,
         "maxCandidates": 8,
         "timeoutMs": 1200

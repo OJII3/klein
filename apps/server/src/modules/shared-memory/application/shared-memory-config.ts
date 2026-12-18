@@ -16,6 +16,7 @@ export interface SharedMemoryFeatureConfig {
     readonly mode: "off" | "shadow" | "on";
     readonly provider: string;
     readonly model: string;
+    readonly image?: SharedMemoryRelevanceImageConfig;
     readonly threshold?: number;
     readonly maxCandidates?: number;
     readonly timeoutMs?: number;
@@ -27,10 +28,16 @@ export interface SharedMemoryConfigInput {
   readonly llm: ModelConfiguration;
 }
 
+export interface SharedMemoryRelevanceImageConfig {
+  readonly provider: string;
+  readonly model: string;
+}
+
 export interface SharedMemoryRelevanceConfig {
   readonly mode: "shadow" | "on";
   readonly provider: string;
   readonly model: string;
+  readonly image?: SharedMemoryRelevanceImageConfig;
   readonly threshold: number;
   readonly maxCandidates: number;
   readonly timeoutMs: number;
@@ -65,6 +72,14 @@ export function resolveSharedMemoryConfig(input: SharedMemoryConfigInput): Share
             mode: relevance.mode,
             model: relevance.model,
             provider: relevance.provider,
+            ...(relevance.image
+              ? {
+                  image: {
+                    model: relevance.image.model,
+                    provider: relevance.image.provider,
+                  },
+                }
+              : {}),
             threshold: relevance.threshold ?? 0.4,
             timeoutMs: relevance.timeoutMs ?? 1200,
           },

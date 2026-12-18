@@ -3,6 +3,16 @@ export interface MemoryRelevanceCandidate {
   readonly text: string;
 }
 
+export interface MemoryRelevanceMessage {
+  readonly role: "user" | "assistant";
+  readonly text: string;
+}
+
+export interface MemoryRelevanceImage {
+  readonly data: string;
+  readonly mimeType: string;
+}
+
 export interface MemoryRelevanceVerdict {
   readonly id: string;
   readonly keep: boolean;
@@ -17,6 +27,8 @@ export interface MemoryRelevanceFilterResult {
 export interface MemoryRelevanceFilter {
   filter(input: {
     readonly query: string;
+    readonly recentConversation?: readonly MemoryRelevanceMessage[];
+    readonly images?: readonly MemoryRelevanceImage[];
     readonly candidates: readonly MemoryRelevanceCandidate[];
   }): Promise<MemoryRelevanceFilterResult>;
 }
