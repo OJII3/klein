@@ -87,6 +87,49 @@ test("maps response validation failures to a logged 500", async () => {
   assert.equal(logged, 1);
 });
 
+test("records and reads location fixes through the Elysia app", async () => {
+  const app = createWebUiApp(createStubWebUiDependencies());
+
+  const initial = await app.handle(new Request("http://localhost/api/location/latest"));
+  assert.equal(initial.status, 200);
+  assert.equal(await initial.json(), null);
+
+  const invalid = await app.handle(
+    new Request("http://localhost/api/location/fixes", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ latitude: 91, longitude: 139.7 }),
+    }),
+  );
+  assert.equal(invalid.status, 422);
+
+  const created = await app.handle(
+    new Request("http://localhost/api/location/fixes", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        latitude: 35.681236,
+        longitude: 139.767125,
+        accuracyMeters: 12,
+        headingDegrees: 90,
+        speedMetersPerSecond: 1.4,
+      }),
+    }),
+  );
+  assert.equal(created.status, 201);
+  const createdBody = assertRecord(await created.json());
+  assert.equal(createdBody.latitude, 35.681236);
+  assert.equal(createdBody.longitude, 139.767125);
+  assert.equal(createdBody.accuracyMeters, 12);
+  assert.equal(createdBody.headingDegrees, 90);
+  assert.equal(createdBody.speedMetersPerSecond, 1.4);
+  assert.equal(typeof createdBody.receivedAt, "string");
+
+  const latest = await app.handle(new Request("http://localhost/api/location/latest"));
+  assert.equal(latest.status, 200);
+  assert.deepEqual(await latest.json(), createdBody);
+});
+
 test("rejects /api requests when the authorizer denies access", async () => {
   const app = createWebUiApp(createStubWebUiDependencies(), {
     authorizeRequest: async () => false,
@@ -96,3 +139,12 @@ test("rejects /api requests when the authorizer denies access", async () => {
   assert.equal(response.status, 401);
   assert.deepEqual(await response.json(), { error: "Unauthorized" });
 });
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function assertRecord(value: unknown): Record<string, unknown> {
+  if (!isRecord(value)) assert.fail("Expected JSON object");
+  return value;
+}

@@ -16,6 +16,7 @@ const VIEWS: { value: View; label: string }[] = [
   { value: "logs", label: "Logs" },
   { value: "sessions", label: "Sessions" },
   { value: "skills", label: "Skills" },
+  { value: "location", label: "Location" },
   { value: "proactivity", label: "Proactivity" },
   { value: "tools", label: "Tools" },
   { value: "memory", label: "Memory" },

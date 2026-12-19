@@ -10,6 +10,7 @@ import { useSkills } from "./hooks/use-skills";
 import { useMemory } from "./hooks/use-memory";
 import { useProactivity } from "./hooks/use-proactivity";
 import { useToolUsage } from "./hooks/use-tool-usage";
+import { LocationView } from "./features/location/location-view";
 import { LogsView } from "./features/logs/logs-view";
 import { MemoryView } from "./features/memory/memory-view";
 import { ProactivityView } from "./features/proactivity/proactivity-view";
@@ -75,7 +76,7 @@ export default function App() {
     else if (route.view === "tools") void reloadToolUsage();
     else if (route.view === "skills") void reloadSkills();
     else if (route.view === "proactivity") void reloadProactivity();
-    else reloadMemory();
+    else if (route.view === "memory") reloadMemory();
   }, [
     reloadLogs,
     reloadMemory,
@@ -151,6 +152,8 @@ export default function App() {
           report={toolUsage.report}
           scope={toolUsage.scope}
         />
+      ) : route.view === "location" ? (
+        <LocationView />
       ) : route.view === "proactivity" ? (
         <ProactivityView
           channelNames={channelNames}

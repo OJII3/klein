@@ -493,6 +493,7 @@ test("advertises the project's skills to new and restored sessions", async () =>
       "coding-task",
       "curiosity",
       "honkai-character-dialogue",
+      "location",
       "self-improvement",
       "writing",
     ]);

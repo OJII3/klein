@@ -1,3 +1,4 @@
+import type { LocationFix, LocationFixInput } from "./contract/location";
 import type {
   SharedMemoryGuild,
   SharedMemoryScope,
@@ -60,4 +61,9 @@ export interface UserMemoryReader {
 
 export interface UserMemoryEditor {
   delete(userId: string): Promise<boolean>;
+}
+
+export interface LocationStore {
+  record(input: LocationFixInput): Promise<LocationFix>;
+  latest(): Promise<LocationFix | null>;
 }

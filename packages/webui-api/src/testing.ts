@@ -1,8 +1,10 @@
+import type { LocationFix } from "./contract/location";
 import type { WebUiDependencies } from "./dependencies";
 
 export function createStubWebUiDependencies(
   overrides: Partial<Omit<WebUiDependencies, "logger">> = {},
 ): Omit<WebUiDependencies, "logger"> {
+  const locationFixes: LocationFix[] = [];
   return {
     displayName: "Klein",
     pinoLogs: { list: async () => ({ items: [], nextCursor: null }) },
@@ -19,6 +21,14 @@ export function createStubWebUiDependencies(
         mcpServers: [],
         daily: [],
       }),
+    },
+    location: {
+      record: async (input) => {
+        const fix: LocationFix = { ...input, receivedAt: new Date().toISOString() };
+        locationFixes.push(fix);
+        return fix;
+      },
+      latest: async () => locationFixes.at(-1) ?? null,
     },
     ...overrides,
   };
