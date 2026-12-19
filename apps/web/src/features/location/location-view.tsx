@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
-import { recordLocationFix, type LocationFixInput } from "../../api";
+import {
+  getLocationTrail,
+  recordLocationFix,
+  type LocationFix,
+  type LocationFixInput,
+} from "../../api";
 import { Stat, StatStrip } from "../../components/stats";
 import { ViewHeader } from "../../components/view-header";
 import { formatClockSeconds } from "../../lib/format";
+import { LocationMap } from "./location-map";
 
 const MIN_SEND_INTERVAL_MS = 10_000;
 const MIN_MOVE_METERS = 20;
@@ -18,8 +24,8 @@ interface SentPosition {
 export function LocationView() {
   const [sharing, setSharing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [lastSentAt, setLastSentAt] = useState<string | null>(null);
-  const [lastAccuracyMeters, setLastAccuracyMeters] = useState<number | null>(null);
+  const [trailError, setTrailError] = useState<string | null>(null);
+  const [fixes, setFixes] = useState<LocationFix[]>([]);
   const watchIdRef = useRef<number | null>(null);
   const lastSentRef = useRef<SentPosition | null>(null);
   const inFlightRef = useRef(false);
@@ -56,8 +62,7 @@ export function LocationView() {
       const fix = await recordLocationFix(input);
       if (!mountedRef.current) return;
       lastSentRef.current = { at: now, latitude, longitude };
-      setLastSentAt(fix.receivedAt);
-      setLastAccuracyMeters(fix.accuracyMeters ?? null);
+      setFixes((current) => mergeFixes(current, [fix]));
       setError(null);
     } catch (sendError) {
       if (!mountedRef.current) return;
@@ -126,6 +131,22 @@ export function LocationView() {
 
   useEffect(() => {
     mountedRef.current = true;
+    const loadTrail = async () => {
+      try {
+        const trail = await getLocationTrail();
+        if (!mountedRef.current) return;
+        setFixes((current) => mergeFixes(current, trail));
+        setTrailError(null);
+      } catch (loadError) {
+        if (!mountedRef.current) return;
+        setTrailError(
+          loadError instanceof Error
+            ? `Failed to load location trail: ${loadError.message}`
+            : "Failed to load location trail.",
+        );
+      }
+    };
+    void loadTrail();
     return () => {
       mountedRef.current = false;
       if (watchIdRef.current !== null) {
@@ -134,6 +155,8 @@ export function LocationView() {
       }
     };
   }, []);
+
+  const latestFix = fixes.length > 0 ? fixes[fixes.length - 1] : null;
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="location-heading">
@@ -144,10 +167,17 @@ export function LocationView() {
             tone={sharing ? "text-green-strong" : "text-ink-faint"}
             value={sharing ? "On" : "Off"}
           />
-          <Stat label="Last sent" value={lastSentAt ? formatClockSeconds(lastSentAt) : "—"} />
+          <Stat
+            label="Last sent"
+            value={latestFix ? formatClockSeconds(latestFix.receivedAt) : "—"}
+          />
           <Stat
             label="Accuracy"
-            value={lastAccuracyMeters !== null ? `${Math.round(lastAccuracyMeters)} m` : "—"}
+            value={
+              latestFix?.accuracyMeters !== undefined
+                ? `${Math.round(latestFix.accuracyMeters)} m`
+                : "—"
+            }
           />
         </StatStrip>
       </ViewHeader>
@@ -155,6 +185,24 @@ export function LocationView() {
       {error && (
         <div className="alert alert-error alert-soft" role="alert">
           <span className="flex-1 text-sm">{error}</span>
+        </div>
+      )}
+
+      {trailError && (
+        <div className="alert alert-warning alert-soft" role="alert">
+          <span className="flex-1 text-sm">{trailError}</span>
+        </div>
+      )}
+
+      {fixes.length > 0 ? (
+        <LocationMap fixes={fixes} />
+      ) : (
+        <div className="card border border-base-300 bg-base-100">
+          <div className="card-body p-4 sm:p-5">
+            <p className="text-sm text-ink-soft">
+              No location shared yet. Tap Start sharing to send your position.
+            </p>
+          </div>
         </div>
       )}
 
@@ -200,4 +248,17 @@ function distanceMeters(
 
 function toRadians(degrees: number): number {
   return (degrees * Math.PI) / 180;
+}
+
+function mergeFixes(
+  current: readonly LocationFix[],
+  incoming: readonly LocationFix[],
+): LocationFix[] {
+  const byReceivedAt = new Map(current.map((fix) => [fix.receivedAt, fix]));
+  for (const fix of incoming) {
+    if (!byReceivedAt.has(fix.receivedAt)) byReceivedAt.set(fix.receivedAt, fix);
+  }
+  return [...byReceivedAt.values()].toSorted(
+    (left, right) => Date.parse(left.receivedAt) - Date.parse(right.receivedAt),
+  );
 }
