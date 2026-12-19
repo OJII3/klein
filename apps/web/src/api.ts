@@ -247,6 +247,10 @@ export function getProactivity(): Promise<ProactivityReport> {
   return unwrap<ProactivityReport>(client.api.proactivity.get());
 }
 
+export function getLocationTrail(): Promise<LocationFix[]> {
+  return unwrap<LocationFix[]>(client.api.location.trail.get());
+}
+
 export function recordLocationFix(input: LocationFixInput): Promise<LocationFix> {
   const body: LocationFixInput = {
     latitude: input.latitude,

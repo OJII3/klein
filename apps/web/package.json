@@ -11,11 +11,13 @@
   "dependencies": {
     "@elysia/eden": "^1.4.10",
     "@klein/webui-api": "workspace:*",
+    "leaflet": "^1.9.4",
     "preact": "^11.3.0"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
     "@tailwindcss/vite": "^4.3.5",
+    "@types/leaflet": "^1.9.23",
     "daisyui": "^5.8.3",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.3"
