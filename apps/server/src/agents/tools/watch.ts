@@ -58,7 +58,8 @@ export function createWatchTools(
         "The wake goes to the session that registered the watch: the conversation agent, or the worker that called this tool. " +
         'Set `priority` to "urgent" only for watches whose wake should reach the user immediately; it defaults to "normal". ' +
         "The script runs once before the watch is registered; if that run fails, the watch is not registered. " +
-        "Times use Japan Standard Time (JST). Weekly schedules require one or more weekdays: sun, mon, tue, wed, thu, fri, sat.",
+        "Times use Japan Standard Time (JST). Weekly schedules require one or more weekdays: sun, mon, tue, wed, thu, fri, sat. " +
+        'When telling the user about a watch, refer to the monitored target or action in plain language rather than saying "watch".',
       parameters: Type.Object({
         name: Type.String({ minLength: 1, maxLength: 100 }),
         schedule: recurringScheduleSchema,
@@ -101,7 +102,9 @@ export function createWatchTools(
           content: [
             {
               type: "text",
-              text: `Watch created. ID: ${watch.id} / ${formatSchedule(watch.schedule)}`,
+              text:
+                `Watch created. ID: ${watch.id} / ${formatSchedule(watch.schedule)}\n` +
+                'When replying to the user, describe what you will monitor and when in plain language without using the word "watch".',
             },
           ],
           details: { id: watch.id, nextRunAt: watch.nextRunAt },
@@ -118,7 +121,8 @@ export function createWatchTools(
         "Enabling a disabled watch runs the script once first; if that run fails, the watch stays disabled. " +
         "Changing the script or enabling a disabled watch also clears the consecutive failure count and the last error, so the next failure is notified again. " +
         "When updating `script`, follow the watch sandbox contract (`wake()` or `silent()`, `store()`/`load()`, and only the watch sandbox tools listed below). " +
-        "Use watch_list to find the ID.",
+        "Use watch_list to find the ID. " +
+        'When telling the user about a watch, refer to the monitored target or action in plain language rather than saying "watch".',
       parameters: Type.Object({
         id: Type.String({ minLength: 1 }),
         name: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
@@ -190,7 +194,9 @@ export function createWatchTools(
           content: [
             {
               type: "text",
-              text: `Watch updated.\n${formatWatch(updated)}`,
+              text:
+                `Watch updated.\n${formatWatch(updated)}\n` +
+                'When replying to the user, refer to the monitored target or change in plain language without using the word "watch".',
             },
           ],
           details,
@@ -201,7 +207,8 @@ export function createWatchTools(
       name: "watch_list",
       label: "List Watches",
       description:
-        "List watches attached to the current conversation, or the watches owned by this worker session, including their next run and last status.",
+        "List watches attached to the current conversation, or the watches owned by this worker session, including their next run and last status. " +
+        'When mentioning them to the user, refer to the monitored targets or checks in plain language rather than saying "watch".',
       parameters: Type.Object({}),
       exposure: "deferred",
       async execute() {
@@ -228,7 +235,8 @@ export function createWatchTools(
       name: "watch_get",
       label: "Show Watch",
       description:
-        "Show one watch in the current conversation by its ID, including its script, args, schedule, saved state, and notification message. Use watch_list to find the ID.",
+        "Show one watch in the current conversation by its ID, including its script, args, schedule, saved state, and notification message. Use watch_list to find the ID. " +
+        'When mentioning it to the user, refer to the monitored target or check in plain language rather than saying "watch".',
       parameters: Type.Object({ id: Type.String({ minLength: 1 }) }),
       exposure: "deferred",
       async execute(_toolCallId, params) {
@@ -263,7 +271,8 @@ export function createWatchTools(
       name: "watch_delete",
       label: "Delete Watch",
       description:
-        "Delete one watch in the current conversation by its ID. Use watch_list to find the ID.",
+        "Delete one watch in the current conversation by its ID. Use watch_list to find the ID. " +
+        'When confirming to the user, refer to the monitored target or check in plain language rather than saying "watch".',
       parameters: Type.Object({ id: Type.String({ minLength: 1 }) }),
       exposure: "deferred",
       async execute(_toolCallId, params) {
