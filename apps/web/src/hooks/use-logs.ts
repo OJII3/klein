@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from "preact/hooks";
+import { useCallback, useState } from "preact/hooks";
 
 import { listLogs, type LogsQuery, type PinoLog } from "../api";
+import { errorText } from "../lib/error-text";
+import { usePolling } from "./use-polling";
 
 interface UseLogsOptions {
   active: boolean;
@@ -27,7 +29,7 @@ export function useLogs({ active, onUpdated }: UseLogsOptions) {
         setNextCursor(response.nextCursor);
         onUpdated();
       } catch (requestError) {
-        setError(requestError instanceof Error ? requestError.message : "Failed to load logs");
+        setError(errorText(requestError, "Failed to load logs"));
       } finally {
         if (append) setLoadingMore(false);
         else setLoading(false);
@@ -40,13 +42,7 @@ export function useLogs({ active, onUpdated }: UseLogsOptions) {
     void load(filters);
   }, [filters, load]);
 
-  useEffect(() => {
-    if (!active) return undefined;
-
-    reload();
-    const timer = window.setInterval(reload, 5000);
-    return () => window.clearInterval(timer);
-  }, [active, reload]);
+  usePolling(active, reload, 5000);
 
   const loadMore = useCallback(() => {
     if (nextCursor) void load({ ...filters, cursor: nextCursor }, true);

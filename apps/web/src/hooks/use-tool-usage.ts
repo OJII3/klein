@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useRef, useState } from "preact/hooks";
 
 import { getToolUsage, type ToolUsageReport, type ToolUsageScope } from "../api";
+import { errorText } from "../lib/error-text";
+import { usePolling } from "./use-polling";
 
 interface UseToolUsageOptions {
   active: boolean;
@@ -25,19 +27,13 @@ export function useToolUsage({ active, onUpdated }: UseToolUsageOptions) {
       loadedRef.current = true;
       onUpdated();
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Failed to load tool usage");
+      setError(errorText(requestError, "Failed to load tool usage"));
     } finally {
       setLoading(false);
     }
   }, [days, onUpdated, scope]);
 
-  useEffect(() => {
-    if (!active) return undefined;
-
-    void load();
-    const timer = window.setInterval(() => void load(), 10000);
-    return () => window.clearInterval(timer);
-  }, [active, load]);
+  usePolling(active, load, 10000);
 
   return { days, error, loading, reload: load, report, scope, setDays, setScope };
 }

@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useRef, useState } from "preact/hooks";
 
 import { getProactivity, type ProactivityReport } from "../api";
+import { errorText } from "../lib/error-text";
+import { usePolling } from "./use-polling";
 
 interface UseProactivityOptions {
   active: boolean;
@@ -22,20 +24,14 @@ export function useProactivity({ active, onUpdated }: UseProactivityOptions) {
       setReport(response);
       onUpdated();
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Failed to load proactivity");
+      setError(errorText(requestError, "Failed to load proactivity"));
     } finally {
       loadedRef.current = true;
       setLoading(false);
     }
   }, [onUpdated]);
 
-  useEffect(() => {
-    if (!active) return undefined;
-
-    void load();
-    const timer = window.setInterval(() => void load(), 10000);
-    return () => window.clearInterval(timer);
-  }, [active, load]);
+  usePolling(active, load, 10000);
 
   return {
     report,
