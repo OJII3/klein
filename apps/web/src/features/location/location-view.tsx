@@ -10,6 +10,7 @@ import { Stat, StatStrip } from "../../components/stats";
 import { ViewHeader } from "../../components/view-header";
 import { formatClockSeconds } from "../../lib/format";
 import { LocationMap } from "./location-map";
+import { mergeFixes } from "./merge-fixes";
 
 const MIN_SEND_INTERVAL_MS = 10_000;
 const MIN_MOVE_METERS = 20;
@@ -248,17 +249,4 @@ function distanceMeters(
 
 function toRadians(degrees: number): number {
   return (degrees * Math.PI) / 180;
-}
-
-function mergeFixes(
-  current: readonly LocationFix[],
-  incoming: readonly LocationFix[],
-): LocationFix[] {
-  const byReceivedAt = new Map(current.map((fix) => [fix.receivedAt, fix]));
-  for (const fix of incoming) {
-    if (!byReceivedAt.has(fix.receivedAt)) byReceivedAt.set(fix.receivedAt, fix);
-  }
-  return [...byReceivedAt.values()].toSorted(
-    (left, right) => Date.parse(left.receivedAt) - Date.parse(right.receivedAt),
-  );
 }
