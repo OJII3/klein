@@ -128,6 +128,37 @@ test("records and reads location fixes through the Elysia app", async () => {
   const latest = await app.handle(new Request("http://localhost/api/location/latest"));
   assert.equal(latest.status, 200);
   assert.deepEqual(await latest.json(), createdBody);
+
+  const trail = await app.handle(new Request("http://localhost/api/location/trail"));
+  assert.equal(trail.status, 200);
+  assert.deepEqual(await trail.json(), [createdBody]);
+});
+
+test("returns location trail oldest first and empty when location is disabled", async () => {
+  const disabled = createWebUiApp(createStubWebUiDependencies({ location: undefined }));
+  const disabledTrail = await disabled.handle(new Request("http://localhost/api/location/trail"));
+  assert.equal(disabledTrail.status, 200);
+  assert.deepEqual(await disabledTrail.json(), []);
+
+  const app = createWebUiApp(createStubWebUiDependencies());
+  const created: unknown[] = [];
+  for (const fix of [
+    { latitude: 35.1, longitude: 139.1 },
+    { latitude: 35.2, longitude: 139.2 },
+  ]) {
+    const response = await app.handle(
+      new Request("http://localhost/api/location/fixes", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(fix),
+      }),
+    );
+    assert.equal(response.status, 201);
+    created.push(await response.json());
+  }
+  const trail = await app.handle(new Request("http://localhost/api/location/trail"));
+  assert.equal(trail.status, 200);
+  assert.deepEqual(await trail.json(), created);
 });
 
 test("rejects /api requests when the authorizer denies access", async () => {
