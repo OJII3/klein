@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { isRecord } from "@shared/kernel/type-guards";
 
+import { MAP_PROVIDER_USER_AGENT } from "./provider-user-agent";
 import { ValhallaRoutePlanner } from "./valhalla-route-planner";
 
 const FIXTURE_PAYLOAD = {
@@ -59,9 +60,11 @@ test("plans a route with costing and decodes polyline geometry", async () => {
     { latitude: 35.6812, longitude: 139.7671 },
   ]);
   let requestedBody: unknown;
+  let requestedUserAgent: string | null = null;
   const planner = new ValhallaRoutePlanner({
     fetch: async (_input, init) => {
       requestedBody = parseRequestBody(init);
+      requestedUserAgent = new Headers(init?.headers).get("user-agent");
       return Response.json({
         trip: {
           summary: { length: 1.7, time: 900 },
@@ -91,6 +94,7 @@ test("plans a route with costing and decodes polyline geometry", async () => {
     units: "kilometers",
     language: "ja-JP",
   });
+  assert.equal(requestedUserAgent, MAP_PROVIDER_USER_AGENT);
   assert.equal(route.mode, "foot");
   assert.equal(route.distanceMeters, 1_700);
   assert.equal(route.durationSeconds, 900);
@@ -110,6 +114,7 @@ test("maps travel modes to Valhalla costing models", async () => {
   ]);
   const costing: string[] = [];
   const planner = new ValhallaRoutePlanner({
+    minIntervalMs: 0,
     fetch: async (_input, init) => {
       const body = parseRequestBody(init);
       if (!isRecord(body) || typeof body.costing !== "string") {
@@ -162,4 +167,80 @@ test("reports unreachable and invalid provider responses", async () => {
       }),
     /invalid route response.*retry/iu,
   );
+});
+
+test("throttles concurrent route requests to one per second", async () => {
+  const shape = encodePolyline6([
+    { latitude: 35.65, longitude: 139.74 },
+    { latitude: 35.66, longitude: 139.75 },
+  ]);
+  let now = 1_000;
+  const sleeps: number[] = [];
+  let requests = 0;
+  const planner = new ValhallaRoutePlanner({
+    now: () => now,
+    sleep: async (milliseconds) => {
+      sleeps.push(milliseconds);
+      now += milliseconds;
+    },
+    fetch: async () => {
+      requests += 1;
+      return Response.json({
+        trip: {
+          summary: { length: 1, time: 60 },
+          legs: [{ shape, maneuvers: [{ instruction: "Go.", length: 1, time: 60 }] }],
+        },
+      });
+    },
+  });
+  const request = {
+    from: { latitude: 35.65, longitude: 139.74 },
+    to: { latitude: 35.66, longitude: 139.75 },
+    mode: "foot" as const,
+  };
+
+  await Promise.all([planner.plan(request), planner.plan(request)]);
+
+  assert.equal(requests, 2);
+  assert.deepEqual(sleeps, [1_000]);
+});
+
+test("reports no-route responses as permanent failures without retry guidance", async () => {
+  for (const status of [400, 404]) {
+    const planner = new ValhallaRoutePlanner({
+      fetch: async () => new Response("no path", { status }),
+    });
+    await assert.rejects(
+      () =>
+        planner.plan({
+          from: { latitude: 35.65, longitude: 139.74 },
+          to: { latitude: 35.66, longitude: 139.75 },
+          mode: "foot",
+        }),
+      (error: unknown) => {
+        assert.ok(error instanceof Error);
+        assert.match(error.message, /No route was found in foot mode/iu);
+        assert.match(error.message, /nearby landmark or another travel mode/iu);
+        assert.doesNotMatch(error.message, /retry|wait/iu);
+        return true;
+      },
+    );
+  }
+});
+
+test("keeps rate limits and server errors transient", async () => {
+  for (const status of [429, 503]) {
+    const planner = new ValhallaRoutePlanner({
+      fetch: async () => new Response("busy", { status }),
+    });
+    await assert.rejects(
+      () =>
+        planner.plan({
+          from: { latitude: 35.65, longitude: 139.74 },
+          to: { latitude: 35.66, longitude: 139.75 },
+          mode: "foot",
+        }),
+      new RegExp(`HTTP ${status}.*retry`, "iu"),
+    );
+  }
 });

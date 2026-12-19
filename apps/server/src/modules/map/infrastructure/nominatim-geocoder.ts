@@ -3,11 +3,12 @@ import { isRecord } from "@shared/kernel/type-guards";
 import { parseGeoPoint } from "../domain/geo";
 import type { Place } from "../domain/route";
 import type { PlaceGeocoder } from "../ports/map-sources";
+import { MAP_PROVIDER_USER_AGENT } from "./provider-user-agent";
 
 export const NOMINATIM_SEARCH_ENDPOINT = "https://nominatim.openstreetmap.org/search";
-export const NOMINATIM_USER_AGENT = "Klein/0.1.0 (https://github.com/OJII3/klein)";
 
 const DEFAULT_MIN_INTERVAL_MS = 1_000;
+const DEFAULT_TIMEOUT_MS = 15_000;
 
 export interface NominatimGeocoderOptions {
   readonly endpoint?: string;
@@ -15,6 +16,7 @@ export interface NominatimGeocoderOptions {
   readonly now?: () => number;
   readonly sleep?: (milliseconds: number) => Promise<void>;
   readonly minIntervalMs?: number;
+  readonly timeoutMs?: number;
 }
 
 export class NominatimGeocoder implements PlaceGeocoder {
@@ -23,6 +25,7 @@ export class NominatimGeocoder implements PlaceGeocoder {
   private readonly now: () => number;
   private readonly sleep: (milliseconds: number) => Promise<void>;
   private readonly minIntervalMs: number;
+  private readonly timeoutMs: number;
   private readonly cache = new Map<string, readonly Place[]>();
   private queue: Promise<void> = Promise.resolve();
   private lastRequestAt: number | undefined;
@@ -38,6 +41,7 @@ export class NominatimGeocoder implements PlaceGeocoder {
           setTimeout(resolveSleep, milliseconds);
         }));
     this.minIntervalMs = options.minIntervalMs ?? DEFAULT_MIN_INTERVAL_MS;
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   }
 
   search(query: string): Promise<Place[]> {
@@ -82,10 +86,21 @@ export class NominatimGeocoder implements PlaceGeocoder {
 
     let response: Response;
     try {
-      response = await this.fetchImpl(url.toString(), {
-        headers: { "user-agent": NOMINATIM_USER_AGENT, accept: "application/json" },
-      });
+      const signal = AbortSignal.timeout(this.timeoutMs);
+      response = await withTimeout(
+        this.fetchImpl(url.toString(), {
+          headers: { "user-agent": MAP_PROVIDER_USER_AGENT, accept: "application/json" },
+          signal,
+        }),
+        signal,
+      );
     } catch (error) {
+      if (isTimeoutError(error)) {
+        throw new Error(
+          "Geocoding service timed out. Check network access and retry the route map.",
+          { cause: error },
+        );
+      }
       throw new Error(
         "Geocoding service is unreachable. Check network access and retry the route map.",
         {
@@ -146,4 +161,25 @@ function parseCoordinateString(
 
 function invalidGeocoderResponse(): Error {
   return new Error("Geocoding service returned an invalid response. Retry the route map.");
+}
+
+function isTimeoutError(error: unknown): boolean {
+  return error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+}
+
+async function withTimeout<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => {
+      const reason: unknown = signal.reason;
+      reject(reason);
+    };
+    if (signal.aborted) onAbort();
+    else signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([promise, aborted]);
+  } finally {
+    if (onAbort) signal.removeEventListener("abort", onAbort);
+  }
 }

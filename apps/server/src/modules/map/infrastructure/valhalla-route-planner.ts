@@ -3,34 +3,76 @@ import { isRecord } from "@shared/kernel/type-guards";
 import { parseGeoPoint, type GeoPoint } from "../domain/geo";
 import type { Route, RouteStep, TravelMode } from "../domain/route";
 import type { RoutePlanRequest, RoutePlanner } from "../ports/map-sources";
+import { MAP_PROVIDER_USER_AGENT } from "./provider-user-agent";
 
 export const VALHALLA_ROUTE_ENDPOINT = "https://valhalla1.openstreetmap.de/route";
 
 const DEFAULT_TIMEOUT_MS = 18_000;
+const DEFAULT_MIN_INTERVAL_MS = 1_000;
 
 export interface ValhallaRoutePlannerOptions {
   readonly endpoint?: string;
   readonly fetch?: typeof fetch;
   readonly timeoutMs?: number;
+  readonly now?: () => number;
+  readonly sleep?: (milliseconds: number) => Promise<void>;
+  readonly minIntervalMs?: number;
 }
 
 export class ValhallaRoutePlanner implements RoutePlanner {
   private readonly endpoint: string;
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
+  private readonly now: () => number;
+  private readonly sleep: (milliseconds: number) => Promise<void>;
+  private readonly minIntervalMs: number;
+  private queue: Promise<void> = Promise.resolve();
+  private lastRequestAt: number | undefined;
 
   constructor(options: ValhallaRoutePlannerOptions = {}) {
     this.endpoint = options.endpoint ?? VALHALLA_ROUTE_ENDPOINT;
     this.fetchImpl = options.fetch ?? ((input, init) => fetch(input, init));
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.now = options.now ?? Date.now;
+    this.sleep =
+      options.sleep ??
+      ((milliseconds) =>
+        new Promise((resolveSleep) => {
+          setTimeout(resolveSleep, milliseconds);
+        }));
+    this.minIntervalMs = options.minIntervalMs ?? DEFAULT_MIN_INTERVAL_MS;
   }
 
-  async plan({ from, to, mode }: RoutePlanRequest): Promise<Route> {
+  plan(input: RoutePlanRequest): Promise<Route> {
+    const task = this.queue.then(async () => {
+      await this.waitForRateLimit();
+      return this.request(input);
+    });
+    this.queue = task.then(
+      () => undefined,
+      () => undefined,
+    );
+    return task;
+  }
+
+  private async waitForRateLimit(): Promise<void> {
+    if (this.lastRequestAt !== undefined) {
+      const waitMs = this.minIntervalMs - (this.now() - this.lastRequestAt);
+      if (waitMs > 0) await this.sleep(waitMs);
+    }
+    this.lastRequestAt = this.now();
+  }
+
+  private async request({ from, to, mode }: RoutePlanRequest): Promise<Route> {
     let response: Response;
     try {
       response = await this.fetchImpl(this.endpoint, {
         method: "POST",
-        headers: { "content-type": "application/json", accept: "application/json" },
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json",
+          "user-agent": MAP_PROVIDER_USER_AGENT,
+        },
         body: JSON.stringify({
           locations: [
             { lat: from.latitude, lon: from.longitude },
@@ -48,6 +90,11 @@ export class ValhallaRoutePlanner implements RoutePlanner {
       });
     }
     if (!response.ok) {
+      if (response.status === 400 || response.status === 404) {
+        throw new Error(
+          `No route was found in ${mode} mode (routing service returned HTTP ${response.status}). Try a nearby landmark or another travel mode.`,
+        );
+      }
       throw new Error(
         `Routing service returned HTTP ${response.status}. Wait a moment and retry the route map.`,
       );

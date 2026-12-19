@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { NOMINATIM_USER_AGENT, NominatimGeocoder } from "./nominatim-geocoder";
+import { NominatimGeocoder } from "./nominatim-geocoder";
+import { MAP_PROVIDER_USER_AGENT } from "./provider-user-agent";
 
 function fetchInputUrl(input: string | URL | Request): string {
   if (typeof input === "string") return input;
@@ -50,7 +51,7 @@ test("geocodes with the expected query parameters and caches results", async () 
   assert.equal(request.url.searchParams.get("limit"), "1");
   assert.equal(request.url.searchParams.get("addressdetails"), "1");
   assert.equal(request.url.searchParams.get("accept-language"), "ja");
-  assert.equal(request.userAgent, NOMINATIM_USER_AGENT);
+  assert.equal(request.userAgent, MAP_PROVIDER_USER_AGENT);
 });
 
 test("throttles sequential queries to one per second", async () => {
@@ -86,4 +87,34 @@ test("reports provider failures and invalid payloads clearly", async () => {
     fetch: async () => Response.json([{ lat: "200", lon: "139", name: "x", display_name: "x" }]),
   });
   await assert.rejects(() => invalid.search("Tokyo"), /invalid lat.*retry/iu);
+});
+
+test("times out stalled requests and lets later queued searches proceed", async () => {
+  const signals: Array<AbortSignal | undefined> = [];
+  let requests = 0;
+  const geocoder = new NominatimGeocoder({
+    minIntervalMs: 0,
+    timeoutMs: 20,
+    fetch: async (_input, init) => {
+      requests += 1;
+      signals.push(init?.signal ?? undefined);
+      if (requests === 1) {
+        return await new Promise<Response>(() => {});
+      }
+      return Response.json(RESULT);
+    },
+  });
+
+  const results = await Promise.allSettled([geocoder.search("Tokyo"), geocoder.search("Osaka")]);
+
+  assert.equal(signals.length, 2);
+  assert.ok(signals[0] instanceof AbortSignal);
+  const [first, second] = results;
+  assert.equal(first?.status, "rejected");
+  if (first?.status === "rejected") {
+    const reason: unknown = first.reason;
+    assert.ok(reason instanceof Error);
+    assert.match(reason.message, /timed out.*retry/iu);
+  }
+  assert.equal(second?.status, "fulfilled");
 });

@@ -1,18 +1,27 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
 import { isFileNotFound } from "@shared/kernel/type-guards";
 
 import type { TileCoordinate, TileSource } from "../ports/map-sources";
+import { MAP_PROVIDER_USER_AGENT } from "./provider-user-agent";
 
 export const OSM_TILE_ENDPOINT = "https://tile.openstreetmap.org";
-export const OSM_USER_AGENT = "Klein/0.1.0 (https://github.com/OJII3/klein)";
 
 const DEFAULT_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1_000;
 const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_MAX_IN_FLIGHT = 2;
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
+const TILE_SIZE = 256;
+
+declare const Bun: {
+  readonly Image: new (data: Uint8Array) => {
+    bytes(): Promise<Uint8Array>;
+    readonly width: number;
+    readonly height: number;
+  };
+};
 
 export interface OsmTileSourceOptions {
   readonly cacheDirectory: string;
@@ -34,6 +43,7 @@ export class OsmTileSource implements TileSource {
   private readonly maxInFlight: number;
   private active = 0;
   private readonly waiters: (() => void)[] = [];
+  private readonly inFlight = new Map<string, Promise<Uint8Array>>();
 
   constructor(options: OsmTileSourceOptions) {
     this.cacheDirectory = resolve(options.cacheDirectory);
@@ -48,6 +58,16 @@ export class OsmTileSource implements TileSource {
   async getTile(tile: TileCoordinate): Promise<Uint8Array> {
     validateTileCoordinate(tile);
     const path = this.tilePath(tile);
+    const existing = this.inFlight.get(path);
+    if (existing) return existing;
+    const pending = this.loadTile(tile, path).finally(() => {
+      this.inFlight.delete(path);
+    });
+    this.inFlight.set(path, pending);
+    return pending;
+  }
+
+  private async loadTile(tile: TileCoordinate, path: string): Promise<Uint8Array> {
     const cached = await this.readCachedTile(path);
     if (cached) return cached;
     return this.runLimited(async () => {
@@ -73,7 +93,7 @@ export class OsmTileSource implements TileSource {
     }
     if (this.now() - metadata.mtimeMs > this.cacheTtlMs) return undefined;
     const bytes = new Uint8Array(await readFile(path));
-    if (!hasPngMagic(bytes)) return undefined;
+    if (!hasPngMagic(bytes) || !(await isDecodableTile(bytes))) return undefined;
     return bytes;
   }
 
@@ -82,7 +102,7 @@ export class OsmTileSource implements TileSource {
     let response: Response;
     try {
       response = await this.fetchImpl(url, {
-        headers: { "user-agent": OSM_USER_AGENT },
+        headers: { "user-agent": MAP_PROVIDER_USER_AGENT },
         signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch (error) {
@@ -106,11 +126,14 @@ export class OsmTileSource implements TileSource {
   }
 
   private async writeCachedTile(path: string, bytes: Uint8Array): Promise<void> {
-    await mkdir(dirname(path), { recursive: true });
+    const directory = dirname(path);
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    if (process.platform !== "win32") await chmod(directory, 0o700);
     const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
     try {
-      await writeFile(temporaryPath, bytes);
+      await writeFile(temporaryPath, bytes, { mode: 0o600 });
       await rename(temporaryPath, path);
+      if (process.platform !== "win32") await chmod(path, 0o600);
     } finally {
       await unlink(temporaryPath).catch(() => undefined);
     }
@@ -161,4 +184,14 @@ function validateTileCoordinate(tile: TileCoordinate): void {
 function hasPngMagic(bytes: Uint8Array): boolean {
   if (bytes.byteLength < PNG_MAGIC.length) return false;
   return PNG_MAGIC.every((value, index) => bytes[index] === value);
+}
+
+async function isDecodableTile(bytes: Uint8Array): Promise<boolean> {
+  try {
+    const image = new Bun.Image(bytes);
+    await image.bytes();
+    return image.width === TILE_SIZE && image.height === TILE_SIZE;
+  } catch {
+    return false;
+  }
 }
