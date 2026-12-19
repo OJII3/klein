@@ -18,8 +18,4 @@ description: Use when the owner asks where they are, what is nearby, or for live
 
 ## Route Maps
 
-When the owner asks for a walking, bicycle, or car route or a map to a destination:
-
-1. Call `route_map` with `destination` and optional `mode` (`foot`, `bicycle`, or `car`; default `foot`). It routes from the owner's latest shared fix and refuses when the fix is missing or older than 2 minutes.
-2. On success, call `discord_send_image` with `source` set to the returned `imagePath` and a short caption.
-3. In the caption, include the attribution and feedback links: Map data © OpenStreetMap contributors (https://www.openstreetmap.org/copyright, https://www.openstreetmap.org/fixthemap).
+For route or destination-map requests, use `route_map`. Include the OpenStreetMap attribution and feedback links in the image caption: Map data © OpenStreetMap contributors (https://www.openstreetmap.org/copyright, https://www.openstreetmap.org/fixthemap).
