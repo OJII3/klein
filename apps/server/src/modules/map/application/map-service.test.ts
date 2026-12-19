@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
-import { basename } from "node:path";
+import { readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { basename, dirname } from "node:path";
 import test from "node:test";
 
 import { createTempDir } from "../../../testing/temp-dir";
@@ -75,7 +75,8 @@ test("geocodes, plans, renders, writes the PNG, and returns the route", async ()
 
   const result = await service.createRouteMap({ destination: "浜松町駅", origin: ORIGIN });
 
-  assert.equal(result.imagePath, `${temp.path}/route-1700000000000.png`);
+  assert.equal(dirname(result.imagePath), temp.path);
+  assert.match(basename(result.imagePath), /^route-1700000000000-[0-9a-f-]+\.png$/u);
   assert.equal(result.origin.latitude, ORIGIN.latitude);
   assert.equal(result.destination.name, "浜松町駅");
   assert.equal(result.route.mode, "foot");
@@ -140,4 +141,49 @@ test("fails with an actionable error when no place matches", async () => {
     () => service.createRouteMap({ destination: "曖昧な場所", origin: ORIGIN }),
     /No place found.*more specific place name or nearby landmark/iu,
   );
+});
+
+test("never overwrites an existing route image with the same timestamp", async () => {
+  await using temp = await createTempDir("klein-map-service-");
+  const existing = `${temp.path}/route-1700000000000.png`;
+  await writeFile(existing, "OLD-IMAGE");
+  const service = new MapService({
+    geocoder: createGeocoder(),
+    routePlanner: createPlanner(),
+    renderer: {
+      async render() {
+        return PNG;
+      },
+    },
+    imageDirectory: temp.path,
+    now: () => 1_700_000_000_000,
+  });
+
+  const result = await service.createRouteMap({ destination: "浜松町駅", origin: ORIGIN });
+
+  assert.notEqual(result.imagePath, existing);
+  assert.equal(await readFile(existing, "utf8"), "OLD-IMAGE");
+  assert.deepEqual(new Uint8Array(await readFile(result.imagePath)), PNG);
+});
+
+test("writes route images and created directories owner-only", async () => {
+  if (process.platform === "win32") return;
+  await using temp = await createTempDir("klein-map-service-");
+  const imageDirectory = `${temp.path}/maps/routes`;
+  const service = new MapService({
+    geocoder: createGeocoder(),
+    routePlanner: createPlanner(),
+    renderer: {
+      async render() {
+        return PNG;
+      },
+    },
+    imageDirectory,
+  });
+
+  const result = await service.createRouteMap({ destination: "浜松町駅", origin: ORIGIN });
+
+  assert.equal((await stat(result.imagePath)).mode & 0o777, 0o600);
+  assert.equal((await stat(imageDirectory)).mode & 0o777, 0o700);
+  assert.equal((await stat(dirname(imageDirectory))).mode & 0o777, 0o700);
 });

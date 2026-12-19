@@ -107,6 +107,11 @@ test("creates a route map from a fresh fix and returns the send-image next actio
     text,
     /call discord_send_image with source = \/state\/maps\/routes\/route-123\.png/u,
   );
+  assert.ok(
+    text.includes(
+      "Map data © OpenStreetMap contributors (https://www.openstreetmap.org/copyright, https://www.openstreetmap.org/fixthemap)",
+    ),
+  );
   const details = assertRecord(result.details);
   assert.equal(details.status, "ok");
   assert.equal(details.imagePath, "/state/maps/routes/route-123.png");
@@ -196,4 +201,36 @@ test("surfaces provider errors to the agent", async () => {
     () => tool.execute("tool-call", { destination: "unknown" }, undefined, undefined, context),
     /No place found.*more specific/iu,
   );
+});
+
+test("refuses a fix with an invalid timestamp without outputting NaN", async () => {
+  const invalidFix: LocationFix = {
+    latitude: ORIGIN.latitude,
+    longitude: ORIGIN.longitude,
+    receivedAt: "not-a-date",
+  };
+  let calls = 0;
+  const [tool] = createRouteMapTools(
+    createReader([invalidFix]),
+    createMapService(() => {
+      calls += 1;
+    }),
+    { now: () => NOW },
+  );
+  assert.ok(tool);
+  const result = await tool.execute(
+    "tool-call",
+    { destination: "浜松町駅" },
+    undefined,
+    undefined,
+    await createStubExtensionToolContext(),
+  );
+  const text = textOf(result);
+
+  assert.equal(calls, 0);
+  assert.match(text, /stale/u);
+  assert.doesNotMatch(text, /NaN/u);
+  const details = assertRecord(result.details);
+  assert.equal(details.status, "stale");
+  assert.equal("ageSeconds" in details, false);
 });

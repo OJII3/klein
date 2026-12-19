@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir, rename, unlink, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { chmod, link, mkdir, readdir, unlink, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+
+import { getErrorCode } from "@shared/kernel/type-guards";
 
 import type {
   PlaceGeocoder,
@@ -14,7 +16,7 @@ import type {
 const MAP_WIDTH = 1200;
 const MAP_HEIGHT = 800;
 const MAX_ROUTE_IMAGES = 20;
-const ROUTE_IMAGE_PATTERN = /^route-(\d+)\.png$/u;
+const ROUTE_IMAGE_PATTERN = /^route-(\d+)(?:-[0-9a-f-]+)?\.png$/u;
 
 export interface MapServiceOptions {
   readonly geocoder: PlaceGeocoder;
@@ -70,8 +72,7 @@ export class MapService implements RouteMapService {
     });
     const timestamp = Math.max(this.now(), this.lastTimestamp + 1);
     this.lastTimestamp = timestamp;
-    const imagePath = resolve(this.imageDirectory, `route-${timestamp}.png`);
-    await writeBytesAtomically(imagePath, imageBytes);
+    const imagePath = await writeRouteImage(this.imageDirectory, timestamp, imageBytes);
     await pruneRouteImages(this.imageDirectory);
     return {
       imagePath,
@@ -83,12 +84,27 @@ export class MapService implements RouteMapService {
   }
 }
 
-async function writeBytesAtomically(path: string, bytes: Uint8Array): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
-  const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
+async function writeRouteImage(
+  directory: string,
+  timestamp: number,
+  bytes: Uint8Array,
+): Promise<string> {
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  if (process.platform !== "win32") await chmod(directory, 0o700);
+  const temporaryPath = resolve(directory, `.route-${process.pid}.${randomUUID()}.tmp`);
   try {
-    await writeFile(temporaryPath, bytes);
-    await rename(temporaryPath, path);
+    await writeFile(temporaryPath, bytes, { mode: 0o600 });
+    if (process.platform !== "win32") await chmod(temporaryPath, 0o600);
+    for (;;) {
+      const imagePath = resolve(directory, `route-${timestamp}-${randomUUID()}.png`);
+      try {
+        await link(temporaryPath, imagePath);
+        return imagePath;
+      } catch (error) {
+        if (getErrorCode(error) === "EEXIST") continue;
+        throw error;
+      }
+    }
   } finally {
     await unlink(temporaryPath).catch(() => undefined);
   }
@@ -106,7 +122,9 @@ async function pruneRouteImages(directory: string): Promise<void> {
       timestamp: Number(match[1]),
     });
   }
-  images.sort((left, right) => right.timestamp - left.timestamp);
+  images.sort(
+    (left, right) => right.timestamp - left.timestamp || right.path.localeCompare(left.path),
+  );
   await Promise.all(
     images.slice(MAX_ROUTE_IMAGES).map((image) => unlink(image.path).catch(() => undefined)),
   );

@@ -7,6 +7,8 @@ import type { RouteMapService } from "@modules/map/ports/map-sources";
 import type { LocationReader } from "@modules/location/ports/location-store";
 
 const STALE_AFTER_SECONDS = 120;
+const CAPTION_ATTRIBUTION =
+  "Map data © OpenStreetMap contributors (https://www.openstreetmap.org/copyright, https://www.openstreetmap.org/fixthemap)";
 
 export interface RouteMapToolOptions {
   readonly now?: () => number;
@@ -24,7 +26,7 @@ type RouteMapToolDetails =
       readonly status: "stale";
       readonly destination: string;
       readonly mode: TravelMode;
-      readonly ageSeconds: number;
+      readonly ageSeconds?: number;
     }
   | {
       readonly status: "ok";
@@ -88,15 +90,24 @@ export function createRouteMapTools(
         }
 
         const latestAgeSeconds = ageSeconds(latest.receivedAt, now());
-        if (latestAgeSeconds > STALE_AFTER_SECONDS) {
+        if (latestAgeSeconds === undefined || latestAgeSeconds > STALE_AFTER_SECONDS) {
+          const staleReason =
+            latestAgeSeconds === undefined
+              ? "The latest location fix is stale because its timestamp is invalid"
+              : `The latest location fix is stale (age_seconds: ${latestAgeSeconds})`;
           return {
             content: [
               {
                 type: "text",
-                text: `The latest location fix is stale (age_seconds: ${latestAgeSeconds}), so no route map was created. Ask the owner to open the Klein Web UI /location page on their phone, tap Start sharing, and keep the page open in the foreground before creating a route map. Do not guess their position.`,
+                text: `${staleReason}, so no route map was created. Ask the owner to open the Klein Web UI /location page on their phone, tap Start sharing, and keep the page open in the foreground before creating a route map. Do not guess their position.`,
               },
             ],
-            details: { status: "stale", destination, mode, ageSeconds: latestAgeSeconds },
+            details: {
+              status: "stale",
+              destination,
+              mode,
+              ...(latestAgeSeconds === undefined ? {} : { ageSeconds: latestAgeSeconds }),
+            },
           };
         }
 
@@ -121,7 +132,7 @@ export function createRouteMapTools(
             (step, index) =>
               `${index + 1}. ${step.instruction} (${formatDistance(step.distanceMeters)}, ${formatDuration(step.durationSeconds)})`,
           ),
-          `Next: call discord_send_image with source = ${result.imagePath} and a short caption.`,
+          `Next: call discord_send_image with source = ${result.imagePath} and a short caption that includes: ${CAPTION_ATTRIBUTION}`,
         ];
 
         return {
@@ -142,8 +153,10 @@ export function createRouteMapTools(
   ];
 }
 
-function ageSeconds(receivedAt: string, nowMs: number): number {
-  return Math.max(0, Math.floor((nowMs - Date.parse(receivedAt)) / 1_000));
+function ageSeconds(receivedAt: string, nowMs: number): number | undefined {
+  const receivedAtMs = Date.parse(receivedAt);
+  if (!Number.isFinite(receivedAtMs)) return undefined;
+  return Math.max(0, Math.floor((nowMs - receivedAtMs) / 1_000));
 }
 
 function formatCoordinate(value: number): string {
