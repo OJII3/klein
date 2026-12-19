@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
 
 import { getSkillFile, getSkills, type SkillFileContent, type SkillsReport } from "../api";
+import { errorText } from "../lib/error-text";
 
 const DEFAULT_SKILL_FILE = "SKILL.md";
 
@@ -55,7 +56,7 @@ export function useSkills({ active, onUpdated, selectedSkillName }: UseSkillsOpt
       setReport(await getSkills());
       onUpdated();
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Failed to load skills");
+      setError(errorText(requestError, "Failed to load skills"));
     }
   }, [onUpdated]);
 
@@ -94,8 +95,7 @@ export function useSkills({ active, onUpdated, selectedSkillName }: UseSkillsOpt
         setFileFailure({
           skillName,
           path,
-          message:
-            requestError instanceof Error ? requestError.message : "Failed to load skill file",
+          message: errorText(requestError, "Failed to load skill file"),
         });
       } finally {
         if (current) setFileLoading(false);

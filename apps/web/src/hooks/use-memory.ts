@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
+import { errorText } from "../lib/error-text";
+import { usePolling } from "./use-polling";
 import {
   deleteSharedMemoryFile,
   deleteUserMemory as requestDeleteUserMemory,
@@ -79,25 +81,19 @@ export function useMemory({ active, onUpdated, selectedScopeKey }: UseMemoryOpti
       }
       onUpdated();
     } catch (requestError) {
-      setScopesError(
-        requestError instanceof Error ? requestError.message : "Failed to load memory list",
-      );
+      setScopesError(errorText(requestError, "Failed to load memory list"));
     } finally {
       scopesLoadedRef.current = true;
       setScopesLoading(false);
     }
   }, [onUpdated]);
 
-  useEffect(() => {
-    if (!active) return undefined;
-
+  const poll = useCallback(() => {
     void load();
-    const timer = window.setInterval(() => {
-      void load();
-      setDetailReloadKey((key) => key + 1);
-    }, 10000);
-    return () => window.clearInterval(timer);
-  }, [active, load]);
+    setDetailReloadKey((key) => key + 1);
+  }, [load]);
+
+  usePolling(active, poll, 10000);
 
   useEffect(() => {
     if (!active || !effectiveScope) return undefined;
@@ -124,9 +120,7 @@ export function useMemory({ active, onUpdated, selectedScopeKey }: UseMemoryOpti
         detailScopeKeyRef.current = scopeKey;
       } catch (requestError) {
         if (!current) return;
-        setDetailError(
-          requestError instanceof Error ? requestError.message : "Failed to load memory",
-        );
+        setDetailError(errorText(requestError, "Failed to load memory"));
       } finally {
         if (current && !silent) setDetailLoading(false);
       }
@@ -162,9 +156,7 @@ export function useMemory({ active, onUpdated, selectedScopeKey }: UseMemoryOpti
         void load();
         return true;
       } catch (requestError) {
-        setFileError(
-          requestError instanceof Error ? requestError.message : "Failed to save memory",
-        );
+        setFileError(errorText(requestError, "Failed to save memory"));
         return false;
       } finally {
         setSavingFileKey(null);
@@ -187,9 +179,7 @@ export function useMemory({ active, onUpdated, selectedScopeKey }: UseMemoryOpti
         void load();
         return true;
       } catch (requestError) {
-        setFileError(
-          requestError instanceof Error ? requestError.message : "Failed to delete memory",
-        );
+        setFileError(errorText(requestError, "Failed to delete memory"));
         return false;
       } finally {
         setDeletingFileKey(null);
@@ -211,9 +201,7 @@ export function useMemory({ active, onUpdated, selectedScopeKey }: UseMemoryOpti
         setSharedMemory(null);
         void load();
       } catch (requestError) {
-        setFileError(
-          requestError instanceof Error ? requestError.message : "Failed to delete user memory",
-        );
+        setFileError(errorText(requestError, "Failed to delete user memory"));
       } finally {
         setDeletingUserMemory(false);
       }

@@ -7,6 +7,8 @@ import {
   type SessionQuery,
   type SessionSummary,
 } from "../api";
+import { errorText } from "../lib/error-text";
+import { usePolling } from "./use-polling";
 
 interface UseSessionsOptions {
   active: boolean;
@@ -46,9 +48,7 @@ export function useSessions({ active, onUpdated, selectedSessionId }: UseSession
         setSessionsNextCursor(response.nextCursor);
         onUpdated();
       } catch (requestError) {
-        setSessionsError(
-          requestError instanceof Error ? requestError.message : "Failed to load sessions",
-        );
+        setSessionsError(errorText(requestError, "Failed to load sessions"));
       } finally {
         if (append) setSessionsLoadingMore(false);
         else setSessionsLoading(false);
@@ -57,15 +57,7 @@ export function useSessions({ active, onUpdated, selectedSessionId }: UseSession
     [onUpdated],
   );
 
-  useEffect(() => {
-    if (!active) return undefined;
-
-    void load();
-    const timer = window.setInterval(() => {
-      void load();
-    }, 10000);
-    return () => window.clearInterval(timer);
-  }, [active, load]);
+  usePolling(active, load, 10000);
 
   useEffect(() => {
     if (!active || !effectiveSessionId) return undefined;
@@ -86,9 +78,7 @@ export function useSessions({ active, onUpdated, selectedSessionId }: UseSession
         setNextCursor(response.nextCursor);
       } catch (requestError: unknown) {
         if (!current) return;
-        setDetailError(
-          requestError instanceof Error ? requestError.message : "Failed to load sessions",
-        );
+        setDetailError(errorText(requestError, "Failed to load sessions"));
       } finally {
         if (current) setDetailLoading(false);
       }
@@ -123,9 +113,7 @@ export function useSessions({ active, onUpdated, selectedSessionId }: UseSession
         setNextCursor(response.nextCursor);
       } catch (requestError: unknown) {
         if (effectiveSessionIdRef.current !== requestedSessionId) return;
-        setDetailError(
-          requestError instanceof Error ? requestError.message : "Failed to load sessions",
-        );
+        setDetailError(errorText(requestError, "Failed to load sessions"));
       } finally {
         if (effectiveSessionIdRef.current === requestedSessionId) setDetailLoadingMore(false);
       }
