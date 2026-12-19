@@ -18,6 +18,7 @@ import type { FileFollowUpStore } from "@modules/proactivity/infrastructure/file
 import type { FileProactiveSignalStore } from "@modules/proactivity/infrastructure/file-proactive-signal-store";
 import type { FileInitiativeGoalStore } from "@modules/initiative/infrastructure/file-initiative-goal-store";
 import type { DiscordJsService } from "@modules/discord/infrastructure/discord-js-service";
+import type { LocationStore } from "@modules/location/ports/location-store";
 
 export interface WebUiRuntimeDependencies {
   readonly config: AppConfig;
@@ -36,6 +37,7 @@ export interface WebUiRuntimeDependencies {
   readonly proactiveFollowUpStore: FileFollowUpStore;
   readonly proactiveSignalStore: FileProactiveSignalStore;
   readonly initiativeGoalStore: FileInitiativeGoalStore | undefined;
+  readonly location: LocationStore;
 }
 
 export async function createWebUiRuntime(dependencies: WebUiRuntimeDependencies) {
@@ -56,6 +58,7 @@ export async function createWebUiRuntime(dependencies: WebUiRuntimeDependencies)
     proactiveFollowUpStore,
     proactiveSignalStore,
     initiativeGoalStore,
+    location,
   } = dependencies;
 
   const webUiConfig = resolveWebUiConfig(config);
@@ -85,6 +88,7 @@ export async function createWebUiRuntime(dependencies: WebUiRuntimeDependencies)
           },
         }
       : {}),
+    location,
     logger,
   });
 

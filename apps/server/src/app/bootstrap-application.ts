@@ -39,6 +39,8 @@ import { resolveSlackDigestConfig } from "@modules/slack-digest/application/slac
 import { FileSlackDigestSpool } from "@modules/slack-digest/infrastructure/file-slack-digest-spool";
 import { FileScheduledTaskStore } from "@modules/scheduling/infrastructure/file-scheduled-task-store";
 import { QuickJsWatchCheckRunner } from "@modules/scheduling/infrastructure/quickjs-watch-check-runner";
+import { LocationCoordinator } from "@modules/location/application/location-coordinator";
+import { FileLocationStore } from "@modules/location/infrastructure/file-location-store";
 import type { DiscordReactionEvent } from "@modules/discord/domain/discord-reaction";
 import { createLateRef } from "./bootstrap-late-ref";
 import { createModelRuntime } from "./bootstrap-model-runtime";
@@ -118,6 +120,10 @@ export async function bootstrapApplication(): Promise<void> {
     resolve(stateDir, "channel-sessions"),
   );
   const scheduledTaskStore = new FileScheduledTaskStore(resolve(stateDir, "schedules"));
+  const location = new LocationCoordinator(
+    new FileLocationStore(resolve(stateDir, "location", "fixes.json")),
+  );
+  await location.load();
   const watchToolCatalog = {
     tools: [
       createWatchFetchTool({ agentDir }),
@@ -298,6 +304,7 @@ export async function bootstrapApplication(): Promise<void> {
     discordDmAccessRequestStore,
     secretService,
     authRequestService,
+    location,
     getDiscordService: () => discordRef.get(),
   });
   discordRef.set(discordService);
@@ -399,6 +406,7 @@ export async function bootstrapApplication(): Promise<void> {
     proactiveFollowUpStore,
     proactiveSignalStore,
     initiativeGoalStore,
+    location,
   });
 
   let usageStatusInterval: ReturnType<typeof setInterval> | undefined;

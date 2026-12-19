@@ -478,6 +478,31 @@ export const SharedMemoryGuildSchema = t.Object({
   ),
 });
 
+export const LocationFixInputSchema = t.Object(
+  {
+    latitude: t.Number({ minimum: -90, maximum: 90 }),
+    longitude: t.Number({ minimum: -180, maximum: 180 }),
+    accuracyMeters: t.Optional(t.Number({ minimum: 0 })),
+    headingDegrees: t.Optional(t.Number({ minimum: 0, maximum: 360 })),
+    speedMetersPerSecond: t.Optional(t.Number({ minimum: 0 })),
+  },
+  { additionalProperties: false },
+);
+
+export const LocationFixSchema = t.Object(
+  {
+    latitude: t.Number({ minimum: -90, maximum: 90 }),
+    longitude: t.Number({ minimum: -180, maximum: 180 }),
+    accuracyMeters: t.Optional(t.Number({ minimum: 0 })),
+    headingDegrees: t.Optional(t.Number({ minimum: 0, maximum: 360 })),
+    speedMetersPerSecond: t.Optional(t.Number({ minimum: 0 })),
+    receivedAt: t.String({ minLength: 1 }),
+  },
+  { additionalProperties: false },
+);
+
+export const LatestLocationResponseSchema = t.Union([LocationFixSchema, t.Null()]);
+
 export const SavedResponseSchema = t.Object({ saved: t.Boolean() });
 
 export const DeletedResponseSchema = t.Object({ deleted: t.Boolean() });

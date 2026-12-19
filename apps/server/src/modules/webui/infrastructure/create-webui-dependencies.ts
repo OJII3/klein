@@ -1,4 +1,4 @@
-import type { WebUiDependencies, WebUiLogger } from "@klein/webui-api";
+import type { LocationStore, WebUiDependencies, WebUiLogger } from "@klein/webui-api";
 
 import type { SkillAudienceCapabilities } from "@runtime/pi/skill-availability";
 
@@ -34,6 +34,7 @@ export interface WebUiSourceDependencies {
   readonly sharedMemory?: SharedMemoryWebSource;
   readonly userMemory?: UserMemoryWebSource;
   readonly proactivity?: ProactivityStoreReaderOptions;
+  readonly location?: LocationStore;
   readonly logger?: WebUiLogger;
 }
 
@@ -58,6 +59,7 @@ export function createWebUiDependencies(source: WebUiSourceDependencies): WebUiD
       capabilities: source.skillCapabilities,
     }),
     ...(source.proactivity ? { proactivity: new ProactivityStoreReader(source.proactivity) } : {}),
+    ...(source.location ? { location: source.location } : {}),
     ...(source.logger ? { logger: source.logger } : {}),
   };
 }

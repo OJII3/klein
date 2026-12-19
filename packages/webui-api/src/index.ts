@@ -1,3 +1,4 @@
+export * from "./contract/location";
 export * from "./contract/memory";
 export * from "./contract/proactivity";
 export * from "./contract/server";

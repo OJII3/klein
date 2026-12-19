@@ -66,11 +66,11 @@ test("excludes audience-specific skills from worker and coding sessions", () => 
   assert.deepEqual([...excludedSkillNamesFor({ browser: true, coding: true }, "conversation")], []);
   assert.deepEqual(
     [...excludedSkillNamesFor({ browser: true, coding: true }, "worker")],
-    ["honkai-character-dialogue"],
+    ["honkai-character-dialogue", "location"],
   );
   assert.deepEqual(
     [...excludedSkillNamesFor({ browser: true, coding: true }, "coding")].toSorted(),
-    ["capability-guide", "curiosity", "honkai-character-dialogue"],
+    ["capability-guide", "curiosity", "honkai-character-dialogue", "location"],
   );
 });
 
@@ -81,7 +81,7 @@ test("excludes owner-only skills when owner features are not allowed", () => {
         ownerFeaturesAllowed: false,
       }),
     ].toSorted(),
-    ["browser-use", "coding-task", "curiosity", "self-improvement", "writing"],
+    ["browser-use", "coding-task", "curiosity", "location", "self-improvement", "writing"],
   );
   assert.deepEqual(
     [

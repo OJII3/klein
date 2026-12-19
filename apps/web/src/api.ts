@@ -14,6 +14,8 @@ import type {
   InitiativeGoalRisk,
   InitiativeGoalStatus,
   InitiativeGoalView,
+  LocationFix,
+  LocationFixInput,
   SharedMemoryFile,
   SharedMemoryGuild,
   SharedMemoryScope,
@@ -71,6 +73,8 @@ export type {
   InitiativeGoalRisk,
   InitiativeGoalStatus,
   InitiativeGoalView,
+  LocationFix,
+  LocationFixInput,
   SharedMemoryFile,
   SharedMemoryGuild,
   SharedMemoryScope,
@@ -241,6 +245,19 @@ export function getSkillFile(name: string, path: string): Promise<SkillFileConte
 
 export function getProactivity(): Promise<ProactivityReport> {
   return unwrap<ProactivityReport>(client.api.proactivity.get());
+}
+
+export function recordLocationFix(input: LocationFixInput): Promise<LocationFix> {
+  const body: LocationFixInput = {
+    latitude: input.latitude,
+    longitude: input.longitude,
+    ...(input.accuracyMeters !== undefined ? { accuracyMeters: input.accuracyMeters } : {}),
+    ...(input.headingDegrees !== undefined ? { headingDegrees: input.headingDegrees } : {}),
+    ...(input.speedMetersPerSecond !== undefined
+      ? { speedMetersPerSecond: input.speedMetersPerSecond }
+      : {}),
+  };
+  return unwrap<LocationFix>(client.api.location.fixes.post(body));
 }
 
 export function getSharedMemory(guildId: string): Promise<SharedMemoryResponse> {

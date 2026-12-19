@@ -1,5 +1,6 @@
 import type {
   DiscordNameReader,
+  LocationStore,
   MemoryScopeReader,
   ProactivityReader,
   SharedMemoryEditor,
@@ -27,6 +28,7 @@ export interface WebUiDependencies {
   readonly piSessions: ViewerSessionReader;
   readonly toolUsage: ToolUsageReader;
   readonly proactivity?: ProactivityReader;
+  readonly location?: LocationStore;
   readonly skills?: SkillReader;
   readonly logger?: WebUiLogger;
 }

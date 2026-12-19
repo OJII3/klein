@@ -4,6 +4,7 @@ import type { WebUiAppOptions, WebUiDependencies } from "../dependencies";
 import { WebUiHttpError, WebUiUnauthorizedError } from "./errors";
 import { createDiscoveryRoutes } from "./routes/discovery";
 import { createHealthRoutes } from "./routes/health";
+import { createLocationRoutes } from "./routes/location";
 import { createLogRoutes } from "./routes/logs";
 import { createMemoryRoutes } from "./routes/memory";
 import { createProactivityRoutes } from "./routes/proactivity";
@@ -56,6 +57,7 @@ export function createWebUiApp(dependencies: WebUiDependencies, options: WebUiAp
     .use(createToolRoutes(dependencies))
     .use(createSkillRoutes(dependencies))
     .use(createProactivityRoutes(dependencies))
+    .use(createLocationRoutes(dependencies))
     .use(createLogRoutes(dependencies))
     .use(createSessionRoutes(dependencies))
     .use(createMemoryRoutes(dependencies));

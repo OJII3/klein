@@ -22,9 +22,9 @@ const SKILL_REQUIREMENTS: Readonly<Record<string, SkillToolRequirement>> = {
   writing: "coding",
 };
 
-const CONVERSATION_ONLY_SKILLS = new Set(["honkai-character-dialogue"]);
+const CONVERSATION_ONLY_SKILLS = new Set(["honkai-character-dialogue", "location"]);
 const CODING_EXCLUDED_SKILLS = new Set(["capability-guide", "curiosity"]);
-const OWNER_ONLY_SKILLS = new Set(["curiosity"]);
+const OWNER_ONLY_SKILLS = new Set(["curiosity", "location"]);
 
 export function skillRequirements(name: string): readonly SkillToolRequirement[] {
   const requirement = SKILL_REQUIREMENTS[name];

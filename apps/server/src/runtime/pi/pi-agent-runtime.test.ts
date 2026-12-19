@@ -1551,6 +1551,7 @@ test("loads skills from the default profile directory", async () => {
       "coding-task",
       "curiosity",
       "honkai-character-dialogue",
+      "location",
       "self-improvement",
       "writing",
     ],
