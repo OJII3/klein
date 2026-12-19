@@ -10,6 +10,7 @@ import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-run
 import type { TextToSpeech } from "@modules/tts/ports/text-to-speech";
 import type { UserMemoryStore } from "@modules/user-memory/ports/user-memory-store";
 import type { LocationReader } from "@modules/location/ports/location-store";
+import type { RouteMapService } from "@modules/map/ports/map-sources";
 import { ownerAccessScope, PUBLIC_ACCESS_SCOPE, type AccessScope } from "@shared/kernel/access";
 import { createReminderTools } from "../tools/reminder";
 import type { ProactiveToolOperations } from "@modules/proactivity/ports/proactive-operations";
@@ -20,6 +21,7 @@ import { createPromiseGuard, type PromiseGuardMode } from "../tools/promise-guar
 import { createUserMemoryTools } from "../tools/user-memory";
 import { createWatchTools } from "../tools/watch";
 import { createLocationTools } from "../tools/location";
+import { createRouteMapTools } from "../tools/route-map";
 import { createDiscordAskTool } from "./tools/discord-ask";
 import {
   createDiscordChannelHistoryContentTool,
@@ -61,6 +63,7 @@ export interface DiscordAgentToolsOptions {
   readonly proactive?: ProactiveToolOperations;
   readonly initiative?: InitiativeGoalTools;
   readonly location?: LocationReader;
+  readonly map?: RouteMapService;
   readonly promiseGuard?: { readonly mode: PromiseGuardMode; readonly logger: Logger };
   readonly onMessageSent?: () => void;
 }
@@ -169,5 +172,8 @@ export function createDiscordAgentTools(
       ? createInitiativeTools(options.initiative, options.channelId, accessScope)
       : []),
     ...(options.location && ownerUserId ? createLocationTools(options.location) : []),
+    ...(options.location && options.map && ownerUserId
+      ? createRouteMapTools(options.location, options.map)
+      : []),
   ];
 }

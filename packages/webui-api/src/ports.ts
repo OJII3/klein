@@ -66,4 +66,5 @@ export interface UserMemoryEditor {
 export interface LocationStore {
   record(input: LocationFixInput): Promise<LocationFix>;
   latest(): Promise<LocationFix | null>;
+  recent(): Promise<readonly LocationFix[]>;
 }

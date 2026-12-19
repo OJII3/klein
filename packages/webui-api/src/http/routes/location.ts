@@ -7,6 +7,7 @@ import {
   LatestLocationResponseSchema,
   LocationFixInputSchema,
   LocationFixSchema,
+  LocationTrailResponseSchema,
 } from "../schemas";
 
 export function createLocationRoutes(dependencies: { readonly location?: LocationStore }) {
@@ -19,6 +20,15 @@ export function createLocationRoutes(dependencies: { readonly location?: Locatio
           { headers: { "content-type": "application/json" } },
         ),
       { response: { 200: LatestLocationResponseSchema, 401: ErrorBodySchema } },
+    )
+    .get(
+      "/location/trail",
+      async () =>
+        new Response(
+          JSON.stringify(dependencies.location ? [...(await dependencies.location.recent())] : []),
+          { headers: { "content-type": "application/json" } },
+        ),
+      { response: { 200: LocationTrailResponseSchema, 401: ErrorBodySchema } },
     )
     .post(
       "/location/fixes",

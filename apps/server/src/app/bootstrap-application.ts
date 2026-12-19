@@ -41,6 +41,17 @@ import { FileScheduledTaskStore } from "@modules/scheduling/infrastructure/file-
 import { QuickJsWatchCheckRunner } from "@modules/scheduling/infrastructure/quickjs-watch-check-runner";
 import { LocationCoordinator } from "@modules/location/application/location-coordinator";
 import { FileLocationStore } from "@modules/location/infrastructure/file-location-store";
+import { MapService } from "@modules/map/application/map-service";
+import {
+  NominatimGeocoder,
+  NOMINATIM_SEARCH_ENDPOINT,
+} from "@modules/map/infrastructure/nominatim-geocoder";
+import { OSM_TILE_ENDPOINT, OsmTileSource } from "@modules/map/infrastructure/osm-tile-source";
+import { SvgMapRenderer } from "@modules/map/infrastructure/svg-map-renderer";
+import {
+  VALHALLA_ROUTE_ENDPOINT,
+  ValhallaRoutePlanner,
+} from "@modules/map/infrastructure/valhalla-route-planner";
 import type { DiscordReactionEvent } from "@modules/discord/domain/discord-reaction";
 import { createLateRef } from "./bootstrap-late-ref";
 import { createModelRuntime } from "./bootstrap-model-runtime";
@@ -124,6 +135,17 @@ export async function bootstrapApplication(): Promise<void> {
     new FileLocationStore(resolve(stateDir, "location", "fixes.json")),
   );
   await location.load();
+  const map = new MapService({
+    geocoder: new NominatimGeocoder({ endpoint: NOMINATIM_SEARCH_ENDPOINT }),
+    routePlanner: new ValhallaRoutePlanner({ endpoint: VALHALLA_ROUTE_ENDPOINT }),
+    renderer: new SvgMapRenderer({
+      tileSource: new OsmTileSource({
+        cacheDirectory: resolve(stateDir, "map-cache", "tiles"),
+        endpoint: OSM_TILE_ENDPOINT,
+      }),
+    }),
+    imageDirectory: resolve(stateDir, "maps", "routes"),
+  });
   const watchToolCatalog = {
     tools: [
       createWatchFetchTool({ agentDir }),
@@ -305,6 +327,7 @@ export async function bootstrapApplication(): Promise<void> {
     secretService,
     authRequestService,
     location,
+    map,
     getDiscordService: () => discordRef.get(),
   });
   discordRef.set(discordService);

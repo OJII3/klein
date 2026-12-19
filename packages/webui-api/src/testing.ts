@@ -29,6 +29,7 @@ export function createStubWebUiDependencies(
         return fix;
       },
       latest: async () => locationFixes.at(-1) ?? null,
+      recent: async () => [...locationFixes],
     },
     ...overrides,
   };

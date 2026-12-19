@@ -503,6 +503,8 @@ export const LocationFixSchema = t.Object(
 
 export const LatestLocationResponseSchema = t.Union([LocationFixSchema, t.Null()]);
 
+export const LocationTrailResponseSchema = t.Array(LocationFixSchema);
+
 export const SavedResponseSchema = t.Object({ saved: t.Boolean() });
 
 export const DeletedResponseSchema = t.Object({ deleted: t.Boolean() });

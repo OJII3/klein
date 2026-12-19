@@ -27,6 +27,7 @@ import type { UserMemoryCoordinator } from "@modules/user-memory/application/use
 import type { SecretService } from "@modules/secrets/application/secret-service";
 import type { AuthRequestService } from "@modules/auth-requests/application/auth-request-service";
 import type { LocationReader } from "@modules/location/ports/location-store";
+import type { RouteMapService } from "@modules/map/ports/map-sources";
 import type { ProactiveCoordinator } from "@modules/proactivity/application/proactive-coordinator";
 import type { ResolvedProactivityConfig } from "@modules/proactivity/application/proactive-config";
 import type { InitiativeCoordinator } from "@modules/initiative/application/initiative-coordinator";
@@ -105,6 +106,7 @@ export interface DiscordRuntimeDependencies {
   readonly secretService: SecretService;
   readonly authRequestService: AuthRequestService;
   readonly location: LocationReader;
+  readonly map: RouteMapService;
   readonly getDiscordService: () => DiscordJsService;
 }
 
@@ -142,6 +144,7 @@ export function createDiscordRuntime(dependencies: DiscordRuntimeDependencies) {
     secretService,
     authRequestService,
     location,
+    map,
     getDiscordService,
   } = dependencies;
 
@@ -178,7 +181,7 @@ export function createDiscordRuntime(dependencies: DiscordRuntimeDependencies) {
           promiseGuard: { mode: proactivityConfig.promiseGuard, logger },
           ...(proactiveCoordinator ? { proactive: proactiveCoordinator } : {}),
           ...(initiativeCoordinator ? { initiative: initiativeCoordinator } : {}),
-          ...(ownerFeaturesAllowed ? { location } : {}),
+          ...(ownerFeaturesAllowed ? { location, map } : {}),
           onMessageSent: hooks.onMessageSent,
         }),
     });
