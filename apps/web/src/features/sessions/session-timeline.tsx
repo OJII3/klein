@@ -1,4 +1,4 @@
-import type { PiSessionEvent, SessionSummary } from "../../api";
+import type { PiViewerEvent, ViewerSessionSummary } from "@klein/webui-api";
 import { EmptyState } from "../../components/feedback";
 import { JsonValue } from "../../components/json-value";
 import {
@@ -11,11 +11,11 @@ import { SurfaceTextRewriteResult } from "./surface-text-rewrite-result";
 import { WorkerResultTranslationComparison } from "./worker-result-translation-comparison";
 
 interface SessionTimelineProps {
-  events: PiSessionEvent[];
+  events: PiViewerEvent[];
   loadingMore: boolean;
   nextCursor: string | null;
   onLoadMore: () => void;
-  session: SessionSummary;
+  session: ViewerSessionSummary;
 }
 
 function roleTone(role: string | undefined): string {

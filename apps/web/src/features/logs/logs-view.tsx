@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 
-import type { LogsQuery, PinoLog } from "../../api";
+import type { ViewerLogQuery, PinoViewerEvent } from "@klein/webui-api";
 import { EmptyState, ErrorNotice, LoadingState } from "../../components/feedback";
 import { Stat, StatStrip } from "../../components/stats";
 import { ViewHeader } from "../../components/view-header";
@@ -8,13 +8,13 @@ import { LEVEL_OPTIONS, levelLabel } from "../../lib/format";
 import { LogTable } from "./log-table";
 
 interface LogsViewProps {
-  logs: PinoLog[];
+  logs: PinoViewerEvent[];
   loading: boolean;
   loadingMore: boolean;
   error: string | null;
   nextCursor: string | null;
-  filters: LogsQuery;
-  onFilter: (query: LogsQuery) => void;
+  filters: ViewerLogQuery;
+  onFilter: (query: ViewerLogQuery) => void;
   onRetry: () => void;
   onLoadMore: () => void;
 }
@@ -28,7 +28,7 @@ interface LogFilterDraft {
 
 const EMPTY_DRAFT: LogFilterDraft = { level: "", q: "", channelId: "", event: "" };
 
-function draftFromFilters(filters: LogsQuery): LogFilterDraft {
+function draftFromFilters(filters: ViewerLogQuery): LogFilterDraft {
   return {
     level: filters.level ?? "",
     q: filters.q ?? "",

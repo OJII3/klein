@@ -73,6 +73,7 @@ interface Harness {
   readonly disposed: string[];
   readonly deliveries: WorkerDelivery[];
   readonly closedWorkers: ClosedWorker[];
+  readonly deletedSessions: string[];
   readonly roles: AgentCreationOptions["role"][];
   readonly resumeSessions: (boolean | undefined)[];
   readonly inheritedContextFiles: (string | undefined)[];
@@ -87,6 +88,8 @@ function createHarness(
   store = new MemoryWorkerStore(),
   options?: {
     readonly idleCloseMs?: number;
+    readonly maxWorkers?: number;
+    readonly deleteWorkerSession?: (workerId: string) => Promise<void>;
     readonly hasOwnedWatches?: (worker: WorkerReference) => Promise<boolean>;
     readonly onResult?: (delivery: WorkerDelivery) => Promise<void>;
     readonly onWorkerClosed?: (worker: ClosedWorker) => Promise<void>;
@@ -97,6 +100,7 @@ function createHarness(
   const disposed: string[] = [];
   const deliveries: WorkerDelivery[] = [];
   const closedWorkers: ClosedWorker[] = [];
+  const deletedSessions: string[] = [];
   const roles: AgentCreationOptions["role"][] = [];
   const resumeSessions: (boolean | undefined)[] = [];
   const inheritedContextFiles: (string | undefined)[] = [];
@@ -132,6 +136,11 @@ function createHarness(
     store,
     taskCoordinator,
     ...(options?.idleCloseMs !== undefined ? { idleCloseMs: options.idleCloseMs } : {}),
+    ...(options?.maxWorkers !== undefined ? { maxWorkers: options.maxWorkers } : {}),
+    deleteWorkerSession: async (workerId) => {
+      deletedSessions.push(workerId);
+      await options?.deleteWorkerSession?.(workerId);
+    },
     ...(options?.hasOwnedWatches ? { hasOwnedWatches: options.hasOwnedWatches } : {}),
     createTools: (_conversationKey, _accessScope, workerId, toolContext) => {
       toolWorkerIds.push(workerId);
@@ -153,6 +162,7 @@ function createHarness(
     disposed,
     deliveries,
     closedWorkers,
+    deletedSessions,
     roles,
     resumeSessions,
     inheritedContextFiles,
@@ -180,12 +190,30 @@ test("starts a worker and delivers the worker's text to the conversation", async
   assert.match(workerId, /^worker-/);
   assert.deepEqual(harness.roles, [{ kind: "worker", workerId }]);
   await waitFor(() => harness.deliveries.length === 1);
-  assert.deepEqual(harness.deliveries[0], {
-    conversationKey: { kind: "discord", channelId: "channel-1" },
-    accessScope: "public",
-    result: { workerId, status: "completed", text: "result for investigate" },
-  });
+  const delivery = harness.deliveries[0];
+  assert.ok(delivery);
+  assert.deepEqual(delivery.conversationKey, { kind: "discord", channelId: "channel-1" });
+  assert.equal(delivery.accessScope, "public");
+  assert.equal(delivery.result.workerId, workerId);
+  assert.equal(delivery.result.status, "completed");
+  assert.equal(delivery.result.text, "result for investigate");
+  assert.equal(typeof delivery.result.resultId, "string");
+  assert.ok((delivery.result.resultId ?? "").length > 0);
   assert.deepEqual(harness.prompts, ["investigate"]);
+});
+
+test("creates a unique result id for each worker turn even when the text matches", async () => {
+  const harness = createHarness();
+  const workerId = await harness.coordinator.start(startInput("channel-1", "same"));
+  await waitFor(() => harness.deliveries.length === 1);
+
+  assert.equal(await harness.coordinator.send(scope("channel-1"), workerId, "same"), true);
+  await waitFor(() => harness.deliveries.length === 2);
+
+  assert.equal(harness.deliveries[0]?.result.text, "result for same");
+  assert.equal(harness.deliveries[1]?.result.text, "result for same");
+  assert.notEqual(harness.deliveries[0]?.result.resultId, harness.deliveries[1]?.result.resultId);
+  assert.deepEqual(await harness.coordinator.close(scope("channel-1"), workerId), true);
 });
 
 test("passes the worker id to its tools", async () => {
@@ -225,6 +253,7 @@ test("closes a worker and disposes its session", async () => {
 
   assert.equal(await harness.coordinator.close(scope("channel-1"), workerId), true);
   assert.deepEqual(harness.disposed, [workerId]);
+  assert.deepEqual(harness.deletedSessions, [workerId]);
   assert.deepEqual(harness.coordinator.list(scope("channel-1")), []);
   assert.equal(await harness.coordinator.send(scope("channel-1"), workerId, "late"), false);
 });
@@ -251,6 +280,7 @@ test("closes a worker after delivering its result when requested", async () => {
   await waitFor(() => harness.deliveries.length === 1);
   await waitFor(() => harness.disposed.length === 1);
   assert.deepEqual(harness.disposed, [workerId]);
+  assert.deepEqual(harness.deletedSessions, [workerId]);
   assert.deepEqual(harness.coordinator.list(scope("channel-1")), []);
   assert.equal(harness.store.workers.has(workerId), false);
 });
@@ -452,11 +482,12 @@ test("persists a completed result before delivering it, then deletes a closeAfte
   const deliveryIndex = saves.findIndex((worker) => worker.resultDeliveredAt !== undefined);
   assert.ok(resultIndex >= 0);
   assert.ok(deliveryIndex > resultIndex);
-  assert.deepEqual(saves[resultIndex]?.lastResult, {
-    workerId,
-    status: "completed",
-    text: "result for remind",
-  });
+  const savedResult = saves[resultIndex]?.lastResult;
+  assert.ok(savedResult);
+  assert.equal(savedResult.workerId, workerId);
+  assert.equal(savedResult.status, "completed");
+  assert.equal(savedResult.text, "result for remind");
+  assert.equal(savedResult.resultId, harness.deliveries[0]?.result.resultId);
   assert.equal(saves[resultIndex]?.resultDeliveredAt, undefined);
 });
 
@@ -1054,4 +1085,97 @@ test("buildWorkerSystemPrompt appends English result guidance only when enabled"
   const prompt = buildWorkerSystemPrompt({ preferEnglishResult: true });
   assert.ok(prompt.startsWith(WORKER_SYSTEM_PROMPT));
   assert.ok(prompt.endsWith(WORKER_ENGLISH_RESULT_GUIDANCE));
+});
+
+test("enforces the configured maximum number of active workers", async () => {
+  const harness = createHarness(undefined, new MemoryWorkerStore(), { maxWorkers: 2 });
+  try {
+    const first = await harness.coordinator.start(startInput("channel-1", "first"));
+    const second = await harness.coordinator.start(startInput("channel-1", "second"));
+    await assert.rejects(
+      () => harness.coordinator.start(startInput("channel-1", "third")),
+      /limit of 2 active workers/u,
+    );
+
+    assert.equal(await harness.coordinator.close(scope("channel-1"), first), true);
+    const third = await harness.coordinator.start(startInput("channel-1", "third"));
+    assert.notEqual(third, first);
+    assert.notEqual(third, second);
+    assert.deepEqual(
+      harness.coordinator
+        .list(scope("channel-1"))
+        .map((worker) => worker.id)
+        .toSorted(),
+      [second, third].toSorted(),
+    );
+  } finally {
+    await harness.coordinator.dispose();
+    await harness.taskCoordinator.waitForCompletion();
+  }
+});
+
+test("reserves a worker id before runtime creation so concurrent starts with the same id reject", async () => {
+  let notifyCreationStarted!: () => void;
+  const creationStarted = new Promise<void>((resolve) => {
+    notifyCreationStarted = resolve;
+  });
+  let releaseCreation!: () => void;
+  const creationGate = new Promise<void>((resolve) => {
+    releaseCreation = resolve;
+  });
+  const harness = createHarness(async () => {
+    notifyCreationStarted();
+    await creationGate;
+    return {
+      async prompt() {
+        return "done";
+      },
+      dispose() {},
+    };
+  });
+  try {
+    const input = { ...startInput("channel-1", "race"), id: "worker-race" };
+    const first = harness.coordinator.start(input);
+    await creationStarted;
+    await assert.rejects(() => harness.coordinator.start(input), /already exists: worker-race/u);
+    await assert.rejects(
+      () => harness.coordinator.start({ ...input, prompt: "other" }),
+      /already exists: worker-race/u,
+    );
+    releaseCreation();
+    assert.equal(await first, "worker-race");
+    await waitFor(() => harness.deliveries.length === 1);
+  } finally {
+    await harness.coordinator.dispose();
+    await harness.taskCoordinator.waitForCompletion();
+  }
+});
+
+test("releases reserved id and capacity when runtime creation fails", async () => {
+  let shouldFail = true;
+  const harness = createHarness(
+    async () => {
+      if (shouldFail) throw new Error("runtime creation failed");
+      return {
+        async prompt() {
+          return "ok";
+        },
+        dispose() {},
+      };
+    },
+    new MemoryWorkerStore(),
+    { maxWorkers: 1 },
+  );
+  try {
+    const input = { ...startInput("channel-1", "first"), id: "worker-fail" };
+    await assert.rejects(() => harness.coordinator.start(input), /runtime creation failed/u);
+    assert.deepEqual(harness.coordinator.list(scope("channel-1")), []);
+
+    shouldFail = false;
+    assert.equal(await harness.coordinator.start(input), "worker-fail");
+    await waitFor(() => harness.deliveries.length === 1);
+  } finally {
+    await harness.coordinator.dispose();
+    await harness.taskCoordinator.waitForCompletion();
+  }
 });

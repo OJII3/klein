@@ -37,6 +37,55 @@ export function buildHandoffSummaryPrompt(source: string, previousSummary?: stri
     .join("\n\n");
 }
 
+export interface HandoffSummaryRequest {
+  readonly systemPrompt: string;
+  readonly messages: {
+    readonly role: "user";
+    readonly content: string;
+    readonly timestamp: number;
+  }[];
+}
+
+export function buildHandoffSummaryRequest(
+  characterName: string,
+  source: string,
+  previousSummary?: string,
+): HandoffSummaryRequest {
+  return {
+    systemPrompt: buildHandoffSummarySystemPrompt(characterName),
+    messages: [
+      {
+        role: "user",
+        content: buildHandoffSummaryPrompt(source, previousSummary),
+        timestamp: Date.now(),
+      },
+    ],
+  };
+}
+
+export interface HandoffSummaryCompletionResponse {
+  readonly stopReason: string;
+  readonly errorMessage?: string;
+  readonly content: readonly unknown[];
+}
+
+export function extractHandoffSummaryResponse(
+  response: HandoffSummaryCompletionResponse,
+  characterName: string,
+): string {
+  if (response.stopReason !== "stop") {
+    throw new Error(
+      `${response.errorMessage ?? "Handoff summarization did not complete"} ` +
+        `(stop reason: ${response.stopReason})`,
+    );
+  }
+
+  const summaryBody = extractTextContent(response.content);
+  if (!summaryBody) throw new Error("Handoff summarization returned an empty summary");
+
+  return formatHandoffSummary(summaryBody, characterName);
+}
+
 export function extractTextContent(content: readonly unknown[]): string {
   return content
     .map((block) => {

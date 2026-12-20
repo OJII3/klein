@@ -34,6 +34,46 @@ export const DEFAULT_SKILLS_DIRECTORIES: readonly string[] = [
   "config/skills",
 ];
 
+export interface PiDefaultResourceLoaderOptions {
+  readonly cwd: string;
+  readonly agentDir: string;
+  readonly settingsManager: SettingsManager;
+  readonly extensionFactories?: readonly ExtensionFactory[];
+  readonly additionalSkillPaths?: readonly string[];
+  readonly excludedSkillNames?: ReadonlySet<string>;
+  readonly systemPrompt?: string;
+  readonly appendSystemPrompt?: string;
+  readonly noContextFiles?: boolean;
+}
+
+export function createDefaultPiResourceLoader(
+  options: PiDefaultResourceLoaderOptions,
+): DefaultResourceLoader {
+  const excludedSkillNames = options.excludedSkillNames;
+  return new DefaultResourceLoader({
+    cwd: options.cwd,
+    agentDir: options.agentDir,
+    settingsManager: options.settingsManager,
+    extensionFactories: [...(options.extensionFactories ?? [])],
+    additionalSkillPaths: [...(options.additionalSkillPaths ?? [])],
+    ...(excludedSkillNames && excludedSkillNames.size > 0
+      ? {
+          skillsOverride: (base) => ({
+            ...base,
+            skills: base.skills.filter((skill) => !excludedSkillNames.has(skill.name)),
+          }),
+        }
+      : {}),
+    noContextFiles: options.noContextFiles ?? true,
+    noExtensions: true,
+    noPromptTemplates: true,
+    noSkills: true,
+    noThemes: true,
+    ...(options.systemPrompt !== undefined ? { systemPrompt: options.systemPrompt } : {}),
+    ...(options.appendSystemPrompt ? { appendSystemPrompt: [options.appendSystemPrompt] } : {}),
+  });
+}
+
 export function createResourceLoader(
   agentDir: string,
   systemPrompt: string,
@@ -60,9 +100,10 @@ export function createResourceLoader(
   const additionalSkillPaths = skillsDirectories
     .map((directory) => resolve(process.cwd(), directory))
     .filter((directory) => existsSync(directory));
-  return new DefaultResourceLoader({
+  return createDefaultPiResourceLoader({
     cwd: process.cwd(),
     agentDir,
+    settingsManager,
     extensionFactories: [
       webAccessExtension,
       wrap(createCodemodeExtension({ mode: "on", models: false })),
@@ -118,21 +159,9 @@ export function createResourceLoader(
         : []),
       ...(options?.extraExtensions ?? []),
     ],
-    settingsManager,
     additionalSkillPaths,
-    ...(excludedSkillNames && excludedSkillNames.size > 0
-      ? {
-          skillsOverride: (base) => ({
-            ...base,
-            skills: base.skills.filter((skill) => !excludedSkillNames.has(skill.name)),
-          }),
-        }
-      : {}),
+    excludedSkillNames,
     noContextFiles: true,
-    noExtensions: true,
-    noPromptTemplates: true,
-    noSkills: true,
-    noThemes: true,
     systemPrompt,
   });
 }

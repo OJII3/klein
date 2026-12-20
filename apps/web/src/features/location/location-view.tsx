@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
-import {
-  getLocationTrail,
-  recordLocationFix,
-  type LocationFix,
-  type LocationFixInput,
-} from "../../api";
+import type { LocationFix, LocationFixInput } from "@klein/webui-api";
+
+import { getLocationTrail, recordLocationFix } from "../../api";
 import { Stat, StatStrip } from "../../components/stats";
 import { ViewHeader } from "../../components/view-header";
 import { formatClockSeconds } from "../../lib/format";
@@ -132,14 +129,15 @@ export function LocationView() {
 
   useEffect(() => {
     mountedRef.current = true;
+    const controller = new AbortController();
     const loadTrail = async () => {
       try {
-        const trail = await getLocationTrail();
-        if (!mountedRef.current) return;
+        const trail = await getLocationTrail(controller.signal);
+        if (controller.signal.aborted || !mountedRef.current) return;
         setFixes((current) => mergeFixes(current, trail));
         setTrailError(null);
       } catch (loadError) {
-        if (!mountedRef.current) return;
+        if (controller.signal.aborted || !mountedRef.current) return;
         setTrailError(
           loadError instanceof Error
             ? `Failed to load location trail: ${loadError.message}`
@@ -149,6 +147,7 @@ export function LocationView() {
     };
     void loadTrail();
     return () => {
+      controller.abort();
       mountedRef.current = false;
       if (watchIdRef.current !== null) {
         window.navigator.geolocation.clearWatch(watchIdRef.current);

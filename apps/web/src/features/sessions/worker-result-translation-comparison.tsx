@@ -1,4 +1,4 @@
-import type { WorkerResultTranslationView } from "../../api";
+import type { WorkerResultTranslationView } from "@klein/webui-api";
 import { TextComparison } from "./text-comparison";
 
 export function WorkerResultTranslationComparison({

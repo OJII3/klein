@@ -1,31 +1,14 @@
-export type ProactiveDeliveryMode = "interrupt" | "attach" | "digest" | "silent";
+import type { ProactiveTopicMode } from "@shared/contracts/proactive-preferences";
 
-export type ProactiveTopicMode = "allow" | "mute" | "urgent-only";
-
-export interface ProactiveDeliveryPreferences {
-  readonly defaultMode?: ProactiveDeliveryMode;
-  readonly quietHours?: { readonly start: string; readonly end: string };
-  readonly digestAt?: string;
-  readonly maxPerDay?: number;
-}
-
-export interface ProactiveTopicPreference {
-  readonly topic: string;
-  readonly mode: ProactiveTopicMode;
-  readonly until?: string;
-}
-
-export interface ProactivePreferences {
-  readonly delivery: ProactiveDeliveryPreferences;
-  readonly topics: readonly ProactiveTopicPreference[];
-  readonly notes: readonly string[];
-}
-
-export const DEFAULT_PROACTIVE_PREFERENCES: ProactivePreferences = {
-  delivery: {},
-  topics: [],
-  notes: [],
-};
+export type {
+  ProactiveDeliveryMode,
+  ProactiveDeliveryPreferences,
+  ProactivePreferences,
+  ProactivePreferenceTarget,
+  ProactiveTopicMode,
+  ProactiveTopicPreference,
+} from "@shared/contracts/proactive-preferences";
+export { DEFAULT_PROACTIVE_PREFERENCES } from "@shared/contracts/proactive-preferences";
 
 export type ProactivePreferenceErrorCode =
   | "topic_required"

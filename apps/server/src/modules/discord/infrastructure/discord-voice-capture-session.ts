@@ -10,8 +10,7 @@ import {
 } from "@discordjs/voice";
 
 import type { AsrClient, AsrConnection, AsrRequest } from "@modules/asr/ports/asr-client";
-import { VadStream, type VadEvent } from "@modules/vad/application/vad-stream";
-import { SileroVadModel } from "@modules/vad/infrastructure/silero-vad-model";
+import type { VoiceActivityDetector, VoiceActivityEvent } from "../ports/voice-activity-detector";
 import {
   DiscordVoicePlayback,
   type DiscordVoicePlaybackOptions,
@@ -22,6 +21,8 @@ import {
 const VOICE_READY_TIMEOUT_MS = 15_000;
 const VAD_FRAME_DURATION_MS = 32;
 const MAX_VAD_IDLE_MS = 60_000;
+
+export type { VoiceActivityDetector, VoiceActivityEvent };
 
 export interface VoiceAudioDecoder extends NodeJS.WritableStream {
   destroy(): void;
@@ -37,14 +38,6 @@ export interface VoiceReceivedAudioStream {
   on(event: "data", listener: () => void): unknown;
   once(event: "data", listener: () => void): unknown;
   once(event: "error", listener: (error: Error) => void): unknown;
-}
-
-export interface VoiceActivityDetector {
-  push(pcm: Uint8Array): Promise<readonly VadEvent[]>;
-  pushSilence(durationMs: number): Promise<readonly VadEvent[]>;
-  finish(): readonly VadEvent[];
-  reset(): void;
-  close?(): Promise<void>;
 }
 
 export interface VoiceCaptureConnection extends VoicePlaybackConnection {
@@ -141,8 +134,11 @@ export class DiscordVoiceCaptureSession {
       this.options.onError?.(error);
       void this.stop();
     });
+    if (!this.options.createVad) {
+      throw new Error("A voice activity detector factory is required");
+    }
     this.logger?.info({ event: "discord_voice_vad_loading" }, "Loading voice activity detector");
-    this.vad = await (this.options.createVad?.() ?? createDefaultVad());
+    this.vad = await this.options.createVad();
     this.logger?.info({ event: "discord_voice_vad_ready" }, "Voice activity detector is ready");
 
     this.logger?.info({ event: "discord_voice_connecting" }, "Connecting to Discord voice channel");
@@ -243,7 +239,10 @@ export class DiscordVoiceCaptureSession {
     decoder.on("data", (pcm: unknown) => {
       if (input.closed || !Buffer.isBuffer(pcm)) return;
       input.processing = this.runInputStep(input.processing, async () => {
-        await this.handleVadEvents(await vad.push(downsampleTo16KhzMono(pcm)), asrConnection);
+        await this.handleVoiceActivityEvents(
+          await vad.push(downsampleTo16KhzMono(pcm)),
+          asrConnection,
+        );
       });
     });
     const stopInput = (): void => {
@@ -255,7 +254,7 @@ export class DiscordVoiceCaptureSession {
       input.processing = this.runInputStep(
         input.processing,
         async () => {
-          await this.handleVadEvents(vad.finish(), asrConnection);
+          await this.handleVoiceActivityEvents(vad.finish(), asrConnection);
           vad.reset();
         },
         () => {
@@ -278,7 +277,10 @@ export class DiscordVoiceCaptureSession {
         async () => {
           while (input.pendingSilenceFrames > 0 && !input.closed) {
             input.pendingSilenceFrames -= 1;
-            await this.handleVadEvents(await vad.pushSilence(VAD_FRAME_DURATION_MS), asrConnection);
+            await this.handleVoiceActivityEvents(
+              await vad.pushSilence(VAD_FRAME_DURATION_MS),
+              asrConnection,
+            );
           }
         },
         () => {
@@ -358,8 +360,8 @@ export class DiscordVoiceCaptureSession {
     }
   }
 
-  private async handleVadEvents(
-    events: readonly VadEvent[],
+  private async handleVoiceActivityEvents(
+    events: readonly VoiceActivityEvent[],
     asrConnection: AsrConnection,
   ): Promise<void> {
     for (const event of events) {
@@ -483,18 +485,6 @@ export class DiscordVoiceCaptureSession {
     this.options.onError?.(normalized);
     void this.stop();
   }
-}
-
-async function createDefaultVad(): Promise<VoiceActivityDetector> {
-  const model = await SileroVadModel.create();
-  const stream = new VadStream(model);
-  return {
-    push: (pcm) => stream.push(pcm),
-    pushSilence: (durationMs) => stream.pushSilence(durationMs),
-    finish: () => stream.finish(),
-    reset: () => stream.reset(),
-    close: () => model.close(),
-  };
 }
 
 async function connectDefaultVoice(

@@ -16,9 +16,10 @@ export interface McpCommandIo {
 export async function runMcpCommand(
   args: readonly string[],
   io: McpCommandIo = consoleIo,
+  environment: NodeJS.ProcessEnv = process.env,
 ): Promise<number> {
-  const config = await loadConfig();
-  const agentDir = setPiCodingAgentDir(config.runtime.agentDir);
+  const config = await loadConfig(undefined, environment);
+  const agentDir = setPiCodingAgentDir(config.runtime.agentDir, environment);
   return runPiMcpCommand([...args], {
     cwd: process.cwd(),
     agentDir,

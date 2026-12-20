@@ -47,6 +47,7 @@ export function buildWorkerSystemPrompt(options?: {
 }
 
 export const WORKER_IDLE_CLOSE_MS = 60 * 60 * 1_000;
+export const DEFAULT_MAX_WORKERS = 16;
 
 export interface WorkerDelivery extends WorkerScope {
   readonly result: WorkerResult;
@@ -65,6 +66,8 @@ export interface WorkerAgentCoordinatorOptions {
   readonly store: WorkerStore;
   readonly taskCoordinator: TaskCoordinator;
   readonly idleCloseMs?: number;
+  readonly maxWorkers?: number;
+  readonly deleteWorkerSession?: (workerId: string) => Promise<void>;
   readonly hasOwnedWatches?: (worker: WorkerReference) => Promise<boolean>;
   readonly createTools: (
     conversationKey: DiscordConversationKey,
@@ -94,6 +97,8 @@ interface Worker {
   pendingPrompts: number;
   /** Why: Tracks runtime creation and prompt execution (excluding `onResult`), so close/dispose can abort without deadlocking on conversation locks. */
   activeExecution?: Promise<void>;
+  /** Why: Lets close/dispose wait for a reserved worker's runtime creation before disposing or deleting its session. */
+  startup?: Promise<void>;
   storageQueue: Promise<void>;
   closed: boolean;
 }
@@ -101,12 +106,14 @@ interface Worker {
 export class WorkerAgentCoordinator implements WorkerControl {
   private readonly workers = new Map<string, Worker>();
   private readonly logger: Logger;
+  private readonly maxWorkers: number;
   private disposed = false;
   private disposePromise: Promise<void> | undefined;
   private idleCleanupRunning = false;
 
   constructor(private readonly options: WorkerAgentCoordinatorOptions) {
     this.logger = options.logger.child({ component: "worker-agent-coordinator" });
+    this.maxWorkers = resolveMaxWorkers(options.maxWorkers);
   }
 
   async load(): Promise<void> {
@@ -175,23 +182,11 @@ export class WorkerAgentCoordinator implements WorkerControl {
     if (this.workers.has(id)) {
       throw new Error(`Worker already exists: ${id}`);
     }
-    const runtime = await this.options.factory.create(
-      { systemPrompt: this.options.systemPrompt },
-      (toolContext) =>
-        this.options.createTools(conversationKey, input.accessScope, id, toolContext),
-      {
-        role: { kind: "worker", workerId: id },
-        sessionKey: id,
-        ownerFeaturesAllowed: input.ownerFeaturesAllowed,
-        accessScope: input.accessScope,
-        ...(input.contextSessionFile
-          ? { inheritContextFromSessionFile: input.contextSessionFile }
-          : {}),
-      },
-    );
-    if (this.disposed) {
-      runtime.dispose();
-      throw new Error("WorkerAgentCoordinator has been disposed");
+    if (this.workers.size >= this.maxWorkers) {
+      throw new Error(
+        `Cannot start worker: the limit of ${this.maxWorkers} active workers has been reached. ` +
+          "Close an unused worker with worker_close before starting another.",
+      );
     }
 
     const now = new Date().toISOString();
@@ -204,7 +199,6 @@ export class WorkerAgentCoordinator implements WorkerControl {
       createdAt: now,
       status: "idle",
       updatedAt: now,
-      runtime,
       closeAfterResult: input.closeAfterResult ?? false,
       deliveringResult: false,
       queue: Promise.resolve(),
@@ -212,9 +206,55 @@ export class WorkerAgentCoordinator implements WorkerControl {
       storageQueue: Promise.resolve(),
       closed: false,
     };
+    // Why: Reserve the id and capacity before awaiting runtime creation so concurrent starts cannot duplicate or exceed the cap.
     this.workers.set(id, worker);
-    await this.persist(worker);
-    if (this.disposed || worker.closed) {
+
+    const startup = (async (): Promise<void> => {
+      const runtime = await this.options.factory.create(
+        { systemPrompt: this.options.systemPrompt },
+        (toolContext) =>
+          this.options.createTools(conversationKey, input.accessScope, id, toolContext),
+        {
+          role: { kind: "worker", workerId: id },
+          sessionKey: id,
+          ownerFeaturesAllowed: input.ownerFeaturesAllowed,
+          accessScope: input.accessScope,
+          ...(input.contextSessionFile
+            ? { inheritContextFromSessionFile: input.contextSessionFile }
+            : {}),
+        },
+      );
+      if (this.disposed || worker.closed) {
+        runtime.dispose();
+        return;
+      }
+      worker.runtime = runtime;
+      await this.persist(worker);
+    })();
+    worker.startup = startup.then(
+      () => undefined,
+      () => undefined,
+    );
+
+    try {
+      await startup;
+    } catch (error) {
+      if (this.workers.get(id) === worker) this.workers.delete(id);
+      this.disposeRuntime(worker);
+      if (!worker.closed) await this.deleteWorkerSession(id);
+      throw error;
+    } finally {
+      worker.startup = undefined;
+    }
+
+    if (this.disposed) {
+      if (this.workers.get(id) === worker) {
+        this.workers.delete(id);
+        this.disposeRuntime(worker);
+      }
+      throw new Error("WorkerAgentCoordinator has been disposed");
+    }
+    if (this.workers.get(id) !== worker || worker.closed) {
       return id;
     }
     this.enqueue(worker, input.prompt);
@@ -323,7 +363,10 @@ export class WorkerAgentCoordinator implements WorkerControl {
       workers.flatMap((worker) => (worker.runtime?.abort ? [worker.runtime.abort()] : [])),
     );
     await Promise.allSettled(
-      workers.flatMap((worker) => (worker.activeExecution ? [worker.activeExecution] : [])),
+      workers.flatMap((worker) => [
+        ...(worker.startup ? [worker.startup] : []),
+        ...(worker.activeExecution ? [worker.activeExecution] : []),
+      ]),
     );
 
     for (const worker of workers) {
@@ -385,7 +428,12 @@ export class WorkerAgentCoordinator implements WorkerControl {
     try {
       const output = await execution;
       if (worker.closed) return;
-      result = { workerId: worker.id, status: "completed", text: output ?? "(no text returned)" };
+      result = {
+        workerId: worker.id,
+        resultId: randomUUID(),
+        status: "completed",
+        text: output ?? "(no text returned)",
+      };
     } catch (error) {
       if (worker.closed) return;
       const message = error instanceof Error ? error.message : String(error);
@@ -393,7 +441,13 @@ export class WorkerAgentCoordinator implements WorkerControl {
         { err: error, event: "worker_failed", workerId: worker.id },
         "Worker failed",
       );
-      result = { workerId: worker.id, status: "failed", text: "", error: message };
+      result = {
+        workerId: worker.id,
+        resultId: randomUUID(),
+        status: "failed",
+        text: "",
+        error: message,
+      };
     } finally {
       worker.activeExecution = undefined;
     }
@@ -490,11 +544,13 @@ export class WorkerAgentCoordinator implements WorkerControl {
     worker.closed = true;
     this.workers.delete(worker.id);
 
+    if (worker.startup) await Promise.allSettled([worker.startup]);
     await Promise.allSettled([worker.runtime?.abort?.()]);
     await Promise.allSettled([worker.activeExecution]);
     this.disposeRuntime(worker);
 
     await this.enqueueStorage(worker, () => this.deleteStoredWorker(worker.id));
+    await this.deleteWorkerSession(worker.id);
     await this.notifyWorkerClosed({
       id: worker.id,
       conversationKey: worker.conversationKey,
@@ -508,6 +564,19 @@ export class WorkerAgentCoordinator implements WorkerControl {
     if (!runtime) return;
     worker.runtime = undefined;
     runtime.dispose();
+  }
+
+  private async deleteWorkerSession(workerId: string): Promise<void> {
+    const remove = this.options.deleteWorkerSession;
+    if (!remove) return;
+    try {
+      await remove(workerId);
+    } catch (error) {
+      this.logger.warn(
+        { err: error, event: "worker_session_delete_failed", workerId },
+        "Failed to delete worker session directory",
+      );
+    }
   }
 
   private async persist(worker: Worker): Promise<boolean> {
@@ -588,12 +657,21 @@ function isIdleWorkerDue(worker: Worker, now: number, idleCloseMs: number): bool
     worker.status === "running" ||
     worker.pendingPrompts > 0 ||
     worker.activeExecution !== undefined ||
+    worker.startup !== undefined ||
     (worker.lastResult !== undefined && worker.resultDeliveredAt === undefined)
   ) {
     return false;
   }
   const updatedAtMs = Date.parse(worker.updatedAt);
   return Number.isFinite(updatedAtMs) && now - updatedAtMs >= idleCloseMs;
+}
+
+function resolveMaxWorkers(value: number | undefined): number {
+  if (value === undefined) return DEFAULT_MAX_WORKERS;
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error("maxWorkers must be a positive integer");
+  }
+  return value;
 }
 
 function createWorkerPromptEvent(workerId: string, text: string): AgentEvent {

@@ -11,10 +11,11 @@ export interface CloudflareTunnel {
 export async function startCloudflareTunnel(
   token: string,
   logger?: Logger,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<CloudflareTunnel> {
   const env: NodeJS.ProcessEnv = { TUNNEL_TOKEN: token };
   for (const name of ["PATH", "HOME", "SSL_CERT_FILE", "SSL_CERT_DIR"]) {
-    if (process.env[name] !== undefined) env[name] = process.env[name];
+    if (environment[name] !== undefined) env[name] = environment[name];
   }
 
   const child = spawn("cloudflared", ["tunnel", "--no-autoupdate", "--grace-period", "5s", "run"], {

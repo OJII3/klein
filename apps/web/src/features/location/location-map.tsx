@@ -2,7 +2,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useEffect, useRef } from "preact/hooks";
 
-import type { LocationFix } from "../../api";
+import type { LocationFix } from "@klein/webui-api";
 
 const TRAIL_COLOR = "#6aa9e9";
 const LATEST_COLOR = "#3ecf8e";

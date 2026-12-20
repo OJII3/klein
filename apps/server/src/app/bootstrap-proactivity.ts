@@ -11,6 +11,7 @@ import { FileProactiveCheckInStateStore } from "@modules/proactivity/infrastruct
 import { FileProactivePreferenceStore } from "@modules/proactivity/infrastructure/file-proactive-preference-store";
 import { FileProactiveSignalStore } from "@modules/proactivity/infrastructure/file-proactive-signal-store";
 import { PiSignalTitleGenerator } from "@modules/proactivity/infrastructure/pi/pi-signal-title-generator";
+import { ScheduledTaskWatcherLookup } from "@modules/proactivity/infrastructure/scheduled-task-watcher-lookup";
 import { SystemCheckInClock } from "@modules/proactivity/infrastructure/system-check-in-clock";
 import { InitiativeCoordinator } from "@modules/initiative/application/initiative-coordinator";
 import type { ResolvedInitiativeConfig } from "@modules/initiative/application/initiative-config";
@@ -20,15 +21,17 @@ import { PiConversationTranscriptReader } from "@modules/initiative/infrastructu
 import type { PiInitiativePlanner } from "@modules/initiative/infrastructure/pi/pi-initiative-planner";
 import type { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import type { DiscordChannelLocation } from "@modules/discord/ports/discord-channel-api";
+import { createBotChannelLister } from "@modules/discord/application/bot-channel-list";
+import type { FileDiscordChannelLinkStore } from "@modules/discord/infrastructure/file-discord-channel-link-store";
 import type { FileScheduledTaskStore } from "@modules/scheduling/infrastructure/file-scheduled-task-store";
 import type { FileChannelSessionStateStore } from "./channel-session-state-store";
+import { renderUserMemoryForContext } from "@modules/user-memory/application/user-memory-context-renderer";
 import type { MarkdownUserMemoryStore } from "@modules/user-memory/infrastructure/markdown-user-memory-store";
 import type { SharedMemoryCoordinator } from "@modules/shared-memory/application/shared-memory-coordinator";
 import type { ModelConfiguration } from "@shared/contracts/model-configuration";
 import { resolveConfiguredModel } from "@runtime/pi/pi-agent-runtime";
 import type { WorkerAgentCoordinator } from "./worker-agent-coordinator";
 import type { PiModelRuntime } from "./bootstrap-model-runtime";
-import type { BotChannel } from "@modules/discord/application/bot-channel-list";
 import type { DiscordJsService } from "@modules/discord/infrastructure/discord-js-service";
 import type { AgentCoordinator } from "./agent-coordinator";
 
@@ -40,7 +43,7 @@ export interface ProactivityRuntimeDependencies {
   readonly signalTitleLlm: ModelConfiguration;
   readonly scheduledTaskStore: FileScheduledTaskStore;
   readonly workerAgentCoordinator: WorkerAgentCoordinator;
-  readonly discordOperatingState: DiscordOperatingState;
+  readonly discordOperatingState: Pick<DiscordOperatingState, "isActive">;
   readonly channelSessionStateStore: FileChannelSessionStateStore;
   readonly userMemoryStore: MarkdownUserMemoryStore | undefined;
   readonly sharedMemoryCoordinator: SharedMemoryCoordinator | undefined;
@@ -80,7 +83,7 @@ export function createProactivityRuntime(dependencies: ProactivityRuntimeDepende
         preferenceStore: proactivePreferenceStore,
         followUpStore: proactiveFollowUpStore,
         signalStore: proactiveSignalStore,
-        scheduledTaskStore,
+        watcherLookup: new ScheduledTaskWatcherLookup(scheduledTaskStore),
         workers: workerAgentCoordinator,
         defaults: proactivityConfig.defaults,
         titleGenerator: new PiSignalTitleGenerator(
@@ -117,7 +120,16 @@ export function createProactivityRuntime(dependencies: ProactivityRuntimeDepende
           proactive: proactiveCoordinator,
           workers: workerAgentCoordinator,
           operatingState: discordOperatingState,
-          ...(userMemoryStore ? { userMemoryStore } : {}),
+          ...(userMemoryStore
+            ? {
+                getUserMemoryContext: async (userId: string) => {
+                  const memory = await userMemoryStore.read(userId);
+                  return memory === undefined
+                    ? undefined
+                    : renderUserMemoryForContext(memory, { fullReadHint: false });
+                },
+              }
+            : {}),
           getChannelLocation,
           getSharedMemory: (location) =>
             sharedMemoryCoordinator?.getContext(location) ?? Promise.resolve(undefined),
@@ -145,28 +157,31 @@ export function createProactivityRuntime(dependencies: ProactivityRuntimeDepende
   };
 }
 
-export interface ProactiveCheckInDependencies {
+export interface ProactiveCheckInRuntimeDependencies {
   readonly proactivityConfig: ResolvedProactivityConfig;
   readonly stateDir: string;
-  readonly discordOperatingState: DiscordOperatingState;
+  readonly discordOperatingState: Pick<DiscordOperatingState, "isActive">;
   readonly discordService: DiscordJsService;
-  readonly ownerUserId: string;
-  readonly listBotChannels: () => Promise<readonly BotChannel[]>;
+  readonly discordChannelLinkStore: FileDiscordChannelLinkStore;
+  readonly ownerUserId: string | undefined;
   readonly agentCoordinator: Pick<AgentCoordinator, "promptEvent">;
   readonly logger: Logger;
 }
 
-export function createProactiveCheckInCoordinator(dependencies: ProactiveCheckInDependencies) {
+export function createProactiveCheckInRuntime(
+  dependencies: ProactiveCheckInRuntimeDependencies,
+): ProactiveCheckInCoordinator | undefined {
   const {
     proactivityConfig,
     stateDir,
     discordOperatingState,
     discordService,
+    discordChannelLinkStore,
     ownerUserId,
-    listBotChannels,
     agentCoordinator,
     logger,
   } = dependencies;
+  if (!proactivityConfig.checkIns.enabled || !ownerUserId) return undefined;
 
   return new ProactiveCheckInCoordinator({
     config: proactivityConfig.checkIns,
@@ -175,7 +190,11 @@ export function createProactiveCheckInCoordinator(dependencies: ProactiveCheckIn
     operatingState: discordOperatingState,
     channelApi: discordService,
     ownerUserId,
-    listBotChannels,
+    listBotChannels: createBotChannelLister({
+      linkStore: discordChannelLinkStore,
+      getSelfUserId: () => discordService.selfUserId,
+      getChannelLocation: (channelId) => discordService.getChannelLocation(channelId),
+    }),
     promptEvent: (input) => agentCoordinator.promptEvent(input),
     logger,
   });

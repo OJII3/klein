@@ -11,9 +11,11 @@ import {
 
 import { isFileNotFound } from "@shared/kernel/type-guards";
 
-import type { AgentTool } from "@agents/core/agent-tool";
-import type { StandaloneAgentFactory } from "@agents/core/standalone-agent";
-import { renderSharedMemoryContext } from "@modules/shared-memory/application/shared-memory-context-renderer";
+import type {
+  StandaloneAgentFactory,
+  StandaloneAgentTool,
+} from "@shared/contracts/standalone-agent";
+import { renderSharedMemoryContext } from "../../application/shared-memory-context-renderer";
 import {
   sharedMemoryRelativePath,
   isValidSharedMemoryId,
@@ -141,7 +143,7 @@ export class PiSharedMemoryAgent implements SharedMemoryProcessor {
   }
 }
 
-function createSandboxedTools(directory: string, files: readonly string[]): AgentTool[] {
+function createSandboxedTools(directory: string, files: readonly string[]): StandaloneAgentTool[] {
   const root = resolve(directory);
   const allowedFiles = new Set(files.map((file) => resolve(root, file)));
   const guardFile = (candidate: string): string => {

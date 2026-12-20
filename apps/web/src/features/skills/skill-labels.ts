@@ -1,4 +1,4 @@
-import type { SkillSummary } from "../../api";
+import type { SkillSummary } from "@klein/webui-api";
 
 export type AvailabilityKey = keyof SkillSummary["availability"];
 

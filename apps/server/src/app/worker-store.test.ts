@@ -122,6 +122,8 @@ test("persists a pending result and rejects malformed result fields", async () =
     { workerId: 3, status: "completed", text: "done" },
     { workerId: "worker-3", status: "completed" },
     { workerId: "worker-3", status: "completed", text: "done", error: 1 },
+    { workerId: "worker-3", status: "completed", text: "done", resultId: 1 },
+    { workerId: "worker-3", status: "completed", text: "done", resultId: "" },
   ].entries()) {
     await writeFile(
       resolve(temp.path, `invalid-result-${index}.json`),

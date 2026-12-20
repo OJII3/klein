@@ -1,4 +1,4 @@
-import type { InitiativeGoalView } from "../../api";
+import type { InitiativeGoalView } from "@klein/webui-api";
 import { EmptyState } from "../../components/feedback";
 import { formatCompactTimestamp } from "../../lib/format";
 import { EntryRow } from "./entry-row";

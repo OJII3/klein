@@ -8,18 +8,17 @@ export function useDisplayName(): string {
   const [displayName, setDisplayName] = useState(DEFAULT_DISPLAY_NAME);
 
   useEffect(() => {
-    let current = true;
+    const controller = new AbortController();
     void (async () => {
       try {
-        const meta = await getMeta();
-        if (current) setDisplayName(meta.displayName);
+        const meta = await getMeta(controller.signal);
+        if (controller.signal.aborted) return;
+        setDisplayName(meta.displayName);
       } catch {
         // Why: The default name matches the static document title.
       }
     })();
-    return () => {
-      current = false;
-    };
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {

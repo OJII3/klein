@@ -30,10 +30,8 @@ import {
 } from "@shared/contracts/worker-result-translation";
 import { isRecord } from "@shared/kernel/type-guards";
 import {
-  buildHandoffSummaryPrompt,
-  buildHandoffSummarySystemPrompt,
-  extractTextContent,
-  formatHandoffSummary,
+  buildHandoffSummaryRequest,
+  extractHandoffSummaryResponse,
   HANDOFF_COMPACTION_INSTRUCTIONS,
   HANDOFF_SUMMARY_MAX_TOKENS,
 } from "./handoff-summary";
@@ -57,9 +55,10 @@ export interface PiTurnState {
   requesterId?: string;
 }
 
-interface PendingInputRequester {
+interface PendingTurnInput {
   readonly text: string;
-  readonly requesterId: string | undefined;
+  readonly context: AgentTurnContext;
+  readonly traceId: string;
 }
 
 export interface PiRuntimeSession {
@@ -88,8 +87,11 @@ export interface PiRuntimeSession {
 
 export class PiAgentRuntime implements AgentRuntime {
   private queue: Promise<void> = Promise.resolve();
-  private readonly pendingInputs: PendingInputRequester[] = [];
-  private readonly unsubscribeSession?: () => void;
+  private readonly pendingInputs: PendingTurnInput[] = [];
+  private readonly queuedCancellations = new Set<() => void>();
+  private activeInput?: PendingTurnInput;
+  private unsubscribeSession?: () => void;
+  private disposed = false;
 
   constructor(
     private readonly session: PiRuntimeSession,
@@ -106,6 +108,7 @@ export class PiAgentRuntime implements AgentRuntime {
   }
 
   prompt(turn: AgentTurn): Promise<string | undefined> {
+    if (this.disposed) return Promise.reject(disposedSessionError());
     const prompt = createPiEventPrompt(turn.event);
     const traceId = turn.event.id;
     const queuedAt = performance.now();
@@ -118,8 +121,9 @@ export class PiAgentRuntime implements AgentRuntime {
         traceId,
         queueWaitMs: Math.round(startedAt - queuedAt),
       });
-      this.turnState.requesterId = turn.context.requesterId;
-      this.pendingInputs.push({ text: prompt.text, requesterId: turn.context.requesterId });
+      const input: PendingTurnInput = { text: prompt.text, context: turn.context, traceId };
+      this.setActiveInput(input);
+      this.pendingInputs.push(input);
       let failed = false;
       try {
         this.recordTurnMarker(traceId, "started");
@@ -132,8 +136,8 @@ export class PiAgentRuntime implements AgentRuntime {
         failed = true;
         throw error;
       } finally {
-        this.pendingInputs.length = 0;
-        this.turnState.requesterId = undefined;
+        this.removePendingInput(input);
+        this.setActiveInput(undefined);
         this.trace?.removeInput(traceId);
         this.trace?.log("pi_prompt_completed", {
           traceId,
@@ -199,6 +203,7 @@ export class PiAgentRuntime implements AgentRuntime {
   }
 
   async markInterrupted(_eventId: string): Promise<void> {
+    if (this.disposed) throw disposedSessionError();
     await this.enqueue(async () => {
       this.ensureSessionAvailable();
       await this.session.sendCustomMessage({
@@ -213,6 +218,7 @@ export class PiAgentRuntime implements AgentRuntime {
   }
 
   async steer(turn: AgentTurn): Promise<void> {
+    if (this.disposed) throw disposedSessionError();
     const prompt = createPiEventPrompt(turn.event);
     this.ensureSessionAvailable();
     if (!this.session.isStreaming) {
@@ -225,10 +231,7 @@ export class PiAgentRuntime implements AgentRuntime {
     const startedAt = performance.now();
     this.trace?.registerInput(prompt.text, traceId);
     this.trace?.log("pi_steer_started", { traceId });
-    const pending: PendingInputRequester = {
-      text: prompt.text,
-      requesterId: turn.context.requesterId,
-    };
+    const pending: PendingTurnInput = { text: prompt.text, context: turn.context, traceId };
     this.pendingInputs.push(pending);
     try {
       const disposition = await this.session.steer(
@@ -245,7 +248,7 @@ export class PiAgentRuntime implements AgentRuntime {
         this.trace?.removeInput(traceId);
       } else if (!this.unsubscribeSession) {
         this.removePendingInput(pending);
-        this.turnState.requesterId = turn.context.requesterId;
+        this.setActiveInput(pending);
       }
       this.trace?.log("pi_steer_completed", {
         traceId,
@@ -260,12 +263,30 @@ export class PiAgentRuntime implements AgentRuntime {
     }
   }
 
-  abort(): Promise<void> {
-    return this.session.abort();
+  async abort(): Promise<void> {
+    if (this.disposed) return;
+    await this.session.abort();
   }
 
   private enqueue<T>(work: () => Promise<T>): Promise<T> {
-    const run = this.queue.then(work);
+    if (this.disposed) return Promise.reject(disposedSessionError());
+    const previous = this.queue;
+    let cancelWaiting!: (error: Error) => void;
+    const cancelled = new Promise<never>((_, reject) => {
+      cancelWaiting = reject;
+    });
+    const cancel = (): void => cancelWaiting(disposedSessionError());
+    this.queuedCancellations.add(cancel);
+    const run = (async (): Promise<T> => {
+      try {
+        await Promise.race([previous, cancelled]);
+        this.queuedCancellations.delete(cancel);
+        if (this.disposed) throw disposedSessionError();
+        return await work();
+      } finally {
+        this.queuedCancellations.delete(cancel);
+      }
+    })();
 
     this.queue = run.then(
       () => undefined,
@@ -283,12 +304,13 @@ export class PiAgentRuntime implements AgentRuntime {
         const matchedIndex = this.findPendingInputIndex(text);
         if (matchedIndex !== -1) {
           const [matched] = this.pendingInputs.splice(matchedIndex, 1);
-          this.turnState.requesterId = matched?.requesterId;
+          if (matched) this.setActiveInput(matched);
         }
         break;
       }
       case "agent_settled":
         this.pendingInputs.length = 0;
+        this.setActiveInput(undefined);
         break;
       case "agent_start":
       case "turn_start":
@@ -321,9 +343,14 @@ export class PiAgentRuntime implements AgentRuntime {
     return this.pendingInputs.findIndex((entry) => text.startsWith(entry.text));
   }
 
-  private removePendingInput(target: PendingInputRequester): void {
+  private removePendingInput(target: PendingTurnInput): void {
     const index = this.pendingInputs.indexOf(target);
     if (index !== -1) this.pendingInputs.splice(index, 1);
+  }
+
+  private setActiveInput(input: PendingTurnInput | undefined): void {
+    this.activeInput = this.disposed ? undefined : input;
+    this.turnState.requesterId = this.activeInput?.context.requesterId;
   }
 
   private async runPrompt(prompt: AgentPrompt): Promise<void> {
@@ -406,6 +433,7 @@ export class PiAgentRuntime implements AgentRuntime {
   }
 
   compactForHandoff(): Promise<string> {
+    if (this.disposed) return Promise.reject(disposedSessionError());
     return this.enqueue(async () => {
       this.ensureSessionAvailable();
       const branch = this.session.sessionManager.getBranch();
@@ -440,41 +468,34 @@ export class PiAgentRuntime implements AgentRuntime {
     const source = serializeConversation(convertToLlm(userMessages));
     const response = await this.modelRuntime.completeSimple(
       model,
-      {
-        systemPrompt: buildHandoffSummarySystemPrompt(characterName),
-        messages: [
-          {
-            role: "user",
-            content: buildHandoffSummaryPrompt(source, previousSummary),
-            timestamp: Date.now(),
-          },
-        ],
-      },
+      buildHandoffSummaryRequest(characterName, source, previousSummary),
       {
         maxTokens: HANDOFF_SUMMARY_MAX_TOKENS,
         cacheRetention: "none",
         sessionId: randomUUID(),
       },
     );
-    if (response.stopReason !== "stop") {
-      throw new Error(
-        `${response.errorMessage ?? "Handoff summarization did not complete"} ` +
-          `(stop reason: ${response.stopReason})`,
-      );
-    }
 
-    const summaryBody = extractTextContent(response.content);
-    if (!summaryBody) throw new Error("Handoff summarization returned an empty summary");
-
-    return formatHandoffSummary(summaryBody, characterName);
+    return extractHandoffSummaryResponse(response, characterName);
   }
 
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const cancel of this.queuedCancellations) cancel();
+    this.queuedCancellations.clear();
     this.unsubscribeSession?.();
+    this.unsubscribeSession = undefined;
     this.pendingInputs.length = 0;
+    this.activeInput = undefined;
     this.turnState.requesterId = undefined;
     this.onDispose?.();
     this.trace?.dispose();
+    try {
+      void this.session.abort().catch(() => undefined);
+    } catch {
+      // Why: dispose must still release the session when abort hooks throw.
+    }
     this.session.dispose();
   }
 
@@ -483,10 +504,15 @@ export class PiAgentRuntime implements AgentRuntime {
   }
 
   private ensureSessionAvailable(): void {
+    if (this.disposed) throw disposedSessionError();
     if (this.trace?.isSessionBlocked()) {
       throw new Error("Pi session is blocked after the provider returned HTTP 400");
     }
   }
+}
+
+function disposedSessionError(): Error {
+  return new Error("Pi session has been disposed");
 }
 
 function isTurnMarker(value: unknown): value is TurnMarker {

@@ -1,4 +1,4 @@
-import type { LocationFix } from "../../api";
+import type { LocationFix } from "@klein/webui-api";
 
 export function mergeFixes(
   current: readonly LocationFix[],

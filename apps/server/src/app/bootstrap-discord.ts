@@ -19,6 +19,8 @@ import type { DiscordOperatingState } from "@modules/discord/domain/discord-oper
 import type { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
 import type { resolveVoiceChatConfig } from "@modules/discord/application/voice-chat-config";
 import { WebSocketAsrClient } from "@modules/asr/infrastructure/websocket-asr-client";
+import { VadStream } from "@modules/vad/application/vad-stream";
+import { SileroVadModel } from "@modules/vad/infrastructure/silero-vad-model";
 import type { Sbv2Tts } from "@modules/tts/infrastructure/sbv2-tts";
 import type { FileScheduledTaskStore } from "@modules/scheduling/infrastructure/file-scheduled-task-store";
 import type { QuickJsWatchCheckRunner } from "@modules/scheduling/infrastructure/quickjs-watch-check-runner";
@@ -226,6 +228,7 @@ export function createDiscordRuntime(dependencies: DiscordRuntimeDependencies) {
             asr: new WebSocketAsrClient(voiceChatConfig.asrServerUrl),
             characterName,
             conversationFactory: voiceChatCoordinator,
+            createVad: createDefaultVad,
             language: voiceChatConfig.language,
             tts,
           },
@@ -245,4 +248,16 @@ export function createDiscordRuntime(dependencies: DiscordRuntimeDependencies) {
   });
 
   return { discordService, createDiscordAgent };
+}
+
+async function createDefaultVad() {
+  const model = await SileroVadModel.create();
+  const stream = new VadStream(model);
+  return {
+    push: (pcm: Uint8Array) => stream.push(pcm),
+    pushSilence: (durationMs: number) => stream.pushSilence(durationMs),
+    finish: () => stream.finish(),
+    reset: () => stream.reset(),
+    close: () => model.close(),
+  };
 }

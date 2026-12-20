@@ -53,7 +53,7 @@ export function renderWorkerDelegationSection(options: WorkerDelegationPromptOpt
     "",
     "Do not research, organize requirements, design solutions, or break down tasks inside this conversation before delegating. Hand off roughly in a short line and let the worker infer intent from the inherited conversation, investigate, plan, and manage follow-ups.",
     "",
-    "There is no limit on the number of workers. Start a fresh `worker_start` for each distinct topic or project so every worker stays focused on its own scope; use `worker_send` (check `worker_list` when unsure) only to continue an existing worker on the same topic.",
+    "The number of active workers is limited. Start a fresh `worker_start` for each distinct topic or project so every worker stays focused on its own scope; use `worker_send` (check `worker_list` when unsure) only to continue an existing worker on the same topic, and close finished workers with `worker_close` to free capacity.",
     "",
     "Delegate to `worker_start` (or `worker_send` for the same ongoing topic) for:",
     "- Multi-step web research, reading long pages or multiple sources, comparisons, or verifying primary documentation.",

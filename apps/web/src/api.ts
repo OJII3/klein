@@ -1,254 +1,212 @@
 import { treaty } from "@elysia/eden";
-
-import type {
-  ChannelsResponse,
-  ChannelSummary,
-  DailyToolCount,
-  DailyToolUsagePoint,
-  FollowUpStatus,
-  FollowUpView,
-  FollowUpWatcherKind,
-  GuildsResponse,
-  GuildSummary,
-  InitiativeGoalDelivery,
-  InitiativeGoalRisk,
-  InitiativeGoalStatus,
-  InitiativeGoalView,
-  LocationFix,
-  LocationFixInput,
-  SharedMemoryFile,
-  SharedMemoryGuild,
-  SharedMemoryScope,
-  McpServerUsageStat,
-  MemoryScope,
-  MemoryScopeSummary,
-  MemoryScopesResponse,
-  MetaResponse,
-  PiViewerEvent,
-  PinoViewerEvent,
-  ProactiveDeliveryMode,
-  ProactivePreferenceView,
-  ProactiveSignalStatus,
-  ProactiveSignalView,
-  ProactiveTopicMode,
-  ProactiveUrgency,
-  ProactivityReport,
-  SkillAvailability,
-  SkillDiagnostic,
-  SkillFileContent,
-  SkillFileSummary,
-  SkillRequirement,
-  SkillSummary,
-  SkillsReport,
-  SurfaceTextRewriteView,
-  ToolUsageQuery,
-  ToolUsageReport,
-  ToolUsageScope,
-  ToolUsageStat,
-  UserMemory,
-  UserMemoryResponse,
-  UserMemorySectionKey,
-  UserMemorySummary,
-  ViewerLogQuery,
-  ViewerPage,
-  ViewerSessionAgentRole,
-  ViewerSessionDetail,
-  ViewerSessionQuery,
-  ViewerSessionSummary,
-  WebUiApp,
-  WorkerResultTranslationView,
+import {
+  DEFAULT_WEBUI_PORT,
+  type ChannelsResponse,
+  type ErrorResponse,
+  type GuildsResponse,
+  type DeletedResponse,
+  type LocationFix,
+  type LocationFixInput,
+  type MemoryScope,
+  type MemoryScopesResponse,
+  type MetaResponse,
+  type PinoViewerEvent,
+  type ProactivityReport,
+  type SavedResponse,
+  type SharedMemoryGuild,
+  type SharedMemoryScope,
+  type SkillFileContent,
+  type SkillsReport,
+  type ToolUsageQuery,
+  type ToolUsageReport,
+  type UserMemoryResponse,
+  type ViewerLogQuery,
+  type ViewerPage,
+  type ViewerSessionDetail,
+  type ViewerSessionQuery,
+  type ViewerSessionSummary,
+  type WebUiApp,
 } from "@klein/webui-api";
 
-export type {
-  ChannelsResponse,
-  ChannelSummary,
-  DailyToolCount,
-  DailyToolUsagePoint,
-  FollowUpStatus,
-  FollowUpView,
-  FollowUpWatcherKind,
-  GuildsResponse,
-  GuildSummary,
-  InitiativeGoalDelivery,
-  InitiativeGoalRisk,
-  InitiativeGoalStatus,
-  InitiativeGoalView,
-  LocationFix,
-  LocationFixInput,
-  SharedMemoryFile,
-  SharedMemoryGuild,
-  SharedMemoryScope,
-  McpServerUsageStat,
-  MemoryScope,
-  MemoryScopeSummary,
-  MemoryScopesResponse,
-  MetaResponse,
-  ProactiveDeliveryMode,
-  ProactivePreferenceView,
-  ProactiveSignalStatus,
-  ProactiveSignalView,
-  ProactiveTopicMode,
-  ProactiveUrgency,
-  ProactivityReport,
-  SkillAvailability,
-  SkillDiagnostic,
-  SkillFileContent,
-  SkillFileSummary,
-  SkillRequirement,
-  SkillSummary,
-  SkillsReport,
-  SurfaceTextRewriteView,
-  ToolUsageQuery,
-  ToolUsageReport,
-  ToolUsageScope,
-  ToolUsageStat,
-  UserMemory,
-  UserMemoryResponse,
-  UserMemorySectionKey,
-  UserMemorySummary,
-  ViewerSessionAgentRole,
-  WorkerResultTranslationView,
-};
+import { ApiError } from "./lib/api-error";
 
-export type PinoLog = PinoViewerEvent;
-export type LogsResponse = ViewerPage<PinoViewerEvent>;
-export type LogsQuery = ViewerLogQuery;
-export type SessionSummary = ViewerSessionSummary;
-export type SessionsResponse = ViewerPage<ViewerSessionSummary>;
-export type PiSessionEvent = PiViewerEvent;
-export type SessionDetailResponse = ViewerSessionDetail;
-export type SessionQuery = ViewerSessionQuery;
+export { ApiError } from "./lib/api-error";
 
-export type UserMemoryScope = { type: "user"; userId: string };
+export type UserMemoryScope = { readonly type: "user"; readonly userId: string };
 
 export type MemorySelection = MemoryScope | UserMemoryScope;
 
-export type SharedMemoryResponse = SharedMemoryGuild;
-
-const apiOrigin = typeof window === "undefined" ? "http://127.0.0.1:4310" : window.location.origin;
+const apiOrigin =
+  typeof window === "undefined" ? `http://127.0.0.1:${DEFAULT_WEBUI_PORT}` : window.location.origin;
 
 const client = treaty<WebUiApp>(apiOrigin, { parseDate: false });
 
-function errorMessage(error: unknown): string {
-  if (typeof error === "string") return error;
-  if (error && typeof error === "object") {
-    if ("value" in error) {
-      const value = errorMessage(error.value);
-      if (value !== "API request failed") return value;
-    }
-    if ("error" in error) {
-      const value = errorMessage(error.error);
-      if (value !== "API request failed") return value;
-    }
-    if ("message" in error && typeof error.message === "string") return error.message;
-  }
-  return "API request failed";
-}
-
-function isErrorBody(value: unknown): value is { error: string } {
+function isErrorResponse(value: unknown): value is ErrorResponse {
+  if (typeof value !== "object" || value === null) return false;
   return (
-    typeof value === "object" &&
-    value !== null &&
-    "error" in value &&
-    typeof value.error === "string"
+    "status" in value &&
+    typeof value.status === "number" &&
+    "code" in value &&
+    typeof value.code === "string" &&
+    "message" in value &&
+    typeof value.message === "string"
   );
 }
 
-async function unwrap<T>(
-  request: Promise<{ data: T | { error: string } | null; error: unknown }>,
-): Promise<T> {
+function errorStatus(error: unknown): number | undefined {
+  if (typeof error !== "object" || error === null) return undefined;
+  return "status" in error && typeof error.status === "number" ? error.status : undefined;
+}
+
+function errorValue(error: unknown): unknown {
+  if (typeof error !== "object" || error === null) return error;
+  return "value" in error ? error.value : error;
+}
+
+function toApiError(error: unknown, fallbackStatus: number): ApiError {
+  if (error instanceof ApiError) return error;
+  const status = errorStatus(error) ?? fallbackStatus;
+  const value = errorValue(error);
+  if (isErrorResponse(value)) return new ApiError(value.status, value.code, value.message);
+  if (isErrorResponse(error)) return new ApiError(error.status, error.code, error.message);
+  const message =
+    value instanceof Error
+      ? value.message
+      : typeof value === "string"
+        ? value
+        : error instanceof Error
+          ? error.message
+          : "API request failed";
+  return new ApiError(status, "request_failed", message);
+}
+
+interface ApiResponse<T> {
+  readonly data: T | null;
+  readonly error: unknown;
+  readonly status: number;
+}
+
+async function unwrap<T>(request: Promise<ApiResponse<T>>): Promise<T> {
   const response = await request;
-  if (response.error) throw new Error(errorMessage(response.error));
-  if (response.data === null || response.data === undefined) {
-    throw new Error("API response was empty");
+  if (response.error !== null && response.error !== undefined) {
+    throw toApiError(response.error, response.status);
   }
-  if (isErrorBody(response.data)) {
-    throw new Error(response.data.error);
+  if (response.data === null || response.data === undefined) {
+    throw new ApiError(response.status, "empty_response", "API response was empty");
+  }
+  if (isErrorResponse(response.data)) {
+    throw new ApiError(response.data.status, response.data.code, response.data.message);
   }
   return response.data;
 }
 
-function cleanLogsQuery(query: LogsQuery): LogsQuery {
-  return {
-    ...(query.limit !== undefined ? { limit: query.limit } : {}),
-    ...(query.cursor ? { cursor: query.cursor } : {}),
-    ...(query.level ? { level: query.level } : {}),
-    ...(query.q ? { q: query.q } : {}),
-    ...(query.channelId ? { channelId: query.channelId } : {}),
-    ...(query.event ? { event: query.event } : {}),
-  };
+function requestOptions(signal: AbortSignal | undefined): { fetch?: RequestInit } {
+  return signal ? { fetch: { signal } } : {};
 }
 
-function cleanSessionQuery(query: SessionQuery): SessionQuery {
-  return {
-    ...(query.limit !== undefined ? { limit: query.limit } : {}),
-    ...(query.cursor ? { cursor: query.cursor } : {}),
-  };
+function compactQuery<T extends object>(query: T): T {
+  const result = { ...query };
+  for (const [key, value] of Object.entries(result)) {
+    const entry: unknown = value;
+    if (entry === undefined || entry === "") Reflect.deleteProperty(result, key);
+  }
+  return result;
 }
 
-export function listLogs(query: LogsQuery = {}): Promise<LogsResponse> {
-  return unwrap<LogsResponse>(
-    client.api.logs.get({ query: cleanLogsQuery({ limit: 100, ...query }) }),
+function cleanLogsQuery(query: ViewerLogQuery): ViewerLogQuery {
+  return compactQuery({ limit: 100, ...query });
+}
+
+function cleanSessionQuery(query: ViewerSessionQuery): ViewerSessionQuery {
+  return compactQuery(query);
+}
+
+export function listLogs(
+  query: ViewerLogQuery = {},
+  signal?: AbortSignal,
+): Promise<ViewerPage<PinoViewerEvent>> {
+  return unwrap<ViewerPage<PinoViewerEvent>>(
+    client.api.logs.get({ query: cleanLogsQuery(query), ...requestOptions(signal) }),
   );
 }
 
-export function listSessions(query: SessionQuery = {}): Promise<SessionsResponse> {
-  return unwrap<SessionsResponse>(
-    client.api.sessions.get({ query: cleanSessionQuery({ limit: 100, ...query }) }),
+export function listSessions(
+  query: ViewerSessionQuery = {},
+  signal?: AbortSignal,
+): Promise<ViewerPage<ViewerSessionSummary>> {
+  return unwrap<ViewerPage<ViewerSessionSummary>>(
+    client.api.sessions.get({
+      query: cleanSessionQuery({ limit: 100, ...query }),
+      ...requestOptions(signal),
+    }),
   );
 }
 
-export function listChannels(): Promise<ChannelsResponse> {
-  return unwrap<ChannelsResponse>(client.api.channels.get());
+export function listChannels(signal?: AbortSignal): Promise<ChannelsResponse> {
+  return unwrap<ChannelsResponse>(client.api.channels.get(requestOptions(signal)));
 }
 
-export function listGuilds(): Promise<GuildsResponse> {
-  return unwrap<GuildsResponse>(client.api.guilds.get());
+export function listGuilds(signal?: AbortSignal): Promise<GuildsResponse> {
+  return unwrap<GuildsResponse>(client.api.guilds.get(requestOptions(signal)));
 }
 
-export function getMeta(): Promise<MetaResponse> {
-  return unwrap<MetaResponse>(client.api.meta.get());
+export function getMeta(signal?: AbortSignal): Promise<MetaResponse> {
+  return unwrap<MetaResponse>(client.api.meta.get(requestOptions(signal)));
 }
 
 export function getSession(
   sessionId: string,
-  query: SessionQuery = {},
-): Promise<SessionDetailResponse> {
-  return unwrap<SessionDetailResponse>(
-    client.api.sessions({ sessionId }).get({ query: cleanSessionQuery(query) }),
+  query: ViewerSessionQuery = {},
+  signal?: AbortSignal,
+): Promise<ViewerSessionDetail> {
+  return unwrap<ViewerSessionDetail>(
+    client.api.sessions({ sessionId }).get({
+      query: cleanSessionQuery(query),
+      ...requestOptions(signal),
+    }),
   );
 }
 
-export function listMemoryScopes(): Promise<MemoryScopesResponse> {
-  return unwrap<MemoryScopesResponse>(client.api.memory.get());
+export function listMemoryScopes(signal?: AbortSignal): Promise<MemoryScopesResponse> {
+  return unwrap<MemoryScopesResponse>(client.api.memory.get(requestOptions(signal)));
 }
 
 function cleanToolUsageQuery(query: ToolUsageQuery): ToolUsageQuery {
   return {
-    ...(query.days !== undefined ? { days: query.days } : {}),
-    ...(query.scope !== undefined ? { scope: query.scope } : {}),
+    ...compactQuery(query),
     tzOffsetMinutes: query.tzOffsetMinutes ?? -new Date().getTimezoneOffset(),
   };
 }
 
-export function getToolUsage(query: ToolUsageQuery = {}): Promise<ToolUsageReport> {
-  return unwrap<ToolUsageReport>(client.api.tools.get({ query: cleanToolUsageQuery(query) }));
+export function getToolUsage(
+  query: ToolUsageQuery = {},
+  signal?: AbortSignal,
+): Promise<ToolUsageReport> {
+  return unwrap<ToolUsageReport>(
+    client.api.tools.get({ query: cleanToolUsageQuery(query), ...requestOptions(signal) }),
+  );
 }
 
-export function getSkills(): Promise<SkillsReport> {
-  return unwrap<SkillsReport>(client.api.skills.get());
+export function getSkills(signal?: AbortSignal): Promise<SkillsReport> {
+  return unwrap<SkillsReport>(client.api.skills.get(requestOptions(signal)));
 }
 
-export function getSkillFile(name: string, path: string): Promise<SkillFileContent> {
-  return unwrap<SkillFileContent>(client.api.skills({ name }).file.get({ query: { path } }));
+export function getSkillFile(
+  name: string,
+  path: string,
+  signal?: AbortSignal,
+): Promise<SkillFileContent> {
+  return unwrap<SkillFileContent>(
+    client.api.skills({ name }).file.get({ query: { path }, ...requestOptions(signal) }),
+  );
 }
 
-export function getProactivity(): Promise<ProactivityReport> {
-  return unwrap<ProactivityReport>(client.api.proactivity.get());
+export function getProactivity(signal?: AbortSignal): Promise<ProactivityReport> {
+  return unwrap<ProactivityReport>(client.api.proactivity.get(requestOptions(signal)));
 }
 
-export function getLocationTrail(): Promise<LocationFix[]> {
-  return unwrap<LocationFix[]>(client.api.location.trail.get());
+export function getLocationTrail(signal?: AbortSignal): Promise<LocationFix[]> {
+  return unwrap<LocationFix[]>(client.api.location.trail.get(requestOptions(signal)));
 }
 
 export function recordLocationFix(input: LocationFixInput): Promise<LocationFix> {
@@ -264,44 +222,38 @@ export function recordLocationFix(input: LocationFixInput): Promise<LocationFix>
   return unwrap<LocationFix>(client.api.location.fixes.post(body));
 }
 
-export function getSharedMemory(guildId: string): Promise<SharedMemoryResponse> {
-  return unwrap<SharedMemoryResponse>(client.api.memory.guild({ guildId }).get());
+export function getSharedMemory(guildId: string, signal?: AbortSignal): Promise<SharedMemoryGuild> {
+  return unwrap<SharedMemoryGuild>(
+    client.api.memory.guild({ guildId }).get(requestOptions(signal)),
+  );
 }
 
 export function saveSharedMemoryFile(
   guildId: string,
   scope: SharedMemoryScope,
   content: string,
-): Promise<{ saved: boolean }> {
-  return unwrap<{ saved: boolean }>(
-    client.api.memory.guild({ guildId }).file.put({ content, scope }),
-  );
+): Promise<SavedResponse> {
+  return unwrap<SavedResponse>(client.api.memory.guild({ guildId }).file.put({ content, scope }));
 }
 
 export function deleteSharedMemoryFile(
   guildId: string,
   scope: SharedMemoryScope,
-): Promise<{ deleted: boolean }> {
-  return unwrap<{ deleted: boolean }>(client.api.memory.guild({ guildId }).file.delete({ scope }));
+): Promise<DeletedResponse> {
+  return unwrap<DeletedResponse>(client.api.memory.guild({ guildId }).file.delete({ scope }));
 }
 
-export function getUserMemory(userId: string): Promise<UserMemoryResponse> {
-  return unwrap<UserMemoryResponse>(client.api.memory.user({ userId }).get());
+export function getUserMemory(userId: string, signal?: AbortSignal): Promise<UserMemoryResponse> {
+  return unwrap<UserMemoryResponse>(client.api.memory.user({ userId }).get(requestOptions(signal)));
 }
 
-export function deleteUserMemory(userId: string): Promise<{ deleted: boolean }> {
-  return unwrap<{ deleted: boolean }>(client.api.memory.user({ userId }).delete());
+export function deleteUserMemory(userId: string): Promise<DeletedResponse> {
+  return unwrap<DeletedResponse>(client.api.memory.user({ userId }).delete());
 }
 
 export function memoryScopeKey(scope: MemorySelection): string {
   if (scope.type === "user") return `user:${scope.userId}`;
   return `guild:${scope.guildId}`;
-}
-
-export function sharedMemoryScopeKey(scope: SharedMemoryScope): string {
-  if (scope.type === "guild") return "guild";
-  if (scope.type === "channel") return `channel:${scope.channelId}`;
-  return `thread:${scope.channelId}:${scope.threadId}`;
 }
 
 export function parseMemoryScopeKey(key: string | null): MemorySelection | null {

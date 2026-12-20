@@ -21,8 +21,11 @@ import {
   type SkillsReport,
 } from "@klein/webui-api";
 
-import { skillRequirements, type SkillAudienceCapabilities } from "@runtime/pi/skill-availability";
-import { SkillFileError, readSkillFile, resolveSkillPath } from "@runtime/pi/skill-file";
+import {
+  skillRequirements,
+  type SkillAudienceCapabilities,
+} from "@shared/contracts/skill-availability";
+import { SkillFileError, readSkillFile, resolveSkillPath } from "@shared/io/skill-file";
 
 export interface PiSkillReaderOptions {
   readonly profile: string;

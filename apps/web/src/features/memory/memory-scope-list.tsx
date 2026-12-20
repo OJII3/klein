@@ -1,12 +1,9 @@
 import type { ComponentChildren } from "preact";
 import { useMemo, useState } from "preact/hooks";
 
-import {
-  memoryScopeKey,
-  type MemoryScopeSummary,
-  type MemorySelection,
-  type UserMemorySummary,
-} from "../../api";
+import type { MemoryScopeSummary, UserMemorySummary } from "@klein/webui-api";
+
+import { memoryScopeKey, type MemorySelection } from "../../api";
 import { formatCompactTimestamp } from "../../lib/format";
 import { formatImpression, impressionTone } from "./impression";
 

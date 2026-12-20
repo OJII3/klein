@@ -1,4 +1,4 @@
-import type { ViewerSessionAgentRole } from "../api";
+import type { ViewerSessionAgentRole } from "@klein/webui-api";
 
 export const LEVEL_LABELS: Record<number, string> = {
   10: "trace",

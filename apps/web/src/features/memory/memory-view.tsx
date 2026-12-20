@@ -1,11 +1,12 @@
 import type {
+  MemoryScopeSummary,
   SharedMemoryFile,
   SharedMemoryScope,
-  MemoryScopeSummary,
-  MemorySelection,
   UserMemory,
   UserMemorySummary,
-} from "../../api";
+} from "@klein/webui-api";
+
+import type { MemorySelection } from "../../api";
 import { EmptyState, ErrorNotice, LoadingState } from "../../components/feedback";
 import { Stat, StatStrip } from "../../components/stats";
 import { ViewHeader } from "../../components/view-header";

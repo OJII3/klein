@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { delimiter, resolve } from "node:path";
 import test from "node:test";
 
 import { ShellCommandTimeoutError } from "@shared/kernel/shell-command-error";
 import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/io/user-environment";
 import { createTempDir } from "../../testing/temp-dir";
-import { hostShellEnvironment, resolveWorkerShell, runHostCommand } from "./worker-shell";
+import { createStubExtensionToolContext } from "./pi-test-helpers";
+import {
+  createWorkerShellTool,
+  hostShellEnvironment,
+  resolveWorkerShell,
+  runHostCommand,
+} from "./worker-shell";
 
 test("gives owner workers a host shell and other linked workers a sandbox", async () => {
   await using temp = await createTempDir("klein-worker-shell-");
@@ -122,6 +129,81 @@ test("runs host commands in the home with only allowed variables", async () => {
     if (previousToken === undefined) delete process.env.DISCORD_BOT_TOKEN;
     else process.env.DISCORD_BOT_TOKEN = previousToken;
   }
+});
+
+test("uses the injected host environment for host commands", async () => {
+  await using temp = await createTempDir("klein-host-shell-injected-");
+  const previousLang = process.env.LANG;
+  const previousToken = process.env.DISCORD_BOT_TOKEN;
+  process.env.LANG = "C";
+  process.env.DISCORD_BOT_TOKEN = "process-token";
+  try {
+    const result = await runHostCommand(
+      temp.path,
+      ['printf "LANG=%s\\n" "$LANG"', 'printf "DISCORD=%s\\n" "${DISCORD_BOT_TOKEN-missing}"'].join(
+        "\n",
+      ),
+      {},
+      {
+        PATH: process.env.PATH,
+        LANG: "ja_JP.UTF-8",
+        DISCORD_BOT_TOKEN: "injected-token",
+      },
+    );
+
+    assert.equal(result.exitCode, 0);
+    assert.match(result.output, /LANG=ja_JP\.UTF-8/u);
+    assert.match(result.output, /DISCORD=missing/u);
+  } finally {
+    if (previousLang === undefined) delete process.env.LANG;
+    else process.env.LANG = previousLang;
+    if (previousToken === undefined) delete process.env.DISCORD_BOT_TOKEN;
+    else process.env.DISCORD_BOT_TOKEN = previousToken;
+  }
+});
+
+test("passes the injected host environment to the sandbox shell tool", async () => {
+  await using temp = await createTempDir("klein-sandbox-shell-tool-");
+  const environment = ensureUserEnvironment(resolveUserEnvironment(temp.path, "123"));
+  const hostBin = resolve(temp.path, "host-bin");
+  const marker = resolve(temp.path, "sandbox-ran");
+  await mkdir(hostBin, { recursive: true });
+  await writeFile(resolve(hostBin, "bwrap"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  await writeFile(
+    resolve(hostBin, "pasta"),
+    `#!/bin/sh\nprintf ran > '${marker.replaceAll("'", "'\\''")}'\n`,
+    { mode: 0o755 },
+  );
+  const tool = createWorkerShellTool({ kind: "sandbox", environment }, {}, { PATH: hostBin });
+
+  await tool.execute(
+    "call",
+    { command: "echo ok" },
+    undefined,
+    undefined,
+    createStubExtensionToolContext(),
+  );
+
+  assert.equal(await readFile(marker, "utf8"), "ran");
+});
+
+test("uses the injected host environment for host shell tools", async () => {
+  await using temp = await createTempDir("klein-host-shell-tool-");
+  const tool = createWorkerShellTool(
+    { kind: "host", homeDirectory: temp.path },
+    {},
+    { PATH: process.env.PATH, LANG: "ja_JP.UTF-8" },
+  );
+
+  const result = await tool.execute(
+    "call",
+    { command: 'printf "%s" "$LANG"' },
+    undefined,
+    undefined,
+    createStubExtensionToolContext(),
+  );
+  const text = result.content.find((block) => block.type === "text");
+  assert.equal(text?.type === "text" ? text.text : undefined, "ja_JP.UTF-8");
 });
 
 test("reports a host command timeout as a typed shell command timeout", async () => {

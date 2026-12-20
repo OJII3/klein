@@ -18,6 +18,12 @@ export interface WorkerInfo {
 
 export interface WorkerResult {
   readonly workerId: string;
+  /**
+   * Format: Generated once per result so retries of the same stored result keep a stable
+   * event id while separate turns with identical text stay distinct. Older persisted
+   * records may omit it.
+   */
+  readonly resultId?: string;
   readonly status: "completed" | "failed";
   readonly text: string;
   readonly error?: string;

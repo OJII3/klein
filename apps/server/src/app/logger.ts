@@ -9,6 +9,7 @@ export interface LoggerOptions {
   readonly level?: string;
   readonly destination?: DestinationStream;
   readonly filePath?: string;
+  readonly environment?: Readonly<Record<string, string | undefined>>;
 }
 
 export function createLogFilePath(logDirectory: string, now = new Date()): string {
@@ -17,9 +18,10 @@ export function createLogFilePath(logDirectory: string, now = new Date()): strin
 }
 
 export function createLogger(options: LoggerOptions = {}): Logger {
+  const environment = options.environment ?? process.env;
   const loggerOptions = {
     name: "klein",
-    level: options.level || process.env.KLEIN_LOG_LEVEL || "info",
+    level: options.level || environment.KLEIN_LOG_LEVEL || "info",
     redact: [
       "token",
       "apiKey",

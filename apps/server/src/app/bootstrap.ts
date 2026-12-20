@@ -1,12 +1,12 @@
 import { createLogger } from "./logger";
 import { configurePiPackageDir } from "./pi-package-dir";
 
-configurePiPackageDir();
+configurePiPackageDir(process.env);
 
 export async function bootstrap(): Promise<void> {
-  configurePiPackageDir();
+  configurePiPackageDir(process.env);
   const { bootstrapApplication } = await import("./bootstrap-application");
-  await bootstrapApplication();
+  await bootstrapApplication({ args: process.argv.slice(2), environment: process.env });
 }
 
 try {
@@ -14,7 +14,7 @@ try {
   if (args[0] === "mcp") {
     try {
       const { runMcpCommand } = await import("./mcp-cli");
-      process.exitCode = await runMcpCommand(args.slice(1));
+      process.exitCode = await runMcpCommand(args.slice(1), undefined, process.env);
     } catch (error) {
       console.error(error instanceof Error ? error.message : String(error));
       process.exitCode = 1;
@@ -23,6 +23,9 @@ try {
     await bootstrap();
   }
 } catch (error) {
-  createLogger().fatal({ err: error, event: "bootstrap_failed" }, "Klein failed to start");
+  createLogger({ environment: process.env }).fatal(
+    { err: error, event: "bootstrap_failed" },
+    "Klein failed to start",
+  );
   process.exitCode = 1;
 }

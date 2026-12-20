@@ -1,4 +1,4 @@
-import type { UserMemory, UserMemorySectionKey } from "../../api";
+import type { UserMemory, UserMemorySectionKey } from "@klein/webui-api";
 import { formatCompactTimestamp } from "../../lib/format";
 import { formatImpression, impressionLabel, impressionTone } from "./impression";
 

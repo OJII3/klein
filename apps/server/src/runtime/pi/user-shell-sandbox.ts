@@ -96,8 +96,11 @@ const SHELL_ULIMITS = [
   "ulimit -S -t 3600 2>/dev/null || true",
 ] as const;
 
-function resolveExecutable(name: string): string | undefined {
-  for (const directory of (process.env.PATH ?? "").split(delimiter)) {
+function resolveExecutable(
+  name: string,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): string | undefined {
+  for (const directory of (environment.PATH ?? "").split(delimiter)) {
     if (!directory) continue;
     const candidate = resolve(directory, name);
     try {
@@ -110,12 +113,16 @@ function resolveExecutable(name: string): string | undefined {
   return undefined;
 }
 
-export function resolveBubblewrapBinary(): string | undefined {
-  return resolveExecutable("bwrap");
+export function resolveBubblewrapBinary(
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): string | undefined {
+  return resolveExecutable("bwrap", environment);
 }
 
-export function resolvePastaBinary(): string | undefined {
-  return resolveExecutable("pasta");
+export function resolvePastaBinary(
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): string | undefined {
+  return resolveExecutable("pasta", environment);
 }
 
 /**
@@ -142,9 +149,12 @@ export function sandboxPathEntries(hostPath: string | undefined): string[] {
   return [...new Set(entries)];
 }
 
-export function createUserShellTool(environment: UserEnvironment): PiTool {
+export function createUserShellTool(
+  environment: UserEnvironment,
+  hostEnvironment: Readonly<Record<string, string | undefined>> = process.env,
+): PiTool {
   return createBashTool(environment.workspaceDirectory, {
-    operations: createBubblewrapBashOperations(environment),
+    operations: createBubblewrapBashOperations(environment, {}, undefined, hostEnvironment),
     /**
      * Security: The host passes the full process environment to the tool; none of it is
      * safe to expose. The sandbox gets its own variables below.
@@ -175,6 +185,7 @@ export async function runSandboxedCommand(
   environment: UserEnvironment,
   command: string,
   options: ShellCommandOptions = {},
+  hostEnvironment: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<ShellCommandResult> {
   const chunks: Buffer[] = [];
   let collectedBytes = 0;
@@ -186,6 +197,7 @@ export async function runSandboxedCommand(
       maxOutputBytes: SHELL_COMMAND_MAX_OUTPUT_BYTES * 2,
     },
     options.secretEnvironment,
+    hostEnvironment,
   );
 
   try {
@@ -309,18 +321,19 @@ export function createBubblewrapBashOperations(
   environment: UserEnvironment,
   limits: UserShellLimits = {},
   secretEnvironment?: Readonly<Record<string, string>>,
+  hostEnvironment: Readonly<Record<string, string | undefined>> = process.env,
 ): BashOperations {
   return {
     exec: async (command, _cwd, { onData, signal, timeout }) => {
       if (signal?.aborted) throw new Error("aborted");
 
-      const bubblewrap = resolveBubblewrapBinary();
+      const bubblewrap = resolveBubblewrapBinary(hostEnvironment);
       if (!bubblewrap) {
         throw new Error(
           "bubblewrap (bwrap) is required to run shell commands in a user environment",
         );
       }
-      const pasta = resolvePastaBinary();
+      const pasta = resolvePastaBinary(hostEnvironment);
       if (!pasta) {
         throw new Error("pasta (passt) is required to run shell commands in a user environment");
       }
@@ -342,12 +355,13 @@ export function createBubblewrapBashOperations(
           command,
           dns,
           secretFile,
+          hostEnvironment,
         );
         /**
          * External: Keep the sandbox tied to Klein's lifetime even though pasta sits between
          * them; `--die-with-parent` alone only follows pasta.
          */
-        const setpriv = resolveExecutable("setpriv");
+        const setpriv = resolveExecutable("setpriv", hostEnvironment);
         const child = setpriv
           ? spawn(setpriv, ["--pdeathsig", "SIGKILL", "--", pasta, ...pastaArguments], {
               cwd: "/",
@@ -425,6 +439,7 @@ export function buildPastaArguments(
   command: string,
   dns: SandboxDns,
   secretEnvironmentFile?: string,
+  hostEnvironment: Readonly<Record<string, string | undefined>> = process.env,
 ): string[] {
   return [
     "-q",
@@ -444,7 +459,7 @@ export function buildPastaArguments(
     dns.forward,
     "--",
     bubblewrap,
-    ...buildBubblewrapArguments(environment, command, secretEnvironmentFile),
+    ...buildBubblewrapArguments(environment, command, secretEnvironmentFile, hostEnvironment),
   ];
 }
 
@@ -452,12 +467,13 @@ export function buildBubblewrapArguments(
   environment: UserEnvironment,
   command: string,
   secretEnvironmentFile?: string,
+  hostEnvironment: Readonly<Record<string, string | undefined>> = process.env,
 ): string[] {
   const shell = SHELL_CANDIDATES.find((candidate) => existsSync(candidate)) ?? "/bin/sh";
   const variables = {
     ...userEnvironmentVariables(environment),
-    PATH: [environment.binDirectory, ...sandboxPathEntries(process.env.PATH)].join(delimiter),
-    LANG: process.env.LANG ?? "C.UTF-8",
+    PATH: [environment.binDirectory, ...sandboxPathEntries(hostEnvironment.PATH)].join(delimiter),
+    LANG: hostEnvironment.LANG ?? "C.UTF-8",
     TERM: "dumb",
     USER: `discord-${userEnvironmentKey(environment.userId)}`,
     LOGNAME: `discord-${userEnvironmentKey(environment.userId)}`,

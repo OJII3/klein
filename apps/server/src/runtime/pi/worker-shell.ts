@@ -97,27 +97,46 @@ export function workerShellCwd(shell: WorkerShell | undefined): string {
 
 export function createWorkerShellTool(
   shell: WorkerShell,
-  hostEnvironment: Readonly<Record<string, string>> = {},
+  workerEnvironment: Readonly<Record<string, string>> = {},
+  hostEnvironment: Readonly<Record<string, string | undefined>> = process.env,
 ): PiTool {
   return shell.kind === "host"
-    ? createHostShellTool(shell.homeDirectory, hostEnvironment)
-    : createUserShellTool(shell.environment);
+    ? createHostShellTool(shell.homeDirectory, workerEnvironment, hostEnvironment)
+    : createUserShellTool(shell.environment, hostEnvironment);
 }
 
 function createHostShellTool(
   homeDirectory: string,
-  hostEnvironment: Readonly<Record<string, string>>,
+  workerEnvironment: Readonly<Record<string, string>>,
+  hostEnvironment: Readonly<Record<string, string | undefined>>,
 ): PiTool {
   return createBashTool(homeDirectory, {
     spawnHook: (context: BashSpawnContext) => ({
       ...context,
       /**
        * Why: context.env carries the PI_SESSION_* values the tool added; rebuilding
-       * from process.env would drop them.
+       * from the injected host environment would drop them.
        */
-      env: hostShellEnvironment(context.env, homeDirectory, {}, hostEnvironment),
+      env: hostShellEnvironment(
+        hostShellBaseEnvironment(hostEnvironment, context.env),
+        homeDirectory,
+        {},
+        workerEnvironment,
+      ),
     }),
   });
+}
+
+function hostShellBaseEnvironment(
+  hostEnvironment: Readonly<Record<string, string | undefined>>,
+  contextEnvironment: NodeJS.ProcessEnv,
+): Readonly<Record<string, string | undefined>> {
+  const result: Record<string, string | undefined> = { ...hostEnvironment };
+  for (const name of PI_SESSION_ENVIRONMENT_VARIABLES) {
+    const value = contextEnvironment[name];
+    if (value !== undefined) result[name] = value;
+  }
+  return result;
 }
 
 /**
@@ -125,7 +144,7 @@ function createHostShellTool(
  * variables reaches the worker, and `HOME` always points at the host home.
  */
 export function hostShellEnvironment(
-  environment: NodeJS.ProcessEnv,
+  environment: Readonly<Record<string, string | undefined>>,
   homeDirectory: string,
   secretEnvironment: Readonly<Record<string, string>> = {},
   workerEnvironment: Readonly<Record<string, string>> = {},
@@ -168,6 +187,7 @@ export async function runHostCommand(
   homeDirectory: string,
   command: string,
   options: ShellCommandOptions = {},
+  hostEnvironment: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<ShellCommandResult> {
   const chunks: Buffer[] = [];
   let collectedBytes = 0;
@@ -197,7 +217,7 @@ export async function runHostCommand(
       },
       signal: controller.signal,
       timeout: timeoutSeconds,
-      env: hostShellEnvironment(process.env, homeDirectory, options.secretEnvironment),
+      env: hostShellEnvironment(hostEnvironment, homeDirectory, options.secretEnvironment),
     });
     return {
       output: Buffer.concat(chunks).toString("utf8"),

@@ -1,11 +1,9 @@
-import { accessScopeUserId, type AccessScope } from "@shared/kernel/access";
+import type { ProactivePreferenceTarget } from "@shared/contracts/proactive-preferences";
+import { accessScopeUserId } from "@shared/kernel/access";
 
 import { ProactivePreferenceError } from "./proactive-preference";
 
-export interface ProactivePreferenceTarget {
-  readonly channelId: string;
-  readonly accessScope: AccessScope;
-}
+export type { ProactivePreferenceTarget };
 
 export function proactivePreferenceKey(target: ProactivePreferenceTarget): string {
   if (target.accessScope === "public") {

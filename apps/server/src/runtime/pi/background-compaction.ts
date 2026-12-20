@@ -17,10 +17,8 @@ import { uuidv7, type ProviderHeaders } from "@earendil-works/pi-ai";
 import type { Logger } from "pino";
 import { toApiModel } from "./pi-model-runtime";
 import {
-  buildHandoffSummaryPrompt,
-  buildHandoffSummarySystemPrompt,
-  extractTextContent,
-  formatHandoffSummary,
+  buildHandoffSummaryRequest,
+  extractHandoffSummaryResponse,
   HANDOFF_SUMMARY_MAX_TOKENS,
 } from "./handoff-summary";
 
@@ -228,21 +226,7 @@ async function summarizeHandoff(
   const userMessagesText = serializeConversation(convertToLlm(userMessages));
   const response = await context.modelRegistry.complete(
     model,
-    {
-      systemPrompt: buildHandoffSummarySystemPrompt(characterName),
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: buildHandoffSummaryPrompt(userMessagesText, preparation.previousSummary),
-            },
-          ],
-          timestamp: Date.now(),
-        },
-      ],
-    },
+    buildHandoffSummaryRequest(characterName, userMessagesText, preparation.previousSummary),
     {
       maxTokens: HANDOFF_SUMMARY_MAX_TOKENS,
       signal,
@@ -251,18 +235,9 @@ async function summarizeHandoff(
     },
   );
   if (signal.aborted) return undefined;
-  if (response.stopReason !== "stop") {
-    throw new Error(
-      `${response.errorMessage ?? "Handoff summarization did not complete"} ` +
-        `(stop reason: ${response.stopReason})`,
-    );
-  }
-
-  const summaryBody = extractTextContent(response.content);
-  if (!summaryBody) throw new Error("Handoff summarization returned an empty summary");
 
   return {
-    summary: formatHandoffSummary(summaryBody, characterName),
+    summary: extractHandoffSummaryResponse(response, characterName),
     firstKeptEntryId: preparation.firstKeptEntryId,
     tokensBefore: preparation.tokensBefore,
     usage: response.usage,

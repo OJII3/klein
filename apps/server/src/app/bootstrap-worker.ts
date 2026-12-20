@@ -33,6 +33,7 @@ import { runSandboxedCommand } from "@runtime/pi/user-shell-sandbox";
 import type { ShellCommandOptions, ShellCommandResult } from "@runtime/pi/user-shell-sandbox";
 import { hostHomeDirectory, resolveWorkerShell, runHostCommand } from "@runtime/pi/worker-shell";
 import { resolveConfiguredModel } from "@runtime/pi/pi-agent-runtime";
+import { deletePiSessionDirectory } from "@runtime/pi/pi-session-manager";
 import type { AppConfig } from "./config-schema";
 import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
 import { accessScopeUserId, isOwnerAccessScope, parseAccessScope } from "@shared/kernel/access";
@@ -73,10 +74,12 @@ export interface WorkerRuntimeDependencies {
   readonly modelRuntime: PiModelRuntime;
   readonly sessionRunner: PiStandaloneSessionRunner;
   readonly taskCoordinator: TaskCoordinator;
+  readonly maxWorkers?: number;
   readonly scheduledTaskStore: FileScheduledTaskStore;
   readonly watchCheckRunner: QuickJsWatchCheckRunner;
   readonly discordUserDirectory: DiscordUserDirectory;
   readonly ownerUserId: string | undefined;
+  readonly environment: Readonly<Record<string, string | undefined>>;
   readonly browserDisplay: BrowserDisplay | undefined;
   readonly workerResultTranslateConfig: AppConfig["llm"]["workerResultTranslate"];
   readonly getDiscordService: () => DiscordJsService;
@@ -98,6 +101,7 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
     watchCheckRunner,
     discordUserDirectory,
     ownerUserId,
+    environment,
     browserDisplay,
     workerResultTranslateConfig,
     getDiscordService,
@@ -206,6 +210,9 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
     logger,
     store: new FileWorkerStore(resolve(stateDir, "workers")),
     taskCoordinator,
+    ...(dependencies.maxWorkers !== undefined ? { maxWorkers: dependencies.maxWorkers } : {}),
+    deleteWorkerSession: (workerId) =>
+      deletePiSessionDirectory(agentDir, workerId, { kind: "worker", workerId }),
     hasOwnedWatches: async ({ id, conversationKey, accessScope }) => {
       const scope = parseAccessScope(accessScope);
       if (!scope) return false;
@@ -246,8 +253,8 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
       });
       const runCommand: WorkerCommandRunner = (command, options) =>
         workerShell?.kind === "host"
-          ? runHostCommand(workerShell.homeDirectory, command, options)
-          : runSandboxedCommand(workerEnvironment, command, options);
+          ? runHostCommand(workerShell.homeDirectory, command, options, environment)
+          : runSandboxedCommand(workerEnvironment, command, options, environment);
       workerCommandRunners.set(workerId, runCommand);
       const siteLoginService = new SiteLoginService({
         logins: siteLoginStore,
@@ -258,6 +265,7 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
             agentBrowserProfileDirectory(workerEnvironment),
             browserDisplay?.display,
           ),
+          hostEnvironment: environment,
         }),
         logger,
       });

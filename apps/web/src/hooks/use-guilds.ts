@@ -7,21 +7,20 @@ export function useGuilds(active: boolean): ReadonlyMap<string, string> {
 
   useEffect(() => {
     if (!active) return undefined;
+    const controller = new AbortController();
 
-    let current = true;
     void (async () => {
       try {
-        const response = await listGuilds();
-        if (!current) return;
+        const response = await listGuilds(controller.signal);
+        if (controller.signal.aborted) return;
         setGuildNames(new Map(response.items.map((item) => [item.guildId, item.name])));
       } catch {
+        if (controller.signal.aborted) return;
         // Why: Guild names only label other data, so a failure keeps the raw ids.
       }
     })();
 
-    return () => {
-      current = false;
-    };
+    return () => controller.abort();
   }, [active]);
 
   return guildNames;

@@ -1,4 +1,4 @@
-import type { ProactivityReport } from "../../api";
+import type { ProactivityReport } from "@klein/webui-api";
 import { EmptyState, ErrorNotice, LoadingState } from "../../components/feedback";
 import { Stat, StatStrip } from "../../components/stats";
 import { ViewHeader } from "../../components/view-header";

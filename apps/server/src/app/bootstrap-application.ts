@@ -1,162 +1,84 @@
-import { resolve } from "node:path";
-
 import { AgentCoordinator } from "./agent-coordinator";
-import { FileChannelSessionStateStore } from "./channel-session-state-store";
-import { parseCliOptions } from "./cli-options";
-import { loadConfig } from "./config";
-import { ConversationInbox } from "./conversation-inbox";
-import { resolveCredentials } from "./credentials";
-import { createLogFilePath, createLogger, flushLogger } from "./logger";
-import { collectModelsInUse } from "./model-configuration";
-import { loadConversationSystemPrompt, loadPromptFile, PROACTIVITY_PROMPT_PATH } from "./prompt";
-import { loadProfile } from "./profile";
-import { resolveStateDir } from "./runtime-paths";
-import { createShutdownRunner } from "./shutdown";
-import { migrateStateDirectories } from "./state-migration";
-import { TaskCoordinator } from "@shared/contracts/task-coordinator";
-import { sharedBrowserDisplayManager } from "@runtime/browser/display";
-import { createWatchFetchTool } from "@runtime/pi/watch-fetch-tool";
-import { createWatchGitHubApiTool } from "@runtime/pi/watch-github-tool";
-import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
-import { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
-import { createBotChannelLister } from "@modules/discord/application/bot-channel-list";
-import { resolveVoiceChatConfig } from "@modules/discord/application/voice-chat-config";
-import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
-import { DiscordJsService } from "@modules/discord/infrastructure/discord-js-service";
-import { FileDiscordUserStore } from "@modules/discord/infrastructure/file-discord-user-store";
-import { resolveSharedMemoryConfig } from "@modules/shared-memory/application/shared-memory-config";
-import { resolveProactivityConfig } from "@modules/proactivity/infrastructure/proactive-config";
-import { resolveInitiativeConfig } from "@modules/initiative/infrastructure/initiative-config";
-import { MarkdownUserMemoryStore } from "@modules/user-memory/infrastructure/markdown-user-memory-store";
-import { resolveUserMemoryConfig } from "@modules/user-memory/application/user-memory-config";
-import { createGetMonthlyUsageLimit } from "@modules/usage/application/get-monthly-usage-limit";
-import { createDiscordUsageStatusUpdater } from "@modules/usage/application/discord-usage-status";
-import { resolveUsageProvider } from "@modules/usage/infrastructure/resolve-usage-provider";
-import { resolveLogDirectory } from "@modules/webui/infrastructure/webui-config";
-import { Sbv2Tts } from "@modules/tts/infrastructure/sbv2-tts";
-import { SlackDigestDelivery } from "@modules/slack-digest/application/slack-digest-delivery";
-import { resolveSlackDigestConfig } from "@modules/slack-digest/application/slack-digest-config";
-import { FileSlackDigestSpool } from "@modules/slack-digest/infrastructure/file-slack-digest-spool";
-import { FileScheduledTaskStore } from "@modules/scheduling/infrastructure/file-scheduled-task-store";
-import { QuickJsWatchCheckRunner } from "@modules/scheduling/infrastructure/quickjs-watch-check-runner";
-import { LocationCoordinator } from "@modules/location/application/location-coordinator";
-import { FileLocationStore } from "@modules/location/infrastructure/file-location-store";
-import { MapService } from "@modules/map/application/map-service";
-import {
-  NominatimGeocoder,
-  NOMINATIM_SEARCH_ENDPOINT,
-} from "@modules/map/infrastructure/nominatim-geocoder";
-import { OSM_TILE_ENDPOINT, OsmTileSource } from "@modules/map/infrastructure/osm-tile-source";
-import { SvgMapRenderer } from "@modules/map/infrastructure/svg-map-renderer";
-import {
-  VALHALLA_ROUTE_ENDPOINT,
-  ValhallaRoutePlanner,
-} from "@modules/map/infrastructure/valhalla-route-planner";
-import type { DiscordReactionEvent } from "@modules/discord/domain/discord-reaction";
+import { createApplicationShutdown, startApplicationRuntime } from "./application-lifecycle";
+import { loadBootstrapEnvironment, type BootstrapProcessInput } from "./bootstrap-environment";
+import { createApplicationPeriodicScheduler } from "./bootstrap-jobs";
+import { createSlackDigestRuntime } from "./bootstrap-slack-digest";
+import { createApplicationStores } from "./bootstrap-stores";
+import { createDiscordOperatingLifecycle } from "./discord-operating-lifecycle";
 import { createLateRef } from "./bootstrap-late-ref";
 import { createModelRuntime } from "./bootstrap-model-runtime";
 import { createSlackRuntime } from "./bootstrap-slack";
 import { createWorkerRuntime } from "./bootstrap-worker";
 import { createMemoryRuntime } from "./bootstrap-memory";
-import {
-  createProactivityRuntime,
-  createProactiveCheckInCoordinator,
-} from "./bootstrap-proactivity";
-import { createDiscordRuntime, createDiscordStores } from "./bootstrap-discord";
+import { createProactivityRuntime, createProactiveCheckInRuntime } from "./bootstrap-proactivity";
+import { createDiscordRuntime } from "./bootstrap-discord";
 import { createWebUiRuntime } from "./bootstrap-webui";
+import { createDiscordUsageRuntime } from "./bootstrap-usage";
+import { flushLogger } from "./logger";
+import { createShutdownRunner } from "./shutdown";
+import { BrowserDisplayManager, type BrowserDisplayOptions } from "@runtime/browser/display";
+import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
+import type { DiscordJsService } from "@modules/discord/infrastructure/discord-js-service";
 
-const DISCORD_USAGE_STATUS_REFRESH_INTERVAL_MS = 60 * 60 * 1_000;
-const CHANNEL_CONTEXT_ROTATION_CHECK_INTERVAL_MS = 60 * 1_000;
-const WORKER_IDLE_CHECK_INTERVAL_MS = 60 * 1_000;
-const SCHEDULED_TASK_CHECK_INTERVAL_MS = 10 * 1_000;
-const INITIATIVE_PLAN_CHECK_INTERVAL_MS = 60 * 1_000;
-const PROACTIVE_CHECK_IN_INTERVAL_MS = 60 * 1_000;
 const SHUTDOWN_TIMEOUT_MS = 20 * 1_000;
 
-export async function bootstrapApplication(): Promise<void> {
-  const { sessionMode } = parseCliOptions(process.argv.slice(2));
-  const config = await loadConfig();
-  const slackDigestConfig = resolveSlackDigestConfig(config.features.slackDigest);
-  const profile = await loadProfile(config.profile);
-  const logDirectory = resolveLogDirectory(config);
-  const logger = createLogger({ filePath: createLogFilePath(logDirectory) });
-  logger.info({ event: "application_starting" }, "Starting Klein");
+export async function bootstrapApplication(input: BootstrapProcessInput): Promise<void> {
+  const browserDisplayManager = new BrowserDisplayManager();
+  try {
+    await runApplication(input, browserDisplayManager);
+  } catch (error) {
+    await browserDisplayManager.shutdown();
+    throw error;
+  }
+}
 
-  const agentDir = resolve(config.runtime.agentDir);
-  const stateDir = resolveStateDir(config);
-  const userMemoryConfig = resolveUserMemoryConfig({
-    userMemory: config.features.userMemory,
-    llm: config.llm,
-  });
-  await migrateStateDirectories({
+async function runApplication(
+  input: BootstrapProcessInput,
+  browserDisplayManager: BrowserDisplayManager,
+): Promise<void> {
+  const {
+    sessionMode,
+    config,
+    slackDigestConfig,
+    profile,
+    logDirectory,
+    logger,
     agentDir,
     stateDir,
-    logger,
-    extraDirectories:
-      userMemoryConfig?.enabled === true && userMemoryConfig.directory === undefined
-        ? ["user-memory"]
-        : [],
-  });
-  const proactivityConfig = resolveProactivityConfig(config.features.proactivity, stateDir);
-  const initiativeConfig = resolveInitiativeConfig(
-    { initiative: config.features.proactivity?.initiative, llm: config.llm },
+    userMemoryConfig,
+    proactivityConfig,
+    initiativeConfig,
+    systemPrompt,
+    voiceChatConfig,
+    sharedMemoryConfig,
+    modelsInUse,
+    credentials,
+    ownerUserId,
+    voiceSystemPrompt,
+    environment: environmentVariables,
+  } = await loadBootstrapEnvironment(input);
+
+  const operatingState = createDiscordOperatingLifecycle();
+  const stores = await createApplicationStores({
+    agentDir,
     stateDir,
-    proactivityConfig.enabled,
-  );
-  const systemPrompt = await loadConversationSystemPrompt({
-    systemPromptFile: profile.systemPromptFile,
-    ...(proactivityConfig.enabled ? { proactivityPromptFile: PROACTIVITY_PROMPT_PATH } : {}),
-  });
-  const voiceChatConfig = resolveVoiceChatConfig(config.features.voiceChat);
-  const sharedMemoryConfig = resolveSharedMemoryConfig({
-    sharedMemory: config.features.sharedMemory,
-    llm: config.llm,
-  });
-  const modelsInUse = collectModelsInUse(config);
-  const credentials = resolveCredentials({ modelsInUse, environment: process.env });
-  const discordOperatingState = new DiscordOperatingState();
-  const ownerUserId = config.owner?.discord.userId;
-  const voiceSystemPrompt = voiceChatConfig
-    ? await loadPromptFile(profile.voiceSystemPromptFile)
-    : undefined;
-  const taskCoordinator = new TaskCoordinator();
-  const conversationInbox = new ConversationInbox(stateDir);
-  const tts = config.features.tts?.enabled ? new Sbv2Tts(config.features.tts.serverUrl) : undefined;
-  const discordUserDirectory = new DiscordUserDirectory(
-    new FileDiscordUserStore(resolve(stateDir, "discord-users.json")),
+    ownerUserId,
     logger,
-  );
-  await discordUserDirectory.load();
-  const channelSessionStateStore = new FileChannelSessionStateStore(
-    resolve(stateDir, "channel-sessions"),
-  );
-  const scheduledTaskStore = new FileScheduledTaskStore(resolve(stateDir, "schedules"));
-  const location = new LocationCoordinator(
-    new FileLocationStore(resolve(stateDir, "location", "fixes.json")),
-  );
-  await location.load();
-  const map = new MapService({
-    geocoder: new NominatimGeocoder({ endpoint: NOMINATIM_SEARCH_ENDPOINT }),
-    routePlanner: new ValhallaRoutePlanner({ endpoint: VALHALLA_ROUTE_ENDPOINT }),
-    renderer: new SvgMapRenderer({
-      tileSource: new OsmTileSource({
-        cacheDirectory: resolve(stateDir, "map-cache", "tiles"),
-        endpoint: OSM_TILE_ENDPOINT,
-      }),
-    }),
-    imageDirectory: resolve(stateDir, "maps", "routes"),
-  });
-  const watchToolCatalog = {
-    tools: [
-      createWatchFetchTool({ agentDir }),
-      ...(ownerUserId ? [createWatchGitHubApiTool()] : []),
-    ],
-  };
-  const watchCheckRunner = new QuickJsWatchCheckRunner({
-    tools: watchToolCatalog.tools,
-    ...(ownerUserId ? { ownerUserId } : {}),
+    ttsConfig: config.features.tts,
+    userMemoryConfig,
+    environment: environmentVariables,
   });
   const {
+    taskCoordinator,
+    conversationInbox,
+    tts,
+    discordUserDirectory,
+    channelSessionStateStore,
+    scheduledTaskStore,
+    location,
+    map,
+    watchToolCatalog,
+    watchCheckRunner,
     channelRuleStore,
     discordAccessRuleStore,
     discordAccessRequestStore,
@@ -164,7 +86,10 @@ export async function bootstrapApplication(): Promise<void> {
     discordDmAccessRequestStore,
     discordChannelLinkStore,
     discordChannelLinkRequestStore,
-  } = await createDiscordStores(stateDir);
+    userMemoryDirectory,
+    userMemoryStore,
+  } = stores;
+
   const discordRef = createLateRef<DiscordJsService>("discordService");
   const discordAccessPolicy = createDiscordAccessPolicy(
     config.discord.access,
@@ -174,15 +99,12 @@ export async function bootstrapApplication(): Promise<void> {
     () => discordRef.peek()?.selfUserId,
     (userId) => discordDmAccessStore.get(userId),
   );
-  const userMemoryDirectory =
-    userMemoryConfig?.enabled === true
-      ? userMemoryConfig.directory
-        ? resolve(userMemoryConfig.directory)
-        : resolve(stateDir, "user-memory")
-      : undefined;
-  const userMemoryStore = userMemoryDirectory
-    ? new MarkdownUserMemoryStore(userMemoryDirectory)
-    : undefined;
+
+  const browserDisplayOptions: BrowserDisplayOptions =
+    environmentVariables.DISPLAY !== undefined
+      ? { configuredDisplay: environmentVariables.DISPLAY }
+      : {};
+  const resolveBrowserDisplay = () => browserDisplayManager.ensure(browserDisplayOptions);
 
   const {
     modelRuntime,
@@ -210,8 +132,10 @@ export async function bootstrapApplication(): Promise<void> {
     initiativeConfig,
     discordAccessPolicy,
     ownerUserId,
+    environment: environmentVariables,
     taskCoordinator,
     watchToolCatalog,
+    resolveBrowserDisplay,
   });
 
   const slack = createSlackRuntime({
@@ -225,7 +149,7 @@ export async function bootstrapApplication(): Promise<void> {
   let slackGateway = slack.slackGateway;
 
   const agentRef = createLateRef<AgentCoordinator>("agentCoordinator");
-  const browserDisplay = await sharedBrowserDisplayManager.ensure().catch((error: unknown) => {
+  const browserDisplay = await resolveBrowserDisplay().catch((error: unknown) => {
     logger.warn(
       { err: error, event: "browser_display_unavailable" },
       "The headful browser display is unavailable; browser sessions will run headless. Install Xvfb and restart Klein to enable headful browsing.",
@@ -246,6 +170,7 @@ export async function bootstrapApplication(): Promise<void> {
     watchCheckRunner,
     discordUserDirectory,
     ownerUserId,
+    environment: environmentVariables,
     browserDisplay,
     workerResultTranslateConfig,
     getDiscordService: () => discordRef.get(),
@@ -284,7 +209,7 @@ export async function bootstrapApplication(): Promise<void> {
     signalTitleLlm: initiativeConfig.enabled ? initiativeConfig.llm : config.llm,
     scheduledTaskStore,
     workerAgentCoordinator,
-    discordOperatingState,
+    discordOperatingState: operatingState.status,
     channelSessionStateStore,
     userMemoryStore,
     sharedMemoryCoordinator,
@@ -298,7 +223,7 @@ export async function bootstrapApplication(): Promise<void> {
     token: credentials.discordBotToken,
     accessPolicy: discordAccessPolicy,
     logger,
-    operatingState: discordOperatingState,
+    operatingState: operatingState.control,
     voiceChatConfig,
     voiceSystemPrompt,
     voiceChatAgentFactory,
@@ -346,7 +271,7 @@ export async function bootstrapApplication(): Promise<void> {
     logger,
     discordUserDirectory,
     sharedMemoryCoordinator,
-    operatingState: discordOperatingState,
+    operatingState: operatingState.status,
     ...(proactiveCoordinator ? { proactive: proactiveCoordinator } : {}),
     ...(initiativeCoordinator ? { initiative: initiativeCoordinator } : {}),
     scheduledTaskStore,
@@ -362,52 +287,30 @@ export async function bootstrapApplication(): Promise<void> {
   });
   agentRef.set(agentCoordinator);
 
-  const slackDigestDelivery =
-    slackDigestConfig && ownerUserId
-      ? new SlackDigestDelivery({
-          spool: new FileSlackDigestSpool(slackDigestConfig.inboxDir),
-          operatingState: discordOperatingState,
-          ownerUserId,
-          promptEvent: (input) => agentCoordinator.promptEvent(input),
-          logger,
-        })
-      : undefined;
-  if (slackDigestConfig && !ownerUserId) {
-    logger.warn(
-      { event: "slack_digest_owner_missing" },
-      "Slack digest delivery is disabled because no owner Discord user is configured",
-    );
-  }
+  const slackDigestDelivery = createSlackDigestRuntime({
+    slackDigestConfig,
+    ownerUserId,
+    operatingStatus: operatingState.status,
+    promptEvent: (promptInput) => agentCoordinator.promptEvent(promptInput),
+    logger,
+  });
 
-  const proactiveCheckInCoordinator =
-    proactivityConfig.checkIns.enabled && ownerUserId
-      ? createProactiveCheckInCoordinator({
-          proactivityConfig,
-          stateDir,
-          discordOperatingState,
-          discordService,
-          ownerUserId,
-          listBotChannels: createBotChannelLister({
-            linkStore: discordChannelLinkStore,
-            getSelfUserId: () => discordService.selfUserId,
-            getChannelLocation: (channelId) => discordService.getChannelLocation(channelId),
-          }),
-          agentCoordinator,
-          logger,
-        })
-      : undefined;
+  const proactiveCheckInCoordinator = createProactiveCheckInRuntime({
+    proactivityConfig,
+    stateDir,
+    discordOperatingState: operatingState.status,
+    discordService,
+    discordChannelLinkStore,
+    ownerUserId,
+    agentCoordinator,
+    logger,
+  });
 
-  const usageProvider = resolveUsageProvider({
+  const { updateDiscordUsageStatus } = createDiscordUsageRuntime({
     agentDirectory: agentDir,
     provider: config.llm.provider,
     openCodeGoApiKey: credentials.openCodeGoApiKey,
     openKodoApiKey: credentials.openKodoApiKey,
-  });
-  const getMonthlyUsageLimit = usageProvider
-    ? createGetMonthlyUsageLimit(usageProvider)
-    : undefined;
-  const updateDiscordUsageStatus = createDiscordUsageStatusUpdater({
-    ...(getMonthlyUsageLimit ? { getMonthlyUsageLimit } : {}),
     activity: discordService,
     logger,
   });
@@ -424,6 +327,7 @@ export async function bootstrapApplication(): Promise<void> {
     logDirectory,
     ownerUserId,
     tunnelToken: credentials.tunnelToken,
+    environment: environmentVariables,
     proactivityEnabled: proactivityConfig.enabled,
     proactivePreferenceStore,
     proactiveFollowUpStore,
@@ -432,55 +336,34 @@ export async function bootstrapApplication(): Promise<void> {
     location,
   });
 
-  let usageStatusInterval: ReturnType<typeof setInterval> | undefined;
-  let contextRotationInterval: ReturnType<typeof setInterval> | undefined;
-  let workerCleanupInterval: ReturnType<typeof setInterval> | undefined;
-  let scheduledTaskCheckInterval: ReturnType<typeof setInterval> | undefined;
-  let initiativePlanInterval: ReturnType<typeof setInterval> | undefined;
-  let proactiveCheckInInterval: ReturnType<typeof setInterval> | undefined;
-  const shutdown = async (signal: string): Promise<void> => {
-    logger.info({ event: "shutdown_started", signal }, "Shutting down");
+  const scheduler = createApplicationPeriodicScheduler({
+    logger,
+    taskCoordinator,
+    agentCoordinator,
+    workerAgentCoordinator,
+    initiativeCoordinator,
+    proactiveCheckInCoordinator,
+    slackDigestDelivery,
+    updateDiscordUsageStatus,
+  });
 
-    if (usageStatusInterval) {
-      clearInterval(usageStatusInterval);
-      usageStatusInterval = undefined;
-    }
-    if (contextRotationInterval) {
-      clearInterval(contextRotationInterval);
-      contextRotationInterval = undefined;
-    }
-    if (workerCleanupInterval) {
-      clearInterval(workerCleanupInterval);
-      workerCleanupInterval = undefined;
-    }
-    if (scheduledTaskCheckInterval) {
-      clearInterval(scheduledTaskCheckInterval);
-      scheduledTaskCheckInterval = undefined;
-    }
-    if (initiativePlanInterval) {
-      clearInterval(initiativePlanInterval);
-      initiativePlanInterval = undefined;
-    }
-    if (proactiveCheckInInterval) {
-      clearInterval(proactiveCheckInInterval);
-      proactiveCheckInInterval = undefined;
-    }
-    await webUi?.stop();
-    await slackGateway?.stop();
-    await slackConversationRunner?.dispose();
-    discordService.stopAccepting();
-    await workerAgentCoordinator.dispose();
-    await Promise.all([sharedMemoryCoordinator?.flush(), userMemoryCoordinator?.flush()]);
-    sharedMemoryCoordinator?.dispose();
-    userMemoryCoordinator?.dispose();
-    await taskCoordinator.waitForCompletion();
-    await discordService.stop();
-    await agentCoordinator.dispose();
-    await evalFeedbackObserver.flush();
-    await discordUserDirectory.flush();
-    logger.info({ event: "shutdown_completed" }, "Shutdown complete");
-    flushLogger(logger);
-  };
+  const shutdown = createApplicationShutdown({
+    logger,
+    scheduler,
+    webUi,
+    getSlackGateway: () => slackGateway,
+    slackConversationRunner,
+    discordService,
+    workerAgentCoordinator,
+    sharedMemoryCoordinator,
+    userMemoryCoordinator,
+    taskCoordinator,
+    agentCoordinator,
+    browserDisplayManager,
+    evalFeedbackObserver,
+    discordUserDirectory,
+    flushLogs: () => flushLogger(logger),
+  });
 
   const runShutdown = createShutdownRunner({
     timeoutMs: SHUTDOWN_TIMEOUT_MS,
@@ -505,140 +388,23 @@ export async function bootstrapApplication(): Promise<void> {
   });
 
   try {
-    const pendingReactions: DiscordReactionEvent[] = [];
-    let restoringReactions = true;
-    await workerAgentCoordinator.load();
-    await discordService.start(
-      (message) => agentCoordinator.acceptDiscordMessage(message),
-      (reaction) => {
-        if (restoringReactions) {
-          pendingReactions.push(reaction);
-          return Promise.resolve();
-        }
-        return discordOperatingState.isActive()
-          ? evalFeedbackObserver.handleReaction(reaction)
-          : Promise.resolve();
-      },
-    );
-    await discordService.reconcileApprovals();
-    await agentCoordinator.initialize();
-    await workerAgentCoordinator.resumePendingWork();
-    restoringReactions = false;
-    await Promise.all(
-      pendingReactions.map((reaction) =>
-        discordOperatingState.isActive()
-          ? evalFeedbackObserver.handleReaction(reaction)
-          : Promise.resolve(),
-      ),
-    );
-    if (slackGateway && slackConversationRunner) {
-      const gateway = slackGateway;
-      const runner = slackConversationRunner;
-      try {
-        await gateway.start((message) => runner.handle(message));
-      } catch (error) {
-        logger.warn(
-          { err: error, event: "slack_startup_failed" },
-          "Slack integration is disabled because startup failed",
-        );
-        await gateway.stop();
-        slackGateway = undefined;
-      }
-    }
+    const startup = await startApplicationRuntime({
+      logger,
+      operatingStatus: operatingState.status,
+      workerAgentCoordinator,
+      discordService,
+      agentCoordinator,
+      evalFeedbackObserver,
+      slackGateway,
+      slackConversationRunner,
+    });
+    slackGateway = startup.slackGateway;
   } catch (error) {
     logger.fatal({ err: error, event: "startup_failed" }, "Klein failed to start");
     await runShutdown("startup_failed", 1);
     throw error;
   }
-  const runChannelContextRotationCheck = (): void => {
-    void taskCoordinator
-      .run(() => agentCoordinator.rotateIdleChannels())
-      .catch((error: unknown) => {
-        logger.error(
-          { err: error, event: "channel_context_rotation_check_failed" },
-          "Failed to check Discord channel context rotation",
-        );
-      });
-  };
-  runChannelContextRotationCheck();
-  contextRotationInterval = setInterval(
-    runChannelContextRotationCheck,
-    CHANNEL_CONTEXT_ROTATION_CHECK_INTERVAL_MS,
-  );
-  const runWorkerIdleCleanup = (): void => {
-    void taskCoordinator
-      .run(async () => {
-        await workerAgentCoordinator.closeIdleWorkers();
-      })
-      .catch((error: unknown) => {
-        logger.error(
-          { err: error, event: "worker_idle_cleanup_failed" },
-          "Failed to close idle workers",
-        );
-      });
-  };
-  runWorkerIdleCleanup();
-  workerCleanupInterval = setInterval(runWorkerIdleCleanup, WORKER_IDLE_CHECK_INTERVAL_MS);
-  const runInitiativePlan = (): void => {
-    if (!initiativeCoordinator) return;
-    void taskCoordinator
-      .run(() => initiativeCoordinator.planDueChannels())
-      .catch((error: unknown) => {
-        logger.warn(
-          { err: error, event: "initiative_plan_check_failed" },
-          "Failed to check initiative planning",
-        );
-      });
-  };
-  const runInitiativeGoalDelivery = (): void => {
-    if (!initiativeCoordinator) return;
-    void taskCoordinator
-      .run(() => initiativeCoordinator.deliverDueGoals())
-      .catch((error: unknown) => {
-        logger.warn(
-          { err: error, event: "initiative_goal_check_failed" },
-          "Failed to check due initiative goals",
-        );
-      });
-  };
-  const runProactiveCheckIns = (): void => {
-    if (!proactiveCheckInCoordinator) return;
-    void taskCoordinator
-      .run(() => proactiveCheckInCoordinator.tick())
-      .catch((error: unknown) => {
-        logger.warn(
-          { err: error, event: "proactive_check_in_check_failed" },
-          "Failed to check proactive check-ins",
-        );
-      });
-  };
-  const runSlackDigestDelivery = (): void => {
-    if (!slackDigestDelivery) return;
-    void slackDigestDelivery.deliver().catch((error: unknown) => {
-      logger.warn(
-        { err: error, event: "slack_digest_check_failed" },
-        "Failed to check slack-watch digests",
-      );
-    });
-  };
-  void agentCoordinator.deliverDueTasks();
-  void agentCoordinator.deliverDueDigests();
-  runInitiativeGoalDelivery();
-  runInitiativePlan();
-  runProactiveCheckIns();
-  runSlackDigestDelivery();
-  scheduledTaskCheckInterval = setInterval(() => {
-    void agentCoordinator.deliverDueTasks();
-    void agentCoordinator.deliverDueDigests();
-    runInitiativeGoalDelivery();
-    runInitiativePlan();
-    runProactiveCheckIns();
-    runSlackDigestDelivery();
-  }, SCHEDULED_TASK_CHECK_INTERVAL_MS);
-  initiativePlanInterval = setInterval(runInitiativePlan, INITIATIVE_PLAN_CHECK_INTERVAL_MS);
-  proactiveCheckInInterval = setInterval(runProactiveCheckIns, PROACTIVE_CHECK_IN_INTERVAL_MS);
+
+  scheduler.start();
   await updateDiscordUsageStatus();
-  usageStatusInterval = setInterval(() => {
-    void updateDiscordUsageStatus();
-  }, DISCORD_USAGE_STATUS_REFRESH_INTERVAL_MS);
 }

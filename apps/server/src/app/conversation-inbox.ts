@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { link, mkdir, readdir, unlink, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { link, mkdir, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 
 import type { AgentEvent, AgentEventContent } from "@shared/contracts/agent-event";
 import type {
@@ -59,22 +59,51 @@ export interface ConversationInboxStore {
   listPendingConversations(): Promise<readonly DiscordConversationKey[]>;
 }
 
+export interface ConversationInboxOptions {
+  readonly maxCompletedItemsPerConversation?: number;
+}
+
+export const DEFAULT_MAX_COMPLETED_ITEMS_PER_CONVERSATION = 100;
+
+type InboxItemDirectory = "pending" | "claimed" | "completed";
+
+interface DirectoryItem {
+  readonly item: InboxItem;
+  readonly path: string;
+}
+
 export class ConversationInbox implements ConversationInboxStore {
   private readonly inboxDirectory: string;
+  private readonly maxCompletedItemsPerConversation: number;
+  private readonly legacyMigrations = new Map<string, Promise<void>>();
 
-  constructor(stateDir: string) {
+  constructor(stateDir: string, options: ConversationInboxOptions = {}) {
     this.inboxDirectory = resolve(stateDir, "inbox");
+    this.maxCompletedItemsPerConversation = resolveMaxCompletedItems(
+      options.maxCompletedItemsPerConversation,
+    );
   }
 
   async enqueue(item: NewInboxItem): Promise<boolean> {
-    const targetPath = this.getItemPath(item.conversationKey, item.id);
-    await mkdir(this.getConversationDirectory(item.conversationKey), { recursive: true });
+    const conversationDirectory = this.getConversationDirectory(item.conversationKey);
+    await mkdir(conversationDirectory, { recursive: true });
+    await this.migrateLegacyConversation(item.conversationKey);
+
+    const pendingPath = this.getStatusItemPath(item.conversationKey, item.id, "pending");
+    if (
+      (await pathExists(pendingPath)) ||
+      (await pathExists(this.getStatusItemPath(item.conversationKey, item.id, "claimed"))) ||
+      (await pathExists(this.getStatusItemPath(item.conversationKey, item.id, "completed")))
+    ) {
+      return false;
+    }
 
     const pending: InboxItem = { ...item, status: "pending", attempts: 0 };
-    const temporaryPath = this.getTemporaryPath(targetPath);
+    const temporaryPath = this.getTemporaryPath(pendingPath);
+    await mkdir(dirname(pendingPath), { recursive: true });
     await writeFile(temporaryPath, serializeItem(pending), "utf8");
     try {
-      await link(temporaryPath, targetPath);
+      await link(temporaryPath, pendingPath);
       return true;
     } catch (error) {
       if (getErrorCode(error) === "EEXIST") return false;
@@ -85,43 +114,116 @@ export class ConversationInbox implements ConversationInboxStore {
   }
 
   async claimNext(conversationKey: DiscordConversationKey): Promise<InboxItem | undefined> {
-    const pending = (await this.readConversation(conversationKey))
-      .filter((item) => item.status === "pending")
-      .toSorted(compareItems);
-    const next = pending[0];
-    if (next === undefined) return undefined;
+    await this.migrateLegacyConversation(conversationKey);
+    const pending = (
+      await this.readDirectoryItems(this.getStatusDirectory(conversationKey, "pending"))
+    )
+      .filter(
+        ({ item }) =>
+          item.status === "pending" &&
+          isSameDiscordConversationKey(item.conversationKey, conversationKey),
+      )
+      .toSorted((left, right) => compareItems(left.item, right.item));
+    for (const { item, path } of pending) {
+      const claimedPath = this.getStatusItemPath(conversationKey, item.id, "claimed");
+      await mkdir(dirname(claimedPath), { recursive: true });
+      try {
+        await rename(path, claimedPath);
+      } catch (error) {
+        if (isFileNotFound(error)) continue;
+        throw error;
+      }
 
-    const claimed: InboxItem = {
-      ...next,
-      status: "claimed",
-      attempts: next.attempts + 1,
-      claimedAt: new Date().toISOString(),
-    };
-    await this.write(claimed);
-    return claimed;
+      const claimed: InboxItem = {
+        ...item,
+        status: "claimed",
+        attempts: item.attempts + 1,
+        claimedAt: new Date().toISOString(),
+      };
+      try {
+        await writeFileAtomic(claimedPath, serializeItem(claimed));
+      } catch (error) {
+        await rename(claimedPath, path).catch(() => undefined);
+        throw error;
+      }
+      return claimed;
+    }
+    return undefined;
   }
 
   async finish(item: InboxItem, outcome: InboxItemOutcome, error?: string): Promise<void> {
-    await this.write({
+    const finished: InboxItem = {
       ...item,
       status: outcome,
       finishedAt: new Date().toISOString(),
       ...(error === undefined ? {} : { error }),
-    });
+    };
+    const completedPath = this.getStatusItemPath(item.conversationKey, item.id, "completed");
+    const sourcePath = await this.findItemPath(item);
+    if (sourcePath !== undefined && sourcePath !== completedPath) {
+      await mkdir(dirname(completedPath), { recursive: true });
+      await writeFileAtomic(sourcePath, serializeItem(finished));
+      try {
+        await rename(sourcePath, completedPath);
+      } catch (renameError) {
+        if (!isFileNotFound(renameError)) throw renameError;
+        await writeFileAtomic(completedPath, serializeItem(finished));
+      }
+    } else {
+      await writeFileAtomic(completedPath, serializeItem(finished));
+    }
+    await this.pruneCompleted(item.conversationKey);
   }
 
   async recoverClaims(): Promise<number> {
-    const claimed = (await this.readAll()).filter((item) => item.status === "claimed");
-    await Promise.all(
-      claimed.map((item) => this.write({ ...item, status: "pending", claimedAt: undefined })),
-    );
-    return claimed.length;
+    const directories = await this.listConversationDirectories();
+    let recovered = 0;
+    for (const directory of directories) {
+      await this.migrateLegacyDirectory(directory);
+      const claimed = await this.readDirectoryItems(resolve(directory, "claimed"));
+      for (const { item, path } of claimed) {
+        if (isTerminalStatus(item.status)) {
+          const completedPath = resolve(
+            directory,
+            "completed",
+            `${encodeURIComponent(item.id)}.json`,
+          );
+          await mkdir(dirname(completedPath), { recursive: true });
+          await rename(path, completedPath).catch((error: unknown) => {
+            if (!isFileNotFound(error)) throw error;
+          });
+          await this.pruneCompleted(item.conversationKey);
+          continue;
+        }
+        const pending: InboxItem = {
+          ...item,
+          status: "pending",
+          claimedAt: undefined,
+        };
+        await writeFileAtomic(path, serializeItem(pending));
+        const pendingPath = resolve(directory, "pending", `${encodeURIComponent(item.id)}.json`);
+        await mkdir(dirname(pendingPath), { recursive: true });
+        await rename(path, pendingPath).catch((error: unknown) => {
+          if (!isFileNotFound(error)) throw error;
+        });
+        recovered += 1;
+      }
+    }
+    return recovered;
   }
 
   async listPendingConversations(): Promise<readonly DiscordConversationKey[]> {
     const conversations = new Map<string, DiscordConversationKey>();
-    const items = await this.readAll();
-    for (const item of items) {
+    const directories = await this.listConversationDirectories();
+    const items = (
+      await Promise.all(
+        directories.map(async (directory) => {
+          await this.migrateLegacyDirectory(directory);
+          return this.readDirectoryItems(resolve(directory, "pending"));
+        }),
+      )
+    ).flat();
+    for (const { item } of items) {
       if (item.status !== "pending") continue;
       conversations.set(
         serializeDiscordConversationKey(item.conversationKey),
@@ -131,14 +233,6 @@ export class ConversationInbox implements ConversationInboxStore {
     return [...conversations]
       .toSorted(([left], [right]) => left.localeCompare(right))
       .map(([, conversationKey]) => conversationKey);
-  }
-
-  private async readAll(): Promise<readonly InboxItem[]> {
-    const directories = await this.listConversationDirectories();
-    const items = await Promise.all(
-      directories.map(async (directory) => this.readDirectory(directory)),
-    );
-    return items.flat();
   }
 
   private async listConversationDirectories(): Promise<readonly string[]> {
@@ -154,7 +248,7 @@ export class ConversationInbox implements ConversationInboxStore {
       .map((entry) => resolve(this.inboxDirectory, entry.name));
   }
 
-  private async readDirectory(directory: string): Promise<readonly InboxItem[]> {
+  private async readDirectoryItems(directory: string): Promise<readonly DirectoryItem[]> {
     let entries;
     try {
       entries = await readdir(directory, { withFileTypes: true });
@@ -165,27 +259,133 @@ export class ConversationInbox implements ConversationInboxStore {
     const items = await Promise.all(
       entries
         .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
-        .map(async (entry) => this.readItem(resolve(directory, entry.name))),
+        .map(async (entry) => {
+          const path = resolve(directory, entry.name);
+          const item = await this.readItem(path);
+          return item === undefined ? undefined : { item, path };
+        }),
     );
-    return items.filter((item): item is InboxItem => item !== undefined);
+    return items.filter((item): item is DirectoryItem => item !== undefined);
   }
 
-  private async readConversation(
-    conversationKey: DiscordConversationKey,
-  ): Promise<readonly InboxItem[]> {
-    const items = await this.readDirectory(this.getConversationDirectory(conversationKey));
-    return items.filter((item) =>
-      isSameDiscordConversationKey(item.conversationKey, conversationKey),
-    );
+  private async migrateLegacyConversation(conversationKey: DiscordConversationKey): Promise<void> {
+    await this.migrateLegacyDirectory(this.getConversationDirectory(conversationKey));
+  }
+
+  private async migrateLegacyDirectory(directory: string): Promise<void> {
+    const resolvedDirectory = resolve(directory);
+    const existing = this.legacyMigrations.get(resolvedDirectory);
+    if (existing) {
+      await existing;
+      return;
+    }
+    const migration = this.performLegacyMigration(resolvedDirectory);
+    this.legacyMigrations.set(resolvedDirectory, migration);
+    try {
+      await migration;
+    } finally {
+      if (this.legacyMigrations.get(resolvedDirectory) === migration) {
+        this.legacyMigrations.delete(resolvedDirectory);
+      }
+    }
+  }
+
+  private async performLegacyMigration(directory: string): Promise<void> {
+    let entries;
+    try {
+      entries = await readdir(directory, { withFileTypes: true });
+    } catch (error) {
+      if (isFileNotFound(error)) return;
+      throw error;
+    }
+    const completedConversations = new Map<string, DiscordConversationKey>();
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+      const sourcePath = resolve(directory, entry.name);
+      const item = await this.readItem(sourcePath);
+      if (!item) continue;
+      const itemDirectoryName = encodeURIComponent(
+        serializeDiscordConversationKey(item.conversationKey),
+      );
+      if (resolve(this.inboxDirectory, itemDirectoryName) !== directory) continue;
+      const targetDirectory = statusDirectoryFor(item.status);
+      if (targetDirectory === "completed") {
+        completedConversations.set(
+          serializeDiscordConversationKey(item.conversationKey),
+          item.conversationKey,
+        );
+      }
+      const targetPath = resolve(directory, targetDirectory, `${encodeURIComponent(item.id)}.json`);
+      await mkdir(dirname(targetPath), { recursive: true });
+      if (await pathExists(targetPath)) {
+        await unlink(sourcePath).catch((error: unknown) => {
+          if (!isFileNotFound(error)) throw error;
+        });
+        continue;
+      }
+      try {
+        await rename(sourcePath, targetPath);
+      } catch (error) {
+        // Why: Another caller may have migrated the same legacy file concurrently; the target now holds it.
+        if (!isFileNotFound(error)) throw error;
+      }
+    }
+    for (const conversationKey of completedConversations.values()) {
+      await this.pruneCompleted(conversationKey);
+    }
+  }
+
+  private async findItemPath(item: InboxItem): Promise<string | undefined> {
+    for (const directory of ["claimed", "pending", "completed"] as const) {
+      const path = this.getStatusItemPath(item.conversationKey, item.id, directory);
+      if (await pathExists(path)) return path;
+    }
+    return undefined;
   }
 
   private async readItem(path: string): Promise<InboxItem | undefined> {
     return readJsonRecord(path, parseInboxItem);
   }
 
-  private async write(item: InboxItem): Promise<void> {
-    const targetPath = this.getItemPath(item.conversationKey, item.id);
-    await writeFileAtomic(targetPath, serializeItem(item));
+  private async pruneCompleted(conversationKey: DiscordConversationKey): Promise<void> {
+    const directory = this.getStatusDirectory(conversationKey, "completed");
+    let entries;
+    try {
+      entries = await readdir(directory, { withFileTypes: true });
+    } catch (error) {
+      if (isFileNotFound(error)) return;
+      throw error;
+    }
+    const files = entries.filter((entry) => entry.isFile() && entry.name.endsWith(".json"));
+    const excess = files.length - this.maxCompletedItemsPerConversation;
+    if (excess <= 0) return;
+
+    const withStats = await Promise.all(
+      files.map(async (entry) => {
+        const path = resolve(directory, entry.name);
+        try {
+          const stats = await stat(path, { bigint: true });
+          return { path, name: entry.name, mtimeNs: stats.mtimeNs };
+        } catch (error) {
+          if (isFileNotFound(error)) return undefined;
+          throw error;
+        }
+      }),
+    );
+    const ordered = withStats
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== undefined)
+      .toSorted((left, right) => {
+        if (left.mtimeNs !== right.mtimeNs) return left.mtimeNs < right.mtimeNs ? -1 : 1;
+        return left.name.localeCompare(right.name);
+      });
+    const removeCount = Math.min(excess, ordered.length);
+    await Promise.all(
+      ordered.slice(0, removeCount).map((entry) =>
+        unlink(entry.path).catch((error: unknown) => {
+          if (!isFileNotFound(error)) throw error;
+        }),
+      ),
+    );
   }
 
   private getConversationDirectory(conversationKey: DiscordConversationKey): string {
@@ -195,15 +395,54 @@ export class ConversationInbox implements ConversationInboxStore {
     );
   }
 
-  private getItemPath(conversationKey: DiscordConversationKey, id: string): string {
+  private getStatusDirectory(
+    conversationKey: DiscordConversationKey,
+    directory: InboxItemDirectory,
+  ): string {
+    return resolve(this.getConversationDirectory(conversationKey), directory);
+  }
+
+  private getStatusItemPath(
+    conversationKey: DiscordConversationKey,
+    id: string,
+    directory: InboxItemDirectory,
+  ): string {
     return resolve(
-      this.getConversationDirectory(conversationKey),
+      this.getStatusDirectory(conversationKey, directory),
       `${encodeURIComponent(id)}.json`,
     );
   }
 
   private getTemporaryPath(targetPath: string): string {
     return `${targetPath}.${process.pid}.${randomUUID()}.tmp`;
+  }
+}
+
+function statusDirectoryFor(status: InboxItemStatus): InboxItemDirectory {
+  if (status === "pending") return "pending";
+  if (status === "claimed") return "claimed";
+  return "completed";
+}
+
+function isTerminalStatus(status: InboxItemStatus): boolean {
+  return status === "done" || status === "interrupted" || status === "failed";
+}
+
+function resolveMaxCompletedItems(value: number | undefined): number {
+  if (value === undefined) return DEFAULT_MAX_COMPLETED_ITEMS_PER_CONVERSATION;
+  if (!Number.isInteger(value) || value < 0) {
+    throw new Error("maxCompletedItemsPerConversation must be a non-negative integer");
+  }
+  return value;
+}
+
+async function pathExists(path: string): Promise<boolean> {
+  try {
+    await stat(path);
+    return true;
+  } catch (error) {
+    if (isFileNotFound(error)) return false;
+    throw error;
   }
 }
 

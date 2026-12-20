@@ -1,4 +1,4 @@
-import type { DailyToolUsagePoint, ToolUsageStat } from "../../api";
+import type { DailyToolUsagePoint, ToolUsageStat } from "@klein/webui-api";
 
 export type ChartMode = "overview" | "tools";
 

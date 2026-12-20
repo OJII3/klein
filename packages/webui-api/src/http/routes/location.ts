@@ -3,7 +3,7 @@ import { Elysia } from "elysia";
 import type { LocationStore } from "../../ports";
 import { WebUiMethodNotAllowedError } from "../errors";
 import {
-  ErrorBodySchema,
+  ErrorResponseSchema,
   LatestLocationResponseSchema,
   LocationFixInputSchema,
   LocationFixSchema,
@@ -19,7 +19,7 @@ export function createLocationRoutes(dependencies: { readonly location?: Locatio
           JSON.stringify(dependencies.location ? await dependencies.location.latest() : null),
           { headers: { "content-type": "application/json" } },
         ),
-      { response: { 200: LatestLocationResponseSchema, 401: ErrorBodySchema } },
+      { response: { 200: LatestLocationResponseSchema, 401: ErrorResponseSchema } },
     )
     .get(
       "/location/trail",
@@ -28,7 +28,7 @@ export function createLocationRoutes(dependencies: { readonly location?: Locatio
           JSON.stringify(dependencies.location ? [...(await dependencies.location.recent())] : []),
           { headers: { "content-type": "application/json" } },
         ),
-      { response: { 200: LocationTrailResponseSchema, 401: ErrorBodySchema } },
+      { response: { 200: LocationTrailResponseSchema, 401: ErrorResponseSchema } },
     )
     .post(
       "/location/fixes",
@@ -43,9 +43,10 @@ export function createLocationRoutes(dependencies: { readonly location?: Locatio
         body: LocationFixInputSchema,
         response: {
           201: LocationFixSchema,
-          400: ErrorBodySchema,
-          401: ErrorBodySchema,
-          405: ErrorBodySchema,
+          400: ErrorResponseSchema,
+          401: ErrorResponseSchema,
+          405: ErrorResponseSchema,
+          422: ErrorResponseSchema,
         },
       },
     );

@@ -243,7 +243,7 @@ test("describes worker capabilities that the conversation scope grants", () => {
   assert.equal(publicTools.workerClose.exposure, "deferred");
   assert.equal(publicTools.workerList.exposure, "deferred");
   assert.match(publicTools.workerStart.description, /rough, short handoff/);
-  assert.match(publicTools.workerStart.description, /no limit on workers/i);
+  assert.match(publicTools.workerStart.description, /active workers are limited/i);
   assert.doesNotMatch(
     publicTools.workerStart.description,
     /agent-browser|coding_session_start|sandboxed shell|unsandboxed shell/,

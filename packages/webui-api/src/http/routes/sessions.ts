@@ -3,7 +3,7 @@ import { Elysia } from "elysia";
 import type { ViewerSessionReader } from "../../ports";
 import { WebUiNotFoundError } from "../errors";
 import {
-  ErrorBodySchema,
+  ErrorResponseSchema,
   SessionDetailResponseSchema,
   SessionParamsSchema,
   SessionQuerySchema,
@@ -14,7 +14,12 @@ export function createSessionRoutes(dependencies: { readonly piSessions: ViewerS
   return new Elysia({ name: "klein-webui-sessions", prefix: "/api" })
     .get("/sessions", async ({ query }) => dependencies.piSessions.list(query), {
       query: SessionQuerySchema,
-      response: { 200: SessionsResponseSchema, 400: ErrorBodySchema, 401: ErrorBodySchema },
+      response: {
+        200: SessionsResponseSchema,
+        400: ErrorResponseSchema,
+        401: ErrorResponseSchema,
+        422: ErrorResponseSchema,
+      },
     })
     .get(
       "/sessions/:sessionId",
@@ -28,9 +33,10 @@ export function createSessionRoutes(dependencies: { readonly piSessions: ViewerS
         query: SessionQuerySchema,
         response: {
           200: SessionDetailResponseSchema,
-          400: ErrorBodySchema,
-          401: ErrorBodySchema,
-          404: ErrorBodySchema,
+          400: ErrorResponseSchema,
+          401: ErrorResponseSchema,
+          404: ErrorResponseSchema,
+          422: ErrorResponseSchema,
         },
       },
     );

@@ -1,4 +1,4 @@
-import type { PiSessionEvent, SessionSummary } from "../../api";
+import type { PiViewerEvent, ViewerSessionSummary } from "@klein/webui-api";
 import { EmptyState, ErrorNotice, LoadingState } from "../../components/feedback";
 import { Stat, StatStrip } from "../../components/stats";
 import { ViewHeader } from "../../components/view-header";
@@ -6,10 +6,10 @@ import { formatCompactTimestamp, sessionLabel, truncateMiddle } from "../../lib/
 import { SessionTimeline } from "./session-timeline";
 
 interface SessionsViewProps {
-  sessions: SessionSummary[];
+  sessions: ViewerSessionSummary[];
   sessionsNextCursor: string | null;
-  selectedSession: SessionSummary | null;
-  events: PiSessionEvent[];
+  selectedSession: ViewerSessionSummary | null;
+  events: PiViewerEvent[];
   nextCursor: string | null;
   loading: boolean;
   loadingMoreSessions: boolean;

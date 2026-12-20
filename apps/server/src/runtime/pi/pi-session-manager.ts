@@ -1,3 +1,4 @@
+import { rm } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import {
@@ -14,6 +15,22 @@ const WORKER_CONTEXT_CUSTOM_TYPE = "klein-worker-inherited-context";
 
 const DEFAULT_AGENT_ROLE: AgentRole = { kind: "conversation" };
 
+export function resolvePiSessionDirectory(
+  agentDir: string,
+  sessionKey: string,
+  role: AgentRole = DEFAULT_AGENT_ROLE,
+): string {
+  return resolve(agentDir, "sessions", role.kind, encodeURIComponent(sessionKey));
+}
+
+export async function deletePiSessionDirectory(
+  agentDir: string,
+  sessionKey: string,
+  role: AgentRole = DEFAULT_AGENT_ROLE,
+): Promise<void> {
+  await rm(resolvePiSessionDirectory(agentDir, sessionKey, role), { recursive: true, force: true });
+}
+
 export function createPiSessionManager(
   agentDir: string,
   sessionKey: string,
@@ -21,7 +38,7 @@ export function createPiSessionManager(
   cwd = process.cwd(),
   role: AgentRole = DEFAULT_AGENT_ROLE,
 ): SessionManager {
-  const sessionDir = resolve(agentDir, "sessions", role.kind, encodeURIComponent(sessionKey));
+  const sessionDir = resolvePiSessionDirectory(agentDir, sessionKey, role);
 
   return sessionMode === "resume"
     ? SessionManager.continueRecent(cwd, sessionDir)
@@ -51,7 +68,7 @@ export function createInheritedPiSessionManager(
   );
   const inheritedMessages = sanitizeInheritedMessages(projectedMessages);
 
-  const sessionDir = resolve(agentDir, "sessions", role.kind, encodeURIComponent(sessionKey));
+  const sessionDir = resolvePiSessionDirectory(agentDir, sessionKey, role);
   const sessionManager = SessionManager.create(cwd, sessionDir, {
     parentSession: sourceSessionFile,
   });

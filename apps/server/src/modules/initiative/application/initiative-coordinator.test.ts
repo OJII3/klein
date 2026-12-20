@@ -6,6 +6,7 @@ import type { WorkerInfo, WorkerStartInput } from "@shared/contracts/worker-cont
 import { DEFAULT_PROACTIVE_PREFERENCES } from "@modules/proactivity/domain/proactive-preference";
 import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
 import type { UserMemory } from "@modules/user-memory/domain/user-memory";
+import { renderUserMemoryForContext } from "@modules/user-memory/application/user-memory-context-renderer";
 import type { AccessScope } from "@shared/kernel/access";
 
 import { createTempDir } from "../../../testing/temp-dir";
@@ -424,12 +425,6 @@ async function createHarness(
       async read() {
         return DEFAULT_PROACTIVE_PREFERENCES;
       },
-      async list() {
-        return [];
-      },
-      async update() {
-        return DEFAULT_PROACTIVE_PREFERENCES;
-      },
     },
     planner: {
       async plan(plannerInput) {
@@ -474,10 +469,11 @@ async function createHarness(
     ownerUserId: "1",
     ...(input.userMemory
       ? {
-          userMemoryStore: {
-            async read() {
-              return input.userMemory;
-            },
+          getUserMemoryContext: async () => {
+            const memory = input.userMemory;
+            return memory === undefined
+              ? undefined
+              : renderUserMemoryForContext(memory, { fullReadHint: false });
           },
         }
       : {}),

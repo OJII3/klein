@@ -9,7 +9,7 @@ import type {
   ProactiveSignalView,
   ProactiveTopicMode,
   ProactiveUrgency,
-} from "../../api";
+} from "@klein/webui-api";
 
 export const SIGNAL_STATUS_LABELS: Readonly<Record<ProactiveSignalStatus, string>> = {
   queued: "Queued",

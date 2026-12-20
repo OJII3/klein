@@ -1,6 +1,6 @@
 import { useMemo, useState } from "preact/hooks";
 
-import type { DailyToolUsagePoint, ToolUsageStat } from "../../api";
+import type { DailyToolUsagePoint, ToolUsageStat } from "@klein/webui-api";
 import { buildSeries, type ChartMode, niceCeil, pickLabelIndices } from "./tool-usage-chart-data";
 
 interface ToolUsageChartProps {

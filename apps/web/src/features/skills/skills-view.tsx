@@ -1,6 +1,11 @@
 import { useCallback, useLayoutEffect, useState } from "preact/hooks";
 
-import type { SkillDiagnostic, SkillFileContent, SkillSummary, SkillsReport } from "../../api";
+import type {
+  SkillDiagnostic,
+  SkillFileContent,
+  SkillSummary,
+  SkillsReport,
+} from "@klein/webui-api";
 import { EmptyState, ErrorNotice, LoadingState } from "../../components/feedback";
 import { Stat, StatStrip } from "../../components/stats";
 import { ViewHeader } from "../../components/view-header";

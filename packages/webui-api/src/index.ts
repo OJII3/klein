@@ -1,3 +1,4 @@
+export * from "./contract/error";
 export * from "./contract/location";
 export * from "./contract/memory";
 export * from "./contract/proactivity";
@@ -5,6 +6,7 @@ export * from "./contract/server";
 export * from "./contract/skills";
 export * from "./contract/tool-usage";
 export * from "./contract/viewer";
+export * from "./defaults";
 export * from "./dependencies";
 export * from "./http/errors";
 export * from "./http/schemas";

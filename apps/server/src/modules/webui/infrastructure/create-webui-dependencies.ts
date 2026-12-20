@@ -1,6 +1,6 @@
 import type { LocationStore, WebUiDependencies, WebUiLogger } from "@klein/webui-api";
 
-import type { SkillAudienceCapabilities } from "@runtime/pi/skill-availability";
+import type { SkillAudienceCapabilities } from "@shared/contracts/skill-availability";
 
 import type { ChannelNameSource } from "../ports/channel-name-source";
 import type { GuildNameSource } from "../ports/guild-name-source";

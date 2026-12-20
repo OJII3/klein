@@ -10,7 +10,7 @@ import type {
 } from "@modules/discord/domain/discord-access-policy";
 import type { DiscordDmAccessRequest } from "@modules/discord/domain/discord-dm-access-request";
 import type { DiscordMessage } from "@modules/discord/domain/discord-message";
-import type { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
+import type { DiscordOperatingStatus } from "./discord-operating-lifecycle";
 import type { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type { SharedMemoryConversation } from "@modules/shared-memory/ports/shared-memory-conversation";
@@ -63,7 +63,7 @@ export interface AgentCoordinatorDependencies {
   readonly logger: Logger;
   readonly sharedMemoryCoordinator?: SharedMemoryConversation;
   readonly proactive?: ProactiveDeliveryOperations;
-  readonly operatingState: DiscordOperatingState;
+  readonly operatingState: Pick<DiscordOperatingStatus, "isActive">;
   readonly scheduledTaskStore?: ScheduledTaskStore;
   readonly userMemoryCoordinator?: UserMemoryObserver;
   readonly userMemoryStore?: Pick<UserMemoryStore, "read">;

@@ -1,4 +1,4 @@
-import type { ProactivePreferences } from "@modules/proactivity/domain/proactive-preference";
+import type { ProactivePreferences } from "@shared/contracts/proactive-preferences";
 import type { AccessScope } from "@shared/kernel/access";
 
 import type { InitiativeGoal, InitiativeGoalProposal } from "../domain/initiative-goal";

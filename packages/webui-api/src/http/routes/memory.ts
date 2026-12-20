@@ -9,7 +9,7 @@ import type {
 import { WebUiMethodNotAllowedError, WebUiNotFoundError } from "../errors";
 import {
   DeletedResponseSchema,
-  ErrorBodySchema,
+  ErrorResponseSchema,
   MemoryGuildDeleteBodySchema,
   MemoryGuildFileBodySchema,
   MemoryGuildParamsSchema,
@@ -30,10 +30,11 @@ export interface MemoryRoutesDependencies {
 const guildParams = { params: MemoryGuildParamsSchema } as const;
 const userParams = { params: MemoryUserParamsSchema } as const;
 const errorResponses = {
-  400: ErrorBodySchema,
-  401: ErrorBodySchema,
-  404: ErrorBodySchema,
-  405: ErrorBodySchema,
+  400: ErrorResponseSchema,
+  401: ErrorResponseSchema,
+  404: ErrorResponseSchema,
+  405: ErrorResponseSchema,
+  422: ErrorResponseSchema,
 } as const;
 
 export function createMemoryRoutes(dependencies: MemoryRoutesDependencies) {
@@ -50,7 +51,7 @@ export function createMemoryRoutes(dependencies: MemoryRoutesDependencies) {
           users,
         };
       },
-      { response: { 200: MemoryScopesResponseSchema, 401: ErrorBodySchema } },
+      { response: { 200: MemoryScopesResponseSchema, 401: ErrorResponseSchema } },
     )
     .get(
       "/memory/user/:userId",
