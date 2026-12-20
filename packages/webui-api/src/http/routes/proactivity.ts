@@ -1,7 +1,7 @@
 import { Elysia } from "elysia";
 
 import type { ProactivityReader } from "../../ports";
-import { ErrorBodySchema, ProactivityReportSchema } from "../schemas";
+import { ErrorResponseSchema, ProactivityReportSchema } from "../schemas";
 
 export function createProactivityRoutes(dependencies: {
   readonly proactivity?: ProactivityReader;
@@ -21,6 +21,6 @@ export function createProactivityRoutes(dependencies: {
       }
       return { enabled: true, ...(await dependencies.proactivity.read()) };
     },
-    { response: { 200: ProactivityReportSchema, 401: ErrorBodySchema } },
+    { response: { 200: ProactivityReportSchema, 401: ErrorResponseSchema } },
   );
 }

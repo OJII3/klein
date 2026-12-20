@@ -115,6 +115,40 @@ test("advertises the given skill directories and drops the excluded skills", asy
   assert.doesNotMatch(transcript, /coding-task/);
 });
 
+test("ignores project Pi settings when creating a standalone session", async () => {
+  await using temp = await createTempDir("klein-pi-standalone-settings-");
+  const workspace = join(temp.path, "workspace");
+  const agentDir = join(temp.path, "agent");
+  await mkdir(agentDir, { recursive: true });
+  await mkdir(join(workspace, ".pi"), { recursive: true });
+  await writeFile(
+    join(workspace, ".pi", "settings.json"),
+    JSON.stringify({ httpIdleTimeoutMs: "invalid" }),
+    "utf8",
+  );
+  const provider = fauxProvider({ tokensPerSecond: 100_000 });
+  const modelRuntime = await ModelRuntime.create({
+    credentials: new InMemoryCredentialStore(),
+    modelsPath: null,
+    refreshOnCreate: false,
+  });
+  modelRuntime.registerNativeProvider(provider.provider);
+  const runner = new PiStandaloneSessionRunner({ agentDir, logger, modelRuntime });
+  const session = await runner.createSession({
+    cwd: workspace,
+    model: provider.getModel(),
+    sessionId: "settings-parity",
+    toolNames: ["read"],
+    tools: [],
+  });
+
+  try {
+    await session.prompt("hello");
+  } finally {
+    session.dispose();
+  }
+});
+
 test("sends the session header for a one-shot completion", async () => {
   const message = assistantMessage();
   let receivedModel: Model<Api> | undefined;

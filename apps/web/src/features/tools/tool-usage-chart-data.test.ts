@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { DailyToolUsagePoint, ToolUsageStat } from "../../api";
+import type { DailyToolUsagePoint, ToolUsageStat } from "@klein/webui-api";
 import { buildSeries, niceCeil, pickLabelIndices } from "./tool-usage-chart-data";
 
 const daily: DailyToolUsagePoint[] = [

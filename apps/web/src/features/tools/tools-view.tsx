@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 
-import type { ToolUsageReport, ToolUsageScope } from "../../api";
+import type { ToolUsageReport, ToolUsageScope } from "@klein/webui-api";
 import { EmptyState, ErrorNotice, LoadingState } from "../../components/feedback";
 import { Stat, StatStrip } from "../../components/stats";
 import { ViewHeader } from "../../components/view-header";

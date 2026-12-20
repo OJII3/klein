@@ -21,6 +21,7 @@ import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-sign
 import { FileFollowUpStore } from "@modules/proactivity/infrastructure/file-follow-up-store";
 import { FileProactivePreferenceStore } from "@modules/proactivity/infrastructure/file-proactive-preference-store";
 import { FileProactiveSignalStore } from "@modules/proactivity/infrastructure/file-proactive-signal-store";
+import { ScheduledTaskWatcherLookup } from "@modules/proactivity/infrastructure/scheduled-task-watcher-lookup";
 import { MemoryInbox } from "../testing/memory-inbox";
 import { createTempDir } from "../testing/temp-dir";
 import { parseAccessScope } from "@shared/kernel/access";
@@ -77,11 +78,12 @@ async function withIntegration(
   await using temp = await createTempDir("klein-proactivity-integration-");
   const signalStore = new FileProactiveSignalStore(join(temp.path, "signals"));
   const followUpStore = new FileFollowUpStore(join(temp.path, "follow-ups"));
+  const scheduledTaskStore = new InMemoryScheduledTaskStore();
   const proactive = new ProactiveCoordinator({
     preferenceStore: new FileProactivePreferenceStore(join(temp.path, "preferences")),
     followUpStore,
     signalStore,
-    scheduledTaskStore: new InMemoryScheduledTaskStore(),
+    watcherLookup: new ScheduledTaskWatcherLookup(scheduledTaskStore),
     workers: {
       list() {
         return [];

@@ -8,16 +8,16 @@ import { fileURLToPath } from "node:url";
  * falls back to an unrelated package version. pi.dev rejects unknown versions with
  * 404, so point pi at the bundled metadata directory (or installed package in dev).
  */
-export function configurePiPackageDir(): void {
-  if (process.env.PI_PACKAGE_DIR) return;
+export function configurePiPackageDir(environment: NodeJS.ProcessEnv = process.env): void {
+  if (environment.PI_PACKAGE_DIR) return;
   const bundledPackageDir = resolve(dirname(fileURLToPath(import.meta.url)), "pi-package");
   if (existsSync(resolve(bundledPackageDir, "package.json"))) {
-    process.env.PI_PACKAGE_DIR = bundledPackageDir;
+    environment.PI_PACKAGE_DIR = bundledPackageDir;
     return;
   }
   try {
     const require = createRequire(import.meta.url);
-    process.env.PI_PACKAGE_DIR = dirname(
+    environment.PI_PACKAGE_DIR = dirname(
       require.resolve("@earendil-works/pi-coding-agent/package.json"),
     );
   } catch {

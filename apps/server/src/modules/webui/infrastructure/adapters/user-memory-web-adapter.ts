@@ -5,6 +5,7 @@ import type {
   UserMemorySummary as ContractUserMemorySummary,
 } from "@klein/webui-api";
 
+import type { UserMemory as SourceUserMemory } from "@modules/user-memory/domain/user-memory";
 import type {
   UserMemoryEditor as SourceUserMemoryEditor,
   UserMemoryReader as SourceUserMemoryReader,
@@ -34,21 +35,7 @@ export function createUserMemoryWebAdapter(
   };
 }
 
-function toContractUserMemory(memory: {
-  readonly discordId: string;
-  readonly displayName: string;
-  readonly nickname?: string;
-  readonly firstName?: string;
-  readonly lastName?: string;
-  readonly summary: string;
-  readonly impression: number;
-  readonly updatedAt: string;
-  readonly facts: string;
-  readonly history: string;
-  readonly inCommon: string;
-  readonly strengthening: string;
-  readonly recent: string;
-}): ContractUserMemory {
+function toContractUserMemory(memory: SourceUserMemory): ContractUserMemory {
   return {
     discordId: memory.discordId,
     displayName: memory.displayName,

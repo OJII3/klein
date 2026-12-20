@@ -76,6 +76,8 @@ function isWorkerResult(value: unknown): value is WorkerResult {
   if (!isRecord(value)) return false;
   return (
     typeof value.workerId === "string" &&
+    (value.resultId === undefined ||
+      (typeof value.resultId === "string" && value.resultId.length > 0)) &&
     (value.status === "completed" || value.status === "failed") &&
     typeof value.text === "string" &&
     (value.error === undefined || typeof value.error === "string")

@@ -1,4 +1,4 @@
-import type { SkillSummary } from "../../api";
+import type { SkillSummary } from "@klein/webui-api";
 import { fileCountLabel, groupKeyFor, SKILL_GROUPS } from "./skill-labels";
 
 export function SkillList({

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, readdir, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -10,7 +10,7 @@ import {
   type DiscordConversationKey,
 } from "@shared/contracts/discord-conversation-key";
 import { isRecord, parseJson } from "@shared/kernel/type-guards";
-import { ConversationInbox, type NewInboxItem } from "./conversation-inbox";
+import { ConversationInbox, type InboxItemStatus, type NewInboxItem } from "./conversation-inbox";
 import { createTempDir } from "../testing/temp-dir";
 
 const channelA: DiscordConversationKey = { kind: "discord", channelId: "channel-a" };
@@ -59,17 +59,48 @@ function getItemPath(
   stateDir: string,
   conversationKey: DiscordConversationKey,
   id: string,
+  statusDirectory: "pending" | "claimed" | "completed" = "pending",
 ): string {
   return join(
     getConversationDirectory(stateDir, conversationKey),
+    statusDirectory,
     `${encodeURIComponent(id)}.json`,
   );
+}
+
+async function fileExists(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function readStoredItem(path: string): Promise<Record<string, unknown>> {
   const value: unknown = parseJson(await readFile(path, "utf8"));
   if (!isRecord(value)) throw new Error("stored item is not an object");
   return value;
+}
+
+async function writeLegacyItem(
+  directory: string,
+  item: NewInboxItem,
+  status: InboxItemStatus,
+): Promise<string> {
+  const path = join(directory, `${encodeURIComponent(item.id)}.json`);
+  await writeFile(
+    path,
+    JSON.stringify({
+      ...item,
+      status,
+      attempts: status === "pending" ? 0 : 1,
+      ...(status === "claimed" ? { claimedAt: "2026-11-25T00:00:01.000Z" } : {}),
+      ...(status === "pending" ? {} : { finishedAt: "2026-11-25T00:00:02.000Z" }),
+    }),
+    "utf8",
+  );
+  return path;
 }
 
 test("enqueue writes a pending item and ignores a duplicate id", async () => {
@@ -95,7 +126,7 @@ test("enqueue writes a pending item and ignores a duplicate id", async () => {
     false,
   );
   assert.equal(await readFile(path, "utf8"), original);
-  assert.deepEqual(await readdir(getConversationDirectory(temp.path, channelA)), [
+  assert.deepEqual(await readdir(join(getConversationDirectory(temp.path, channelA), "pending")), [
     "message-1.json",
   ]);
 
@@ -132,7 +163,7 @@ test("claimNext increments attempts and finish persists the terminal status", as
 
   await store.finish(claimed, "failed", "send failed");
 
-  const stored = await readStoredItem(getItemPath(temp.path, channelA, "message-1"));
+  const stored = await readStoredItem(getItemPath(temp.path, channelA, "message-1", "completed"));
   assert.equal(stored.status, "failed");
   assert.equal(stored.attempts, 1);
   assert.equal(stored.error, "send failed");
@@ -150,10 +181,17 @@ test("recoverClaims returns claimed items to pending and keeps attempts", async 
   assert.ok(await store.claimNext(channelA));
   assert.ok(await store.claimNext(channelA));
 
+  for (const id of ["first", "second"]) {
+    const claimedStored = await readStoredItem(getItemPath(temp.path, channelA, id, "claimed"));
+    assert.equal(claimedStored.status, "claimed");
+    assert.equal(claimedStored.attempts, 1);
+    assert.equal(typeof claimedStored.claimedAt, "string");
+  }
+
   assert.equal(await store.recoverClaims(), 2);
 
   for (const id of ["first", "second"]) {
-    const stored = await readStoredItem(getItemPath(temp.path, channelA, id));
+    const stored = await readStoredItem(getItemPath(temp.path, channelA, id, "pending"));
     assert.equal(stored.status, "pending");
     assert.equal(stored.attempts, 1);
     assert.equal(stored.claimedAt, undefined);
@@ -257,8 +295,10 @@ test("moves malformed items to corrupt/ while loading valid siblings", async () 
   assert.equal(await store.claimNext(channelA), undefined);
   assert.equal(await store.claimNext(channelB), undefined);
 
-  assert.deepEqual((await readdir(directory)).toSorted(), ["corrupt", "valid.json"]);
+  assert.deepEqual((await readdir(directory)).toSorted(), ["claimed", "corrupt", "pending"]);
   assert.equal((await readdir(join(directory, "corrupt"))).length, 2);
+  assert.deepEqual(await readdir(join(directory, "claimed")), ["valid.json"]);
+  assert.deepEqual(await readdir(join(directory, "pending")), []);
   assert.deepEqual(await readdir(otherDirectory), ["corrupt"]);
   assert.equal((await readdir(join(otherDirectory, "corrupt"))).length, 1);
 });
@@ -290,4 +330,135 @@ test("treats a missing inbox directory as empty", async () => {
   assert.deepEqual(await store.listPendingConversations(), []);
   assert.equal(await store.claimNext(channelA), undefined);
   assert.equal(await store.recoverClaims(), 0);
+});
+
+test("prunes completed items to bound disk growth while keeping recent deduplication", async () => {
+  await using temp = await createTempDir("klein-conversation-inbox-");
+  const store = new ConversationInbox(temp.path, { maxCompletedItemsPerConversation: 2 });
+
+  for (const [index, id] of ["old", "middle", "new"].entries()) {
+    assert.equal(
+      await store.enqueue(createDiscordItem(id, `2026-11-25T00:00:0${index}.000Z`)),
+      true,
+    );
+    const claimed = await store.claimNext(channelA);
+    assert.equal(claimed?.id, id);
+    assert.ok(claimed);
+    await store.finish(claimed, "done");
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 5);
+    });
+  }
+
+  const completedDirectory = join(getConversationDirectory(temp.path, channelA), "completed");
+  const completed = (await readdir(completedDirectory)).toSorted();
+  assert.deepEqual(completed, ["middle.json", "new.json"]);
+  assert.equal(await fileExists(getItemPath(temp.path, channelA, "old", "completed")), false);
+
+  assert.equal(await store.enqueue(createDiscordItem("old", "2026-11-25T00:01:00.000Z")), true);
+  assert.equal(await store.enqueue(createDiscordItem("new", "2026-11-25T00:01:01.000Z")), false);
+});
+
+test("recovers claimed work across restart and lists only conversations with pending items", async () => {
+  await using temp = await createTempDir("klein-conversation-inbox-");
+  const first = new ConversationInbox(temp.path);
+
+  await first.enqueue(createDiscordItem("a-done", "2026-11-25T00:00:00.000Z", channelA));
+  await first.enqueue(createDiscordItem("a-claimed", "2026-11-25T00:00:01.000Z", channelA));
+  await first.enqueue(createDiscordItem("a-pending", "2026-11-25T00:00:02.000Z", channelA));
+  await first.enqueue(createDiscordItem("b-pending", "2026-11-25T00:00:03.000Z", channelB));
+
+  const done = await first.claimNext(channelA);
+  assert.equal(done?.id, "a-done");
+  assert.ok(done);
+  await first.finish(done, "done");
+
+  const claimed = await first.claimNext(channelA);
+  assert.equal(claimed?.id, "a-claimed");
+  assert.ok(claimed);
+
+  const restarted = new ConversationInbox(temp.path);
+  assert.deepEqual(await restarted.listPendingConversations(), [channelA, channelB]);
+
+  assert.equal(await restarted.recoverClaims(), 1);
+  assert.deepEqual(await restarted.listPendingConversations(), [channelA, channelB]);
+
+  const recovered = await restarted.claimNext(channelA);
+  assert.equal(recovered?.id, "a-claimed");
+  assert.equal(recovered?.attempts, 2);
+  assert.ok(recovered);
+  await restarted.finish(recovered, "done");
+
+  assert.deepEqual(await restarted.listPendingConversations(), [channelA, channelB]);
+  const next = await restarted.claimNext(channelA);
+  assert.equal(next?.id, "a-pending");
+  assert.ok(next);
+  await restarted.finish(next, "done");
+  assert.deepEqual(await restarted.listPendingConversations(), [channelB]);
+});
+
+test("migrates legacy items safely across concurrent inbox operations", async () => {
+  await using temp = await createTempDir("klein-conversation-inbox-");
+  const directory = getConversationDirectory(temp.path, channelA);
+  await mkdir(directory, { recursive: true });
+  const legacyIds = ["legacy-1", "legacy-2", "legacy-3"];
+  for (const [index, id] of legacyIds.entries()) {
+    await writeLegacyItem(
+      directory,
+      createDiscordItem(id, `2026-11-25T00:00:0${index}.000Z`),
+      "pending",
+    );
+  }
+
+  const first = new ConversationInbox(temp.path);
+  const second = new ConversationInbox(temp.path);
+  const claimFirstPromise = first.claimNext(channelA);
+  const claimSecondPromise = second.claimNext(channelA);
+  const enqueuePromise = first.enqueue(createDiscordItem("new", "2026-11-25T00:00:09.000Z"));
+  await Promise.all([
+    ...Array.from({ length: 8 }, (_, index) =>
+      (index % 2 === 0 ? first : second).listPendingConversations(),
+    ),
+    claimFirstPromise,
+    claimSecondPromise,
+    enqueuePromise,
+  ]);
+
+  const claimed = (await Promise.all([claimFirstPromise, claimSecondPromise])).filter(
+    (item) => item !== undefined,
+  );
+  assert.equal(claimed.length, 2);
+  assert.notEqual(claimed[0]?.id, claimed[1]?.id);
+  assert.equal(await enqueuePromise, true);
+
+  const rootFiles = (await readdir(directory)).filter((name) => name.endsWith(".json"));
+  assert.deepEqual(rootFiles, []);
+  assert.equal((await readdir(join(directory, "claimed"))).length, 2);
+  assert.equal((await readdir(join(directory, "pending"))).length, 2);
+});
+
+test("prunes a legacy completed backlog after migration without a new finish", async () => {
+  await using temp = await createTempDir("klein-conversation-inbox-");
+  const directory = getConversationDirectory(temp.path, channelA);
+  await mkdir(directory, { recursive: true });
+  for (const [index, id] of ["old", "middle", "new"].entries()) {
+    const path = await writeLegacyItem(
+      directory,
+      createDiscordItem(id, `2026-11-25T00:00:0${index}.000Z`),
+      "done",
+    );
+    const timestamp = new Date(Date.UTC(2026, 0, index + 1));
+    await utimes(path, timestamp, timestamp);
+  }
+
+  const store = new ConversationInbox(temp.path, { maxCompletedItemsPerConversation: 2 });
+  assert.deepEqual(await store.listPendingConversations(), []);
+
+  const completedDirectory = join(directory, "completed");
+  assert.deepEqual((await readdir(completedDirectory)).toSorted(), ["middle.json", "new.json"]);
+  assert.equal(await fileExists(getItemPath(temp.path, channelA, "old", "completed")), false);
+  assert.deepEqual(
+    (await readdir(directory)).filter((name) => name.endsWith(".json")),
+    [],
+  );
 });

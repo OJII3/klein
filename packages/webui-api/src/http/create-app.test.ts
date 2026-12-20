@@ -10,17 +10,26 @@ test("returns a unified error body for validation and not-found failures", async
 
   const invalid = await app.handle(new Request("http://localhost/api/tools?days=0"));
   assert.equal(invalid.status, 422);
-  assert.match(JSON.stringify(await invalid.json()), /greater or equal/u);
+  const invalidBody = assertRecord(await invalid.json());
+  assert.equal(invalidBody.status, 422);
+  assert.equal(invalidBody.code, "validation_failed");
+  assert.match(String(invalidBody.message), /greater or equal/u);
 
   const fractional = await app.handle(new Request("http://localhost/api/tools?days=7.5"));
-  assert.equal(fractional.status, 400);
+  assert.equal(fractional.status, 422);
   assert.deepEqual(await fractional.json(), {
-    error: "days must be an integer between 1 and 365",
+    status: 422,
+    code: "validation_failed",
+    message: "days must be an integer between 1 and 365",
   });
 
   const missing = await app.handle(new Request("http://localhost/api/nope"));
   assert.equal(missing.status, 404);
-  assert.deepEqual(await missing.json(), { error: "Not found" });
+  assert.deepEqual(await missing.json(), {
+    status: 404,
+    code: "not_found",
+    message: "Not found",
+  });
 });
 
 test("maps typed bad-request errors from readers to 400 without string matching", async () => {
@@ -36,7 +45,11 @@ test("maps typed bad-request errors from readers to 400 without string matching"
 
   const response = await app.handle(new Request("http://localhost/api/logs?cursor=bad"));
   assert.equal(response.status, 400);
-  assert.deepEqual(await response.json(), { error: "Invalid log cursor" });
+  assert.deepEqual(await response.json(), {
+    status: 400,
+    code: "bad_request",
+    message: "Invalid log cursor",
+  });
 });
 
 test("hides unknown reader failures behind a 500 error body", async () => {
@@ -52,7 +65,11 @@ test("hides unknown reader failures behind a 500 error body", async () => {
 
   const response = await app.handle(new Request("http://localhost/api/logs"));
   assert.equal(response.status, 500);
-  assert.deepEqual(await response.json(), { error: "Internal server error" });
+  assert.deepEqual(await response.json(), {
+    status: 500,
+    code: "internal_error",
+    message: "Internal server error",
+  });
 });
 
 test("maps response validation failures to a logged 500", async () => {
@@ -83,7 +100,11 @@ test("maps response validation failures to a logged 500", async () => {
 
   const response = await app.handle(new Request("http://localhost/api/tools"));
   assert.equal(response.status, 500);
-  assert.deepEqual(await response.json(), { error: "Internal server error" });
+  assert.deepEqual(await response.json(), {
+    status: 500,
+    code: "internal_error",
+    message: "Internal server error",
+  });
   assert.equal(logged, 1);
 });
 
@@ -168,7 +189,11 @@ test("rejects /api requests when the authorizer denies access", async () => {
 
   const response = await app.handle(new Request("http://localhost/api/health"));
   assert.equal(response.status, 401);
-  assert.deepEqual(await response.json(), { error: "Unauthorized" });
+  assert.deepEqual(await response.json(), {
+    status: 401,
+    code: "unauthorized",
+    message: "Unauthorized",
+  });
 });
 
 function isRecord(value: unknown): value is Record<string, unknown> {

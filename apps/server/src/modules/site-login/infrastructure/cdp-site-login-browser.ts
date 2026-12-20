@@ -23,6 +23,7 @@ const SUBMIT_LOAD_TIMEOUT_MS = 5_000;
 
 export interface CdpSiteLoginBrowserOptions {
   readonly environment: Readonly<Record<string, string>>;
+  readonly hostEnvironment?: Readonly<Record<string, string | undefined>>;
 }
 
 export class CdpSiteLoginBrowser implements SiteLoginBrowser {
@@ -399,7 +400,7 @@ class CdpConnection {
 }
 
 async function resolveCdpUrl(options: CdpSiteLoginBrowserOptions): Promise<string> {
-  const environment = { ...process.env, ...options.environment };
+  const environment = { ...(options.hostEnvironment ?? process.env), ...options.environment };
 
   const existing = await runAgentBrowser(["get", "cdp-url"], environment);
   const existingUrl = existing.code === 0 ? extractCdpUrl(existing.stdout) : undefined;

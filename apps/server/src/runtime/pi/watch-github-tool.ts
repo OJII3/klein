@@ -18,6 +18,7 @@ export type GitHubFetch = (input: string, init: RequestInit) => Promise<Response
 export interface WatchGitHubApiToolOptions {
   readonly fetchImpl?: GitHubFetch;
   readonly resolveToken?: (signal?: AbortSignal) => Promise<string | undefined>;
+  readonly environment?: Readonly<Record<string, string | undefined>>;
   readonly maxResponseBytes?: number;
   readonly tokenCacheTtlMs?: number;
   readonly now?: () => number;
@@ -62,7 +63,9 @@ const githubApiOutputSchema: CodemodeJsonSchema = {
 
 export function createWatchGitHubApiTool(options: WatchGitHubApiToolOptions = {}): WatchTool {
   const fetchImpl = options.fetchImpl ?? fetch;
-  const resolveToken = options.resolveToken ?? resolveHostGitHubToken;
+  const environment = options.environment ?? process.env;
+  const resolveToken =
+    options.resolveToken ?? ((signal?: AbortSignal) => resolveHostGitHubToken(environment, signal));
   const maxResponseBytes = options.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
   const tokenCacheTtlMs = options.tokenCacheTtlMs ?? TOKEN_CACHE_TTL_MS;
   const now = options.now ?? Date.now;
@@ -326,8 +329,11 @@ function extractGitHubErrorMessage(body: string): string {
 }
 
 // External: fall back to `gh auth token` so owner watches reuse host gh credentials without storing a separate secret.
-async function resolveHostGitHubToken(signal?: AbortSignal): Promise<string | undefined> {
-  const envToken = process.env.GITHUB_TOKEN?.trim() || process.env.GH_TOKEN?.trim();
+async function resolveHostGitHubToken(
+  environment: Readonly<Record<string, string | undefined>>,
+  signal?: AbortSignal,
+): Promise<string | undefined> {
+  const envToken = environment.GITHUB_TOKEN?.trim() || environment.GH_TOKEN?.trim() || undefined;
   if (envToken) return envToken;
   return readGhCliToken(signal);
 }

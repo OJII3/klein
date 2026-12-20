@@ -1,4 +1,3 @@
-import type { WatchTask } from "@modules/scheduling/domain/scheduled-task";
 import type { AccessScope } from "@shared/kernel/access";
 
 import type { FollowUp, FollowUpWatcher } from "../domain/follow-up";
@@ -14,8 +13,17 @@ export interface ProactiveContext {
   readonly pendingSignalsToSurface?: readonly ProactiveSignal[];
 }
 
+export interface ProactiveWatchSubject {
+  readonly id: string;
+  readonly channelId: string;
+  readonly accessScope: AccessScope;
+  readonly name: string;
+  readonly message: string;
+  readonly priority?: "normal" | "urgent";
+}
+
 export interface WatchSignalInput {
-  readonly watch: WatchTask;
+  readonly watch: ProactiveWatchSubject;
   readonly output: string;
   readonly now: number;
 }

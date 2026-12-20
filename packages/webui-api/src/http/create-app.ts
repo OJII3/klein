@@ -2,6 +2,7 @@ import { Elysia } from "elysia";
 
 import type { WebUiAppOptions, WebUiDependencies } from "../dependencies";
 import { WebUiHttpError, WebUiUnauthorizedError } from "./errors";
+import type { ErrorResponse } from "./schemas";
 import { createDiscoveryRoutes } from "./routes/discovery";
 import { createHealthRoutes } from "./routes/health";
 import { createLocationRoutes } from "./routes/location";
@@ -23,22 +24,22 @@ export function createWebUiApp(dependencies: WebUiDependencies, options: WebUiAp
       if (await options.authorizeRequest(request)) return;
       throw new WebUiUnauthorizedError();
     })
-    .onError(({ code, error, request, set }) => {
+    .onError(({ code, error, request, set }): ErrorResponse => {
       if (error instanceof WebUiHttpError) {
         set.status = error.status;
-        return { error: error.message };
+        return { status: error.status, code: error.code, message: error.message };
       }
       if (code === "VALIDATION" && !isResponseValidationError(error)) {
         set.status = 422;
-        return { error: validationMessage(error) };
+        return { status: 422, code: "validation_failed", message: validationMessage(error) };
       }
       if (code === "PARSE") {
         set.status = 400;
-        return { error: "Invalid request body" };
+        return { status: 400, code: "invalid_body", message: "Invalid request body" };
       }
       if (code === "NOT_FOUND") {
         set.status = 404;
-        return { error: "Not found" };
+        return { status: 404, code: "not_found", message: "Not found" };
       }
       dependencies.logger?.error(
         {
@@ -50,7 +51,7 @@ export function createWebUiApp(dependencies: WebUiDependencies, options: WebUiAp
         "Web UI request failed",
       );
       set.status = 500;
-      return { error: "Internal server error" };
+      return { status: 500, code: "internal_error", message: "Internal server error" };
     })
     .use(createHealthRoutes(dependencies))
     .use(createDiscoveryRoutes(dependencies))

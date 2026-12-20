@@ -22,6 +22,7 @@ import type { SharedMemoryConfig } from "@modules/shared-memory/application/shar
 import type { ResolvedInitiativeConfig } from "@modules/initiative/application/initiative-config";
 import type { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import type { resolveVoiceChatConfig } from "@modules/discord/application/voice-chat-config";
+import type { BrowserDisplay } from "@runtime/browser/display";
 
 export type PiModelRuntime = Awaited<ReturnType<typeof createPiModelRuntime>>;
 export type PiAgentFactory = ReturnType<typeof createPiAgentFactory>;
@@ -40,8 +41,10 @@ export interface ModelRuntimeDependencies {
   readonly initiativeConfig: ResolvedInitiativeConfig;
   readonly discordAccessPolicy: ReturnType<typeof createDiscordAccessPolicy>;
   readonly ownerUserId: string | undefined;
+  readonly environment: Readonly<Record<string, string | undefined>>;
   readonly taskCoordinator: TaskCoordinator;
   readonly watchToolCatalog: WatchToolCatalog;
+  readonly resolveBrowserDisplay: () => Promise<BrowserDisplay>;
 }
 
 export async function createModelRuntime(dependencies: ModelRuntimeDependencies) {
@@ -59,8 +62,10 @@ export async function createModelRuntime(dependencies: ModelRuntimeDependencies)
     initiativeConfig,
     discordAccessPolicy,
     ownerUserId,
+    environment,
     taskCoordinator,
     watchToolCatalog,
+    resolveBrowserDisplay,
   } = dependencies;
 
   const modelRuntime = await createPiModelRuntime(agentDir);
@@ -182,7 +187,9 @@ export async function createModelRuntime(dependencies: ModelRuntimeDependencies)
     modelRuntime,
     sessionMode,
     permissions,
+    environment,
     watchToolCatalog,
+    resolveBrowserDisplay,
     onSessionCreated: (session, context) =>
       context.role.kind === "conversation"
         ? evalFeedbackObserver.observeSession(session, context)
@@ -199,6 +206,8 @@ export async function createModelRuntime(dependencies: ModelRuntimeDependencies)
         modelRuntime,
         sessionMode,
         permissions,
+        environment,
+        resolveBrowserDisplay,
       })
     : piAgentFactory;
 

@@ -49,7 +49,11 @@ test("serves client-side routes without enumerating views on the server", async 
 
   const missingApi = await app.handle(new Request("http://localhost/api/nope"));
   assert.equal(missingApi.status, 404);
-  assert.deepEqual(await missingApi.json(), { error: "Not found" });
+  assert.deepEqual(await missingApi.json(), {
+    status: 404,
+    code: "not_found",
+    message: "Not found",
+  });
 
   const missingAsset = await app.handle(new Request("http://localhost/assets/nope.js"));
   assert.equal(missingAsset.status, 404);

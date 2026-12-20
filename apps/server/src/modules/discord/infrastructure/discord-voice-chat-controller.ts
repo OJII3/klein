@@ -5,6 +5,7 @@ import type { AsrClient } from "@modules/asr/ports/asr-client";
 import type { TextToSpeech } from "@modules/tts/ports/text-to-speech";
 
 import type { DiscordAccessPolicy } from "../domain/discord-access-policy";
+import type { VoiceActivityDetector } from "../ports/voice-activity-detector";
 import type {
   VoiceChatConversation,
   VoiceChatConversationFactory,
@@ -66,6 +67,7 @@ export interface DiscordVoiceChatControllerOptions {
   readonly language: string;
   readonly conversationFactory: VoiceChatConversationFactory;
   readonly createSession?: (options: DiscordVoiceCaptureSessionOptions) => VoiceCaptureSession;
+  readonly createVad?: () => Promise<VoiceActivityDetector>;
   readonly tts?: TextToSpeech;
 }
 
@@ -195,6 +197,7 @@ export class DiscordVoiceChatController {
       session = createSession({
         adapterCreator: guild.voiceAdapterCreator,
         asr: this.options.asr,
+        ...(this.options.createVad ? { createVad: this.options.createVad } : {}),
         guildId,
         language: this.options.language,
         logger: this.logger,

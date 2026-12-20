@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
-import {
-  getSession,
-  listSessions,
-  type PiSessionEvent,
-  type SessionQuery,
-  type SessionSummary,
-} from "../api";
+import type { PiViewerEvent, ViewerSessionSummary } from "@klein/webui-api";
+
+import { getSession, listSessions } from "../api";
 import { errorText } from "../lib/error-text";
 import { usePolling } from "./use-polling";
+import { isAbortError, useRequestGate } from "./use-request";
 
 interface UseSessionsOptions {
   active: boolean;
@@ -17,52 +14,78 @@ interface UseSessionsOptions {
 }
 
 export function useSessions({ active, onUpdated, selectedSessionId }: UseSessionsOptions) {
-  const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [sessions, setSessions] = useState<ViewerSessionSummary[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [sessionsLoadingMore, setSessionsLoadingMore] = useState(false);
   const [sessionsError, setSessionsError] = useState<string | null>(null);
   const [sessionsNextCursor, setSessionsNextCursor] = useState<string | null>(null);
-  const [selectedSession, setSelectedSession] = useState<SessionSummary | null>(null);
-  const [events, setEvents] = useState<PiSessionEvent[]>([]);
+  const [selectedSession, setSelectedSession] = useState<ViewerSessionSummary | null>(null);
+  const [events, setEvents] = useState<PiViewerEvent[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailLoadingMore, setDetailLoadingMore] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailReloadKey, setDetailReloadKey] = useState(0);
   const effectiveSessionId = selectedSessionId ?? sessions[0]?.id ?? null;
-  const effectiveSessionIdRef = useRef<string | null>(effectiveSessionId);
+  const loadedPagesRef = useRef(1);
+  const listGate = useRequestGate();
+  const detailGate = useRequestGate();
 
   useEffect(() => {
-    effectiveSessionIdRef.current = effectiveSessionId;
-  }, [effectiveSessionId]);
+    if (!active) listGate.cancel();
+  }, [active, listGate]);
 
-  const load = useCallback(
-    async (query: SessionQuery = {}, append = false) => {
-      if (append) setSessionsLoadingMore(true);
-      else setSessionsLoading(true);
+  const refresh = useCallback(
+    async (signal?: AbortSignal) => {
+      const controller = listGate.begin(signal);
+      const pageCount = Math.max(1, loadedPagesRef.current);
+      setSessionsLoading(true);
+      setSessionsLoadingMore(false);
       setSessionsError(null);
 
       try {
-        const response = await listSessions(query);
-        setSessions((current) => (append ? [...current, ...response.items] : response.items));
-        setSessionsNextCursor(response.nextCursor);
+        const items: ViewerSessionSummary[] = [];
+        let cursor: string | undefined;
+        let nextCursorValue: string | null = null;
+        let fetchedPages = 0;
+        for (let page = 0; page < pageCount; page += 1) {
+          const response = await listSessions(
+            { ...(cursor ? { cursor } : {}), limit: 100 },
+            controller.signal,
+          );
+          fetchedPages += 1;
+          items.push(...response.items);
+          nextCursorValue = response.nextCursor;
+          if (!nextCursorValue) break;
+          cursor = nextCursorValue;
+        }
+        if (!listGate.isCurrent(controller)) return;
+        setSessions(items);
+        setSessionsNextCursor(nextCursorValue);
+        loadedPagesRef.current = Math.max(1, fetchedPages);
         onUpdated();
       } catch (requestError) {
+        if (!listGate.isCurrent(controller) || isAbortError(requestError)) return;
         setSessionsError(errorText(requestError, "Failed to load sessions"));
       } finally {
-        if (append) setSessionsLoadingMore(false);
-        else setSessionsLoading(false);
+        if (listGate.isCurrent(controller)) {
+          setSessionsLoading(false);
+          listGate.finish(controller);
+        }
       }
     },
-    [onUpdated],
+    [listGate, onUpdated],
   );
 
-  usePolling(active, load, 10000);
+  usePolling(active, refresh, 10000);
+
+  const reload = useCallback(() => refresh(), [refresh]);
 
   useEffect(() => {
+    detailGate.cancel();
     if (!active || !effectiveSessionId) return undefined;
 
-    let current = true;
+    const controller = detailGate.begin();
     setDetailLoading(true);
     setDetailLoadingMore(false);
     setDetailError(null);
@@ -71,54 +94,87 @@ export function useSessions({ active, onUpdated, selectedSessionId }: UseSession
 
     void (async () => {
       try {
-        const response = await getSession(effectiveSessionId, { limit: 100 });
-        if (!current) return;
+        const response = await getSession(effectiveSessionId, { limit: 100 }, controller.signal);
+        if (!detailGate.isCurrent(controller)) return;
         setSelectedSession(response.session);
         setEvents(response.items);
         setNextCursor(response.nextCursor);
-      } catch (requestError: unknown) {
-        if (!current) return;
+      } catch (requestError) {
+        if (!detailGate.isCurrent(controller) || isAbortError(requestError)) return;
         setDetailError(errorText(requestError, "Failed to load sessions"));
       } finally {
-        if (current) setDetailLoading(false);
+        if (detailGate.isCurrent(controller)) {
+          setDetailLoading(false);
+          detailGate.finish(controller);
+        }
       }
     })();
 
     return () => {
-      current = false;
+      detailGate.cancel();
     };
-  }, [active, detailReloadKey, effectiveSessionId]);
+  }, [active, detailGate, detailReloadKey, effectiveSessionId]);
 
   const retryDetail = useCallback(() => {
     setDetailReloadKey((key) => key + 1);
   }, []);
 
   const loadMoreSessions = useCallback(() => {
-    if (!sessionsNextCursor || sessionsLoadingMore) return;
-    void load({ cursor: sessionsNextCursor, limit: 100 }, true);
-  }, [load, sessionsLoadingMore, sessionsNextCursor]);
+    if (!sessionsNextCursor || sessionsLoadingMore || sessionsLoading) return;
+    const controller = listGate.begin();
+    setSessionsLoading(false);
+    setSessionsLoadingMore(true);
+    setSessionsError(null);
+    void (async () => {
+      try {
+        const response = await listSessions(
+          { cursor: sessionsNextCursor, limit: 100 },
+          controller.signal,
+        );
+        if (!listGate.isCurrent(controller)) return;
+        setSessions((current) => [...current, ...response.items]);
+        setSessionsNextCursor(response.nextCursor);
+        loadedPagesRef.current += 1;
+        onUpdated();
+      } catch (requestError) {
+        if (!listGate.isCurrent(controller) || isAbortError(requestError)) return;
+        setSessionsError(errorText(requestError, "Failed to load sessions"));
+      } finally {
+        if (listGate.isCurrent(controller)) {
+          setSessionsLoadingMore(false);
+          listGate.finish(controller);
+        }
+      }
+    })();
+  }, [listGate, onUpdated, sessionsLoading, sessionsLoadingMore, sessionsNextCursor]);
 
   const loadMoreDetail = useCallback(() => {
-    if (!effectiveSessionId || !nextCursor || detailLoadingMore) return;
-
+    if (!effectiveSessionId || !nextCursor || detailLoadingMore || detailLoading) return;
+    const controller = detailGate.begin();
     const requestedSessionId = effectiveSessionId;
-    const cursor = nextCursor;
     setDetailLoadingMore(true);
     setDetailError(null);
     void (async () => {
       try {
-        const response = await getSession(requestedSessionId, { cursor, limit: 100 });
-        if (effectiveSessionIdRef.current !== requestedSessionId) return;
+        const response = await getSession(
+          requestedSessionId,
+          { cursor: nextCursor, limit: 100 },
+          controller.signal,
+        );
+        if (!detailGate.isCurrent(controller)) return;
         setEvents((current) => [...response.items, ...current]);
         setNextCursor(response.nextCursor);
-      } catch (requestError: unknown) {
-        if (effectiveSessionIdRef.current !== requestedSessionId) return;
+      } catch (requestError) {
+        if (!detailGate.isCurrent(controller) || isAbortError(requestError)) return;
         setDetailError(errorText(requestError, "Failed to load sessions"));
       } finally {
-        if (effectiveSessionIdRef.current === requestedSessionId) setDetailLoadingMore(false);
+        if (detailGate.isCurrent(controller)) {
+          setDetailLoadingMore(false);
+          detailGate.finish(controller);
+        }
       }
     })();
-  }, [detailLoadingMore, effectiveSessionId, nextCursor]);
+  }, [detailGate, detailLoading, detailLoadingMore, effectiveSessionId, nextCursor]);
 
   const selectedFromList =
     sessions.find((session) => session.id === effectiveSessionId) ??
@@ -137,7 +193,7 @@ export function useSessions({ active, onUpdated, selectedSessionId }: UseSession
     detailLoading,
     detailLoadingMore,
     detailError,
-    reload: load,
+    reload,
     retryDetail,
     loadMoreSessions,
     loadMoreDetail,

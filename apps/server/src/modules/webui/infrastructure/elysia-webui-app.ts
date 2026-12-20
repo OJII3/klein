@@ -16,6 +16,7 @@ export interface WebUiServerOptions extends WebUiDependencies {
   readonly staticDirectory: string;
   readonly cloudflaredEnabled?: boolean;
   readonly tunnelToken?: string;
+  readonly environment?: Readonly<Record<string, string | undefined>>;
   readonly logger?: Logger;
   readonly authorizeRequest?: (request: Request) => boolean | Promise<boolean>;
 }
@@ -84,7 +85,7 @@ export async function createWebUiServerApp(options: WebUiServerOptions) {
        */
       if (pathname === "/api" || pathname.startsWith("/api/") || pathname.includes(".")) {
         set.status = 404;
-        return { error: "Not found" };
+        return { status: 404, code: "not_found", message: "Not found" };
       }
       return serveIndex();
     })
@@ -112,7 +113,7 @@ export async function startWebUi(options: WebUiServerOptions): Promise<WebUiServ
   let tunnel: CloudflareTunnel | undefined;
   try {
     if (tunnelToken) {
-      tunnel = await startCloudflareTunnel(tunnelToken, options.logger);
+      tunnel = await startCloudflareTunnel(tunnelToken, options.logger, options.environment);
     }
   } catch (error) {
     await app.stop();

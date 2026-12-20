@@ -1,8 +1,8 @@
 import type { Api, AssistantMessage, Model } from "@earendil-works/pi-ai";
 import type { CreateAgentSessionOptions, ModelRuntime } from "@earendil-works/pi-coding-agent";
 
-import { renderProactivePreferences } from "@modules/proactivity/application/proactive-preference-renderer";
-import { withOpenCodeSessionHeader } from "@runtime/pi/pi-model-runtime";
+import { withOpenCodeSessionHeader } from "@shared/contracts/model-session-header";
+import { renderProactivePreferences } from "@shared/contracts/proactive-preferences";
 import { formatJapanLongTimestamp } from "@shared/kernel/japan-time";
 import { isRecord } from "@shared/kernel/type-guards";
 

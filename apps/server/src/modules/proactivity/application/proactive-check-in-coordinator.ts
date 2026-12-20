@@ -2,15 +2,17 @@ import type { Logger } from "pino";
 
 import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
-import type { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
-import type { DiscordChannelHistoryMessage } from "@modules/discord/domain/discord-message";
-import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
+import type { OperatingState } from "@shared/contracts/operating-state";
 import { ownerAccessScope, type AccessScope } from "@shared/kernel/access";
 
 import { japanDateKey, parseJapanTime } from "@shared/kernel/japan-time";
 import { markProactiveCheckInDelivered } from "../domain/proactive-check-in-state";
 import { dueCheckInSlots } from "../domain/proactive-check-in-schedule";
 import type { CheckInClock } from "../ports/check-in-clock";
+import type {
+  ProactiveCheckInChannel,
+  ProactiveCheckInChannelMessage,
+} from "../ports/proactive-check-in-channel";
 import type { ProactiveCheckInStateStore } from "../ports/proactive-check-in-state-store";
 import type { ResolvedCheckInConfig } from "./proactive-check-in-config";
 
@@ -32,8 +34,8 @@ export interface ProactiveCheckInPromptTarget {
 export interface ProactiveCheckInCoordinatorOptions {
   readonly config: ResolvedCheckInConfig;
   readonly stateStore: ProactiveCheckInStateStore;
-  readonly operatingState: Pick<DiscordOperatingState, "isActive">;
-  readonly channelApi: Pick<DiscordChannelApi, "getOrCreateDirectMessageChannel" | "readMessages">;
+  readonly operatingState: OperatingState;
+  readonly channelApi: ProactiveCheckInChannel;
   readonly ownerUserId: string;
   readonly listBotChannels?: () => Promise<readonly BotSelfChannel[]> | readonly BotSelfChannel[];
   readonly promptEvent?: (input: ProactiveCheckInPrompt) => Promise<unknown>;
@@ -168,7 +170,7 @@ export class ProactiveCheckInCoordinator {
 
   private async loadRecentSelfPosts(
     channelId: string,
-  ): Promise<readonly DiscordChannelHistoryMessage[]> {
+  ): Promise<readonly ProactiveCheckInChannelMessage[]> {
     try {
       return await this.options.channelApi.readMessages(
         { channelId, limit: RECENT_SELF_POST_FETCH_LIMIT },
@@ -220,7 +222,7 @@ const RECENT_SELF_POST_LIMIT = 5;
 const RECENT_SELF_POST_CONTENT_LIMIT = 200;
 
 function formatRecentSelfPosts(
-  messages: readonly DiscordChannelHistoryMessage[],
+  messages: readonly ProactiveCheckInChannelMessage[],
 ): string | undefined {
   const posts = messages
     .filter((message) => message.author.bot)
@@ -248,7 +250,7 @@ function createBotSelfTimeEvent(
   slot: string,
   now: number,
   channel: BotSelfChannel,
-  recentMessages: readonly DiscordChannelHistoryMessage[] = [],
+  recentMessages: readonly ProactiveCheckInChannelMessage[] = [],
 ): AgentEvent {
   const hour = parseJapanTime(slot).hour;
   const period = hour < 12 ? "morning" : "evening";

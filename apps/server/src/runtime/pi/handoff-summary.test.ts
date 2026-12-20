@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  buildHandoffSummaryRequest,
   buildHandoffSummarySystemPrompt,
   extractHandoffSource,
+  extractHandoffSummaryResponse,
   formatHandoffSummary,
 } from "./handoff-summary";
 
@@ -60,4 +62,36 @@ test("uses the provided character name in handoff system prompt and Goal", () =>
 test("rejects blank character names", () => {
   assert.throws(() => buildHandoffSummarySystemPrompt("   "), /Handoff character name is required/);
   assert.throws(() => formatHandoffSummary("- 継続", "   "), /Handoff character name is required/);
+});
+
+test("builds shared handoff requests and formats model responses", () => {
+  const request = buildHandoffSummaryRequest("クライン", "ユーザーの依頼", "前回の要約");
+
+  assert.match(request.systemPrompt, /^あなたはクラインの次セッション/u);
+  assert.equal(request.messages.length, 1);
+  assert.equal(request.messages[0]?.role, "user");
+  assert.match(request.messages[0]?.content ?? "", /<previous-summary>\n前回の要約/);
+
+  assert.equal(
+    extractHandoffSummaryResponse(
+      {
+        stopReason: "stop",
+        content: [{ type: "text", text: "- 継続する話題" }],
+      },
+      "クライン",
+    ),
+    "## Goal\nクラインとして振る舞う\n\n## 引き継ぎ\n- 継続する話題",
+  );
+  assert.throws(
+    () =>
+      extractHandoffSummaryResponse(
+        { stopReason: "error", errorMessage: "boom", content: [] },
+        "クライン",
+      ),
+    /boom/,
+  );
+  assert.throws(
+    () => extractHandoffSummaryResponse({ stopReason: "stop", content: [] }, "クライン"),
+    /empty summary/,
+  );
 });

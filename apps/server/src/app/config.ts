@@ -9,9 +9,10 @@ import { ConfigSchema, type AppConfig } from "./config-schema";
 export const DEFAULT_CONFIG_PATH = "config/config.jsonc";
 
 export async function loadConfig(
-  configPath = process.env.CONFIG_PATH ?? DEFAULT_CONFIG_PATH,
+  configPath?: string,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<AppConfig> {
-  const resolvedConfigPath = resolve(configPath);
+  const resolvedConfigPath = resolve(configPath ?? environment.CONFIG_PATH ?? DEFAULT_CONFIG_PATH);
 
   let content: string;
   try {

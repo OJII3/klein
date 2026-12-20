@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 
-import type { ProactivePreferenceView } from "../../api";
+import type { ProactivePreferenceView } from "@klein/webui-api";
 import { EmptyState } from "../../components/feedback";
 import { channelLabel, DELIVERY_LABELS, TOPIC_MODE_LABELS } from "./proactivity-labels";
 

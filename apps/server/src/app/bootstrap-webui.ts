@@ -32,6 +32,7 @@ export interface WebUiRuntimeDependencies {
   readonly logDirectory: string;
   readonly ownerUserId: string | undefined;
   readonly tunnelToken: string | undefined;
+  readonly environment: Readonly<Record<string, string | undefined>>;
   readonly proactivityEnabled: boolean;
   readonly proactivePreferenceStore: FileProactivePreferenceStore;
   readonly proactiveFollowUpStore: FileFollowUpStore;
@@ -53,6 +54,7 @@ export async function createWebUiRuntime(dependencies: WebUiRuntimeDependencies)
     logDirectory,
     ownerUserId,
     tunnelToken,
+    environment,
     proactivityEnabled,
     proactivePreferenceStore,
     proactiveFollowUpStore,
@@ -99,6 +101,7 @@ export async function createWebUiRuntime(dependencies: WebUiRuntimeDependencies)
     staticDirectory: resolveWebUiStaticDirectory(),
     cloudflaredEnabled: webUiConfig.cloudflaredEnabled,
     tunnelToken,
+    environment,
     logger,
     ...(webUiConfig.cloudflaredEnabled
       ? { authorizeRequest: createCloudflareAccessAuthorizer() }

@@ -1,6 +1,6 @@
 import type { Logger } from "pino";
 
-import { formatDiscordMessage, type DiscordMessage } from "@modules/discord/domain/discord-message";
+import { formatDiscordMessage, type DiscordMessage } from "@shared/contracts/discord-message";
 import { IdleBatchQueue } from "@shared/contracts/idle-batch-queue";
 import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
 import { renderSharedMemoryContextForInjection } from "./shared-memory-context-renderer";

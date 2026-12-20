@@ -1,4 +1,4 @@
-import type { SkillFileContent, SkillSummary } from "../../api";
+import type { SkillFileContent, SkillSummary } from "@klein/webui-api";
 import { EmptyState, ErrorNotice, LoadingState } from "../../components/feedback";
 import { fileCountLabel, SKILL_AUDIENCES, unavailableReason } from "./skill-labels";
 

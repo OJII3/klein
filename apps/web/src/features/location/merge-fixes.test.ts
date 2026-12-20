@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { LocationFix } from "../../api";
+import type { LocationFix } from "@klein/webui-api";
 import { mergeFixes } from "./merge-fixes";
 
 test("mergeFixes preserves distinct fixes that share a receivedAt timestamp", () => {

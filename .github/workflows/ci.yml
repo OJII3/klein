@@ -27,6 +27,9 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
+      - name: Config schema drift (bun run check:config-schema)
+        run: bun run check:config-schema
+
       - name: Format check (bun fmt)
         run: bun fmt --check
 

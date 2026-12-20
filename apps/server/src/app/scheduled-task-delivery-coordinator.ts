@@ -3,7 +3,7 @@ import type { Logger } from "pino";
 import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { WorkerControl } from "@shared/contracts/worker-control";
 import type { DiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
-import type { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
+import type { DiscordOperatingStatus } from "./discord-operating-lifecycle";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type { ProactiveWatchDelivery } from "@modules/proactivity/ports/proactive-operations";
 import { getNextRunAt } from "@modules/scheduling/domain/schedule";
@@ -32,7 +32,7 @@ export interface ScheduledTaskDeliveryCoordinatorDependencies {
     readonly accessScope: AccessScope;
   }) => Promise<boolean>;
   readonly logger: Logger;
-  readonly operatingState: DiscordOperatingState;
+  readonly operatingState: Pick<DiscordOperatingStatus, "isActive">;
   readonly ownerUserId?: string;
   readonly proactive?: ProactiveWatchDelivery;
   readonly scheduledTaskStore?: ScheduledTaskStore;

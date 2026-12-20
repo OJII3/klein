@@ -4,7 +4,7 @@ import {
   type CodemodeOutputItem,
   type CodemodeTool,
 } from "@earendil-works/pi-codemode";
-import { resolveQuickJsWasmPath } from "@runtime/pi/quickjs-wasm";
+import { resolveQuickJsWasmPath } from "@shared/kernel/quickjs-wasm";
 import { isOwnerAccessScope } from "@shared/kernel/access";
 
 import type { WatchTask } from "../domain/scheduled-task";

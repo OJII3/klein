@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
+import {
+  sharedMemoryScopeKey,
+  type MemoryScopeSummary,
+  type SharedMemoryFile,
+  type SharedMemoryScope,
+  type UserMemory,
+  type UserMemorySummary,
+} from "@klein/webui-api";
+
 import { errorText } from "../lib/error-text";
 import { usePolling } from "./use-polling";
 import {
@@ -7,18 +16,13 @@ import {
   deleteUserMemory as requestDeleteUserMemory,
   getSharedMemory,
   getUserMemory,
-  sharedMemoryScopeKey,
   listMemoryScopes,
-  type SharedMemoryFile,
-  type SharedMemoryScope,
   type MemorySelection,
   memoryScopeKey,
   parseMemoryScopeKey,
-  type MemoryScopeSummary,
   saveSharedMemoryFile,
-  type UserMemory,
-  type UserMemorySummary,
 } from "../api";
+import { isAbortError, useRequestGate } from "./use-request";
 
 interface UseMemoryOptions {
   active: boolean;
@@ -64,71 +68,86 @@ export function useMemory({ active, onUpdated, selectedScopeKey }: UseMemoryOpti
   const [fileError, setFileError] = useState<string | null>(null);
   const scopesLoadedRef = useRef(false);
   const detailScopeKeyRef = useRef<string | null>(null);
+  const gate = useRequestGate();
 
-  const load = useCallback(async () => {
-    if (!scopesLoadedRef.current) setScopesLoading(true);
-    setScopesError(null);
+  useEffect(() => {
+    if (!active) gate.cancel();
+  }, [active, gate]);
 
-    try {
-      const response = await listMemoryScopes();
-      setEnabled(response.enabled);
-      setUserMemoryEnabled(response.userMemoryEnabled);
-      setScopes(response.items);
-      setUsers(response.users);
-      if (response.items.length === 0 && response.users.length === 0) {
-        setSharedMemory(null);
-        setUserMemory(null);
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      const controller = gate.begin(signal);
+      if (!scopesLoadedRef.current) setScopesLoading(true);
+      setScopesError(null);
+
+      try {
+        const response = await listMemoryScopes(controller.signal);
+        if (!gate.isCurrent(controller)) return;
+        setEnabled(response.enabled);
+        setUserMemoryEnabled(response.userMemoryEnabled);
+        setScopes(response.items);
+        setUsers(response.users);
+        if (response.items.length === 0 && response.users.length === 0) {
+          setSharedMemory(null);
+          setUserMemory(null);
+        }
+        onUpdated();
+      } catch (requestError) {
+        if (!gate.isCurrent(controller) || isAbortError(requestError)) return;
+        setScopesError(errorText(requestError, "Failed to load memory list"));
+      } finally {
+        if (gate.isCurrent(controller)) {
+          scopesLoadedRef.current = true;
+          setScopesLoading(false);
+          gate.finish(controller);
+        }
       }
-      onUpdated();
-    } catch (requestError) {
-      setScopesError(errorText(requestError, "Failed to load memory list"));
-    } finally {
-      scopesLoadedRef.current = true;
-      setScopesLoading(false);
-    }
-  }, [onUpdated]);
+    },
+    [gate, onUpdated],
+  );
 
-  const poll = useCallback(() => {
-    void load();
-    setDetailReloadKey((key) => key + 1);
-  }, [load]);
+  const poll = useCallback(
+    (signal: AbortSignal) => {
+      setDetailReloadKey((key) => key + 1);
+      return load(signal);
+    },
+    [load],
+  );
 
   usePolling(active, poll, 10000);
 
   useEffect(() => {
     if (!active || !effectiveScope) return undefined;
 
+    const controller = new AbortController();
     const scopeKey = memoryScopeKey(effectiveScope);
     const silent = detailScopeKeyRef.current === scopeKey;
-    let current = true;
     if (!silent) setDetailLoading(true);
     setDetailError(null);
 
     void (async () => {
       try {
         if (effectiveScope.type === "user") {
-          const response = await getUserMemory(effectiveScope.userId);
-          if (!current) return;
+          const response = await getUserMemory(effectiveScope.userId, controller.signal);
+          if (controller.signal.aborted) return;
           setSharedMemory(null);
           setUserMemory(response.memory);
         } else {
-          const response = await getSharedMemory(effectiveScope.guildId);
-          if (!current) return;
+          const response = await getSharedMemory(effectiveScope.guildId, controller.signal);
+          if (controller.signal.aborted) return;
           setSharedMemory(response.files);
           setUserMemory(null);
         }
         detailScopeKeyRef.current = scopeKey;
       } catch (requestError) {
-        if (!current) return;
+        if (controller.signal.aborted || isAbortError(requestError)) return;
         setDetailError(errorText(requestError, "Failed to load memory"));
       } finally {
-        if (current && !silent) setDetailLoading(false);
+        if (!controller.signal.aborted && !silent) setDetailLoading(false);
       }
     })();
 
-    return () => {
-      current = false;
-    };
+    return () => controller.abort();
   }, [active, detailReloadKey, effectiveScope]);
 
   const effectiveScopeKey = effectiveScope ? memoryScopeKey(effectiveScope) : null;

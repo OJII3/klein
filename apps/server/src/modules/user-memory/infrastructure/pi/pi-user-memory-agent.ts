@@ -11,14 +11,13 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { TSchema } from "typebox";
 
-import type { AgentTool } from "@agents/core/agent-tool";
-import type { StandaloneAgentFactory } from "@agents/core/standalone-agent";
-import type { UserMemory, UserMemoryMessage } from "@modules/user-memory/domain/user-memory";
-import {
-  parseUserMemory,
-  renderUserMemory,
-} from "@modules/user-memory/infrastructure/markdown-user-memory-format";
-import type { UserMemoryProcessor } from "@modules/user-memory/ports/user-memory-processor";
+import type {
+  StandaloneAgentFactory,
+  StandaloneAgentTool,
+} from "@shared/contracts/standalone-agent";
+import type { UserMemory, UserMemoryMessage } from "../../domain/user-memory";
+import { parseUserMemory, renderUserMemory } from "../../domain/markdown-user-memory-format";
+import type { UserMemoryProcessor } from "../../ports/user-memory-processor";
 
 export const USER_MEMORY_AGENT_SYSTEM_PROMPT = `You are Klein's background user-memory curator.
 You update one Markdown memory file for one Discord user with the read, write, and edit tools.
@@ -129,7 +128,7 @@ export class PiUserMemoryAgent implements UserMemoryProcessor {
   }
 }
 
-function createSandboxedTools(directory: string, fileName: string): AgentTool[] {
+function createSandboxedTools(directory: string, fileName: string): StandaloneAgentTool[] {
   const root = resolve(directory);
   const allowed = resolve(root, fileName);
   const guard = (candidate: string): string => {

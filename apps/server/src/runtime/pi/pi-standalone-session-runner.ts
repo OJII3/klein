@@ -8,10 +8,7 @@ import type {
   SimpleStreamOptions,
 } from "@earendil-works/pi-ai";
 import {
-  createAgentSession,
-  DefaultResourceLoader,
   SessionManager,
-  SettingsManager,
   type AgentSession,
   type CreateAgentSessionOptions,
   type ExtensionFactory,
@@ -21,9 +18,10 @@ import type { Logger } from "pino";
 
 import { assertSurfaceToolsAllowed } from "@agents/core/agent-role";
 import { withOpenCodeSessionHeader } from "./pi-model-runtime";
-import type { PiTool } from "./pi-tool";
 import { readLastAssistantText } from "./pi-assistant-text";
-import { PiRuntimeTrace } from "./pi-runtime-trace";
+import { createDefaultPiResourceLoader } from "./pi-resource-loader";
+import { bootstrapPiSession } from "./pi-session-bootstrap";
+import type { PiTool } from "./pi-tool";
 
 type ThinkingLevel = NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
 
@@ -85,31 +83,6 @@ export class PiStandaloneSessionRunner {
   async createSession(options: PiSessionOptions): Promise<PiSession> {
     const role = { kind: "standalone" } as const;
     assertSurfaceToolsAllowed(role, options.tools);
-    const settingsManager = SettingsManager.create(options.cwd, this.options.agentDir);
-    const excludedSkillNames = options.excludedSkillNames;
-    const resourceLoader = new DefaultResourceLoader({
-      cwd: options.cwd,
-      agentDir: this.options.agentDir,
-      settingsManager,
-      extensionFactories: [...(options.extensions ?? [])],
-      additionalSkillPaths: [...(options.skillPaths ?? [])],
-      ...(excludedSkillNames && excludedSkillNames.size > 0
-        ? {
-            skillsOverride: (base) => ({
-              ...base,
-              skills: base.skills.filter((skill) => !excludedSkillNames.has(skill.name)),
-            }),
-          }
-        : {}),
-      noExtensions: true,
-      noSkills: true,
-      noPromptTemplates: true,
-      noThemes: true,
-      noContextFiles: options.projectContext !== true,
-      systemPrompt: options.systemPrompt,
-      ...(options.appendSystemPrompt ? { appendSystemPrompt: [options.appendSystemPrompt] } : {}),
-    });
-    await resourceLoader.reload();
 
     const sessionDir =
       options.sessionDir ?? standaloneSessionDir(this.options.agentDir, options.sessionId);
@@ -126,28 +99,36 @@ export class PiStandaloneSessionRunner {
           options.sessionDir ? { id: options.sessionId } : undefined,
         );
     if (options.sessionName) sessionManager.appendSessionInfo(options.sessionName);
-    const model = withOpenCodeSessionHeader(options.model, options.sessionId);
-    const { session } = await createAgentSession({
+
+    const { session, trace } = await bootstrapPiSession({
       cwd: options.cwd,
       agentDir: this.options.agentDir,
-      customTools: [...options.tools],
-      model,
       modelRuntime: this.options.modelRuntime,
-      resourceLoader,
       sessionManager,
-      settingsManager,
-      thinkingLevel: options.thinkingLevel,
-      tools: [...options.toolNames],
-    });
-
-    const trace = new PiRuntimeTrace(
-      this.options.logger.child({
+      model: options.model,
+      sessionId: options.sessionId,
+      logger: this.options.logger,
+      traceFields: {
         component: "pi-session",
         role: "standalone",
         sessionId: options.sessionId,
-      }),
-    );
-    trace.attach(session);
+      },
+      createResourceLoader: ({ settingsManager }) =>
+        createDefaultPiResourceLoader({
+          cwd: options.cwd,
+          agentDir: this.options.agentDir,
+          settingsManager,
+          extensionFactories: [...(options.extensions ?? [])],
+          additionalSkillPaths: [...(options.skillPaths ?? [])],
+          excludedSkillNames: options.excludedSkillNames,
+          systemPrompt: options.systemPrompt,
+          appendSystemPrompt: options.appendSystemPrompt,
+          noContextFiles: options.projectContext !== true,
+        }),
+      customTools: [...options.tools],
+      thinkingLevel: options.thinkingLevel,
+      tools: options.toolNames,
+    });
 
     return {
       sessionFile: sessionManager.getSessionFile(),

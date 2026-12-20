@@ -62,6 +62,26 @@
   },
   "overrides": [
     {
+      "files": ["apps/server/src/modules/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@app/**"],
+                "message": "modules must not import app; use @shared/contracts or dependency injection"
+              },
+              {
+                "regex": "^\\.\\./(?:\\.\\./)*app/",
+                "message": "modules must not import app; use @shared/contracts or dependency injection"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["apps/server/src/modules/*/domain/**/*.ts"],
       "rules": {
         "no-restricted-imports": [
@@ -115,12 +135,40 @@
           {
             "patterns": [
               {
-                "group": ["**/infrastructure/**"],
-                "message": "application layer must not import infrastructure"
+                "group": ["**/application/**", "**/infrastructure/**"],
+                "message": "application layer must not import application or infrastructure layers; use its own domain/ports or @shared/contracts"
               },
               {
+                "group": ["@app/**", "@agents/**", "@runtime/**", "@modules/**"],
+                "message": "application layer must not import app, agents, runtime, or another module; use its own domain/ports or @shared/contracts"
+              },
+              {
+                "regex": "^\\.\\./\\.\\./",
+                "message": "application layer must not import another module; use its own domain/ports or @shared/contracts"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/server/src/modules/*/infrastructure/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
                 "group": ["@app/**", "@agents/**", "@runtime/**"],
-                "message": "application layer must not import app, agents, or runtime; use @shared/contracts"
+                "message": "infrastructure layer must not import app, agents, or runtime; use shared contracts or ports"
+              },
+              {
+                "group": ["**/infrastructure/**"],
+                "message": "infrastructure layer must not import another module's infrastructure"
+              },
+              {
+                "group": ["@modules/*/application/**"],
+                "message": "infrastructure layer must not import another module's application"
               }
             ]
           }
@@ -151,8 +199,8 @@
           {
             "patterns": [
               {
-                "group": ["@modules/*/application/**"],
-                "message": "agents layer must not import module application layers"
+                "group": ["**/application/**", "**/infrastructure/**"],
+                "message": "agents layer must not import module application or infrastructure layers; use ports or @shared/contracts"
               }
             ]
           }
@@ -167,6 +215,12 @@
     },
     {
       "files": ["apps/server/src/runtime/**/*.test.ts", "apps/server/src/agents/**/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    },
+    {
+      "files": ["apps/server/src/modules/*/infrastructure/**/*.test.ts"],
       "rules": {
         "no-restricted-imports": "off"
       }

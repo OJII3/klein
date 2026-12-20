@@ -6,7 +6,7 @@ import {
   formatDiscordMessage,
   type DiscordMessage,
   type DiscordUser,
-} from "@modules/discord/domain/discord-message";
+} from "@shared/contracts/discord-message";
 import type { UserMemoryIdentity, UserMemoryMessage } from "../domain/user-memory";
 import type { UserMemoryProcessor } from "../ports/user-memory-processor";
 import type { UserMemoryObserver } from "../ports/user-memory-observer";

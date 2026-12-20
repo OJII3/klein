@@ -1,4 +1,4 @@
-import type { DiscordMessage } from "@modules/discord/domain/discord-message";
+import type { DiscordMessage } from "@shared/contracts/discord-message";
 
 export interface UserMemoryObserver {
   observe(message: DiscordMessage): Promise<void>;

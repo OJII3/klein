@@ -1,31 +1,20 @@
-export type SharedMemoryScope =
-  | { readonly type: "guild" }
-  | { readonly type: "channel"; readonly channelId: string }
-  | { readonly type: "thread"; readonly channelId: string; readonly threadId: string };
+import type { SharedMemoryFile, SharedMemoryScope } from "../http/schemas";
 
-export interface SharedMemory {
-  readonly facts: string[];
-  readonly preferences: string[];
-}
+export type {
+  DeletedResponse,
+  MemoryScope,
+  MemoryScopeSummary,
+  MemoryScopesResponse,
+  SavedResponse,
+  SharedMemoryFile,
+  SharedMemoryGuild,
+  SharedMemoryScope,
+  UserMemory,
+  UserMemoryResponse,
+  UserMemorySummary,
+} from "../http/schemas";
 
-export interface SharedMemoryFile extends SharedMemory {
-  readonly scope: SharedMemoryScope;
-  readonly content: string;
-  readonly updatedAt: string;
-}
-
-export interface SharedMemoryGuild {
-  readonly guildId: string;
-  readonly files: SharedMemoryFile[];
-}
-
-export type MemoryScope = { readonly type: "guild"; readonly guildId: string };
-
-export interface MemoryScopeSummary {
-  readonly scope: MemoryScope;
-  readonly entryCount: number;
-  readonly updatedAt: string | null;
-}
+export type SharedMemory = Pick<SharedMemoryFile, "facts" | "preferences">;
 
 export const USER_MEMORY_SECTION_KEYS = [
   "facts",
@@ -37,31 +26,17 @@ export const USER_MEMORY_SECTION_KEYS = [
 
 export type UserMemorySectionKey = (typeof USER_MEMORY_SECTION_KEYS)[number];
 
-export interface UserMemory {
-  readonly discordId: string;
-  readonly displayName: string;
-  readonly nickname?: string;
-  readonly firstName?: string;
-  readonly lastName?: string;
-  readonly summary: string;
-  readonly impression: number;
-  readonly updatedAt: string;
-  readonly facts: string;
-  readonly history: string;
-  readonly inCommon: string;
-  readonly strengthening: string;
-  readonly recent: string;
-}
-
-export interface UserMemoryResponse {
-  readonly memory: UserMemory;
-}
-
-export interface UserMemorySummary {
-  readonly userId: string;
-  readonly discordId: string;
-  readonly displayName: string;
-  readonly summary: string;
-  readonly impression: number;
-  readonly updatedAt: string;
+export function sharedMemoryScopeKey(scope: SharedMemoryScope): string {
+  switch (scope.type) {
+    case "guild":
+      return "guild";
+    case "channel":
+      return `channel:${scope.channelId}`;
+    case "thread":
+      return `thread:${scope.channelId}:${scope.threadId}`;
+    default: {
+      const exhaustive: never = scope;
+      throw new Error(`Unsupported shared memory scope: ${String(exhaustive)}`);
+    }
+  }
 }

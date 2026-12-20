@@ -29,19 +29,19 @@ import type {
   CodingSessionWaitResult,
 } from "../../domain/coding-session";
 import type { CodingBackend } from "../../ports/coding-backend";
+import { excludedSkillNamesFor } from "@shared/contracts/skill-availability";
 import type {
-  PiSession,
-  PiSessionOptions,
-  PiStandaloneSessionRunner,
-} from "@runtime/pi/pi-standalone-session-runner";
-import { excludedSkillNamesFor } from "@runtime/pi/skill-availability";
+  CodingAgentSession,
+  CodingAgentSessionOptions,
+  CodingAgentSessionRunner,
+} from "../../ports/coding-agent-session";
 
 type ThinkingLevel = NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
 
 export interface PiCodingBackendOptions {
   readonly agentDir: string;
   readonly logger: Logger;
-  readonly runner: Pick<PiStandaloneSessionRunner, "createSession">;
+  readonly runner: Pick<CodingAgentSessionRunner, "createSession">;
   readonly model: Model<Api>;
   readonly thinkingLevel?: ThinkingLevel;
   readonly sessionDir?: string;
@@ -56,7 +56,7 @@ interface SessionRunOutcome {
 
 interface LiveSession {
   readonly sessionId: string;
-  readonly session: PiSession;
+  readonly session: CodingAgentSession;
   title?: string;
   status: CodingSessionStatus;
   reply?: string;
@@ -117,7 +117,7 @@ export function createPiCodingBackend(options: PiCodingBackendOptions): CodingBa
     readonly sessionId: string;
     readonly sessionName?: string;
     readonly sessionFile?: string;
-  }): Promise<PiSessionOptions> => {
+  }): Promise<CodingAgentSessionOptions> => {
     const sessionRules = await loadSessionRules();
     return {
       cwd: input.project,

@@ -1,11 +1,11 @@
 import { Fragment } from "preact";
 
-import type { PinoLog } from "../../api";
+import type { PinoViewerEvent } from "@klein/webui-api";
 import { dayKey, formatClockSeconds, formatDayLabel, levelLabel } from "../../lib/format";
 import { LogDetails } from "./log-details";
 
 interface LogTableProps {
-  logs: PinoLog[];
+  logs: PinoViewerEvent[];
   expandedId: string | null;
   onToggle: (id: string) => void;
 }
@@ -13,10 +13,10 @@ interface LogTableProps {
 interface LogDay {
   key: string;
   label: string;
-  items: PinoLog[];
+  items: PinoViewerEvent[];
 }
 
-function groupByDay(logs: PinoLog[]): LogDay[] {
+function groupByDay(logs: PinoViewerEvent[]): LogDay[] {
   const days: LogDay[] = [];
   for (const log of logs) {
     const key = dayKey(log.timestamp);

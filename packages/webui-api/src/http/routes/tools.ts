@@ -1,8 +1,8 @@
 import { Elysia } from "elysia";
 
 import type { ToolUsageReader } from "../../ports";
-import { WebUiBadRequestError } from "../errors";
-import { ErrorBodySchema, ToolUsageQuerySchema, ToolUsageReportSchema } from "../schemas";
+import { WebUiValidationError } from "../errors";
+import { ErrorResponseSchema, ToolUsageQuerySchema, ToolUsageReportSchema } from "../schemas";
 
 export function createToolRoutes(dependencies: { readonly toolUsage: ToolUsageReader }) {
   return new Elysia({ name: "klein-webui-tools", prefix: "/api" }).get(
@@ -15,7 +15,12 @@ export function createToolRoutes(dependencies: { readonly toolUsage: ToolUsageRe
       }),
     {
       query: ToolUsageQuerySchema,
-      response: { 200: ToolUsageReportSchema, 400: ErrorBodySchema, 401: ErrorBodySchema },
+      response: {
+        200: ToolUsageReportSchema,
+        400: ErrorResponseSchema,
+        401: ErrorResponseSchema,
+        422: ErrorResponseSchema,
+      },
     },
   );
 }
@@ -28,7 +33,7 @@ function requireInteger(
 ): number | undefined {
   if (value === undefined) return undefined;
   if (!Number.isInteger(value) || value < min || value > max) {
-    throw new WebUiBadRequestError(`${name} must be an integer between ${min} and ${max}`);
+    throw new WebUiValidationError(`${name} must be an integer between ${min} and ${max}`);
   }
   return value;
 }

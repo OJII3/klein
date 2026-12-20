@@ -1,4 +1,4 @@
-import type { FollowUpView } from "../../api";
+import type { FollowUpView } from "@klein/webui-api";
 import { EmptyState } from "../../components/feedback";
 import { formatCompactTimestamp } from "../../lib/format";
 import { EntryRow } from "./entry-row";

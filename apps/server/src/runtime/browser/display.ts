@@ -8,6 +8,7 @@ const SCREEN_SIZE = "1400x1000x24";
 const SOCKET_TIMEOUT_MS = 15_000;
 const SOCKET_POLL_INTERVAL_MS = 50;
 const SOCKET_PROBE_TIMEOUT_MS = 1_000;
+const SHUTDOWN_TIMEOUT_MS = 5_000;
 const X11_SOCKET_DIRECTORY = "/tmp/.X11-unix";
 const RUNTIME_DIRECTORY = ".runtime";
 const LOG_FILE_NAME = "browser-display.log";
@@ -23,20 +24,27 @@ export type SpawnXvfb = (
 ) => ChildProcess;
 
 export interface BrowserDisplayOptions {
+  readonly configuredDisplay?: string;
   readonly socketDirectory?: string;
   readonly firstDisplayNumber?: number;
   readonly logFile?: string;
   readonly socketTimeoutMs?: number;
   readonly socketPollIntervalMs?: number;
   readonly socketProbeTimeoutMs?: number;
+  readonly shutdownTimeoutMs?: number;
   readonly spawnXvfb?: SpawnXvfb;
 }
 
 export class BrowserDisplayManager {
   #pendingDisplay: Promise<BrowserDisplay> | undefined;
   #activeChild: ChildProcess | undefined;
+  #shutdownTimeoutMs = SHUTDOWN_TIMEOUT_MS;
+  #closed = false;
 
   ensure(options: BrowserDisplayOptions = {}): Promise<BrowserDisplay> {
+    if (this.#closed) {
+      return Promise.reject(new Error("The browser display manager has been shut down."));
+    }
     this.#pendingDisplay ??= this.start(options).catch((error: unknown) => {
       this.#pendingDisplay = undefined;
       throw error;
@@ -45,8 +53,9 @@ export class BrowserDisplayManager {
   }
 
   async start(options: BrowserDisplayOptions = {}): Promise<BrowserDisplay> {
+    this.#assertOpen();
     const socketDirectory = options.socketDirectory ?? X11_SOCKET_DIRECTORY;
-    const configuredDisplay = process.env.DISPLAY;
+    const configuredDisplay = options.configuredDisplay;
     const configuredSocket = configuredDisplay
       ? displaySocketPath(configuredDisplay, socketDirectory)
       : undefined;
@@ -55,11 +64,13 @@ export class BrowserDisplayManager {
       configuredSocket &&
       (await isDisplaySocketLive(configuredSocket, options.socketProbeTimeoutMs))
     ) {
+      this.#assertOpen();
       return { display: configuredDisplay };
     }
 
     const firstDisplayNumber = options.firstDisplayNumber ?? DISPLAY_NUMBER;
     for (let number = firstDisplayNumber; number < firstDisplayNumber + 1_000; number += 1) {
+      this.#assertOpen();
       const display = `:${number}`;
       const socketPath = `${socketDirectory}/X${number}`;
       if (existsSync(socketPath)) continue;
@@ -80,23 +91,68 @@ export class BrowserDisplayManager {
     mkdirSync(dirname(logFile), { recursive: true });
     const logDescriptor = openSync(logFile, "a");
     const spawnXvfb: SpawnXvfb = options.spawnXvfb ?? spawn;
+    // Why: Keep Xvfb attached to Klein's process instead of detaching it, and reclaim it on exit if shutdown is skipped.
     const child = spawnXvfb("Xvfb", [display, "-screen", "0", SCREEN_SIZE, "-nolisten", "tcp"], {
-      detached: true,
       stdio: ["ignore", logDescriptor, logDescriptor],
     });
     closeSync(logDescriptor);
+    this.#shutdownTimeoutMs = options.shutdownTimeoutMs ?? SHUTDOWN_TIMEOUT_MS;
     this.#activeChild = child;
+    const killOnExit = () => {
+      if (isChildExited(child)) return;
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // Why: The child may already be gone during process teardown.
+      }
+    };
+    const clearProcessExit = () => {
+      process.off("exit", killOnExit);
+      child.off("exit", clearProcessExit);
+      child.off("error", clearProcessExit);
+    };
+    process.once("exit", killOnExit);
+    child.once("exit", clearProcessExit);
+    child.once("error", clearProcessExit);
+    child.unref();
     child.once("exit", () => {
       if (this.#activeChild !== child) return;
       this.#activeChild = undefined;
       this.#pendingDisplay = undefined;
     });
-    child.unref();
 
-    await waitForSocket(child, socketPath, logFile, display, options);
+    try {
+      await waitForSocket(child, socketPath, logFile, display, options);
+    } catch (error) {
+      await stopChildProcess(child, this.#shutdownTimeoutMs);
+      if (this.#activeChild === child) this.#activeChild = undefined;
+      this.#pendingDisplay = undefined;
+      throw error;
+    }
+  }
+
+  async shutdown(): Promise<void> {
+    this.#closed = true;
+    const pendingDisplay = this.#pendingDisplay;
+    this.#pendingDisplay = undefined;
+    const child = this.#activeChild;
+    this.#activeChild = undefined;
+    if (child) {
+      await stopChildProcess(child, this.#shutdownTimeoutMs);
+    }
+    if (pendingDisplay) {
+      await pendingDisplay.catch(() => undefined);
+    }
+  }
+
+  #assertOpen(): void {
+    if (this.#closed) {
+      throw new Error("The browser display manager has been shut down.");
+    }
   }
 }
 
+// Why: Retained as the default for callers that do not inject a manager; the application bootstrap owns its own instance and shuts it down.
 export const sharedBrowserDisplayManager = new BrowserDisplayManager();
 
 export function displaySocketPath(
@@ -186,4 +242,44 @@ function waitForSocket(
     child.once("error", onError);
     void probe();
   });
+}
+
+function isChildExited(child: ChildProcess): boolean {
+  return child.exitCode !== null || child.signalCode !== null || child.pid === undefined;
+}
+
+function waitForChildExit(child: ChildProcess): Promise<void> {
+  if (isChildExited(child)) return Promise.resolve();
+  return new Promise((resolvePromise) => {
+    child.once("exit", () => resolvePromise());
+  });
+}
+
+async function stopChildProcess(child: ChildProcess, timeoutMs: number): Promise<void> {
+  if (isChildExited(child)) return;
+  const exit = waitForChildExit(child);
+  try {
+    if (!child.kill("SIGTERM")) return;
+  } catch {
+    return;
+  }
+
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolvePromise) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      resolvePromise();
+    }, timeoutMs);
+  });
+  await Promise.race([exit, timeout]);
+  if (timer) clearTimeout(timer);
+  if (timedOut && !isChildExited(child)) {
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      // Why: The child may exit between the timeout and the kill signal.
+    }
+    await exit;
+  }
 }

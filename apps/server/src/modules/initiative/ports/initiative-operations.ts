@@ -1,6 +1,7 @@
+import type { DeliveryDecision } from "@shared/contracts/proactive-delivery";
+import type { ProactiveDeliveryMode } from "@shared/contracts/proactive-preferences";
+import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
 import type { WorkerResult } from "@shared/contracts/worker-control";
-import type { DeliveryDecision } from "@modules/proactivity/domain/proactive-delivery-policy";
-import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
 import type { AccessScope } from "@shared/kernel/access";
 
 import type {
@@ -47,4 +48,30 @@ export interface InitiativeGoalTools {
 export interface InitiativeWorkerResultHandler {
   handleWorkerResult(result: WorkerResult): Promise<InitiativeWorkerResult | undefined>;
   markResultDelivered(goalId: string): Promise<void>;
+}
+
+export interface InitiativeChannelLocation {
+  readonly guildId?: string;
+  readonly channelId: string;
+  readonly threadId?: string;
+}
+
+export interface InitiativeSharedMemoryLocation {
+  readonly guildId: string;
+  readonly channelId: string;
+  readonly threadId?: string;
+}
+
+export interface InitiativeSignalIntake {
+  ingestGoalResult(input: {
+    readonly goalId: string;
+    readonly channelId: string;
+    readonly accessScope: AccessScope;
+    readonly topic: string;
+    readonly summary: string;
+    readonly delivery?: ProactiveDeliveryMode;
+    readonly expiresAt?: string;
+    readonly now: number;
+  }): Promise<{ readonly decision: DeliveryDecision; readonly signal: ProactiveSignal }>;
+  dismissSignal(channelId: string, accessScope: AccessScope, id: string): Promise<boolean>;
 }

@@ -1,8 +1,8 @@
-import type { PinoLog } from "../../api";
+import type { PinoViewerEvent } from "@klein/webui-api";
 import { JsonValue } from "../../components/json-value";
 import { formatTimestamp, levelLabel } from "../../lib/format";
 
-export function LogDetails({ log }: { log: PinoLog }) {
+export function LogDetails({ log }: { log: PinoViewerEvent }) {
   const attributes = Object.keys(log.attributes ?? {}).length > 0 ? log.attributes : null;
 
   return (

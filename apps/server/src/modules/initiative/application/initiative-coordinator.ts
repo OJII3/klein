@@ -7,14 +7,8 @@ import type {
   ChannelSessionState,
   ChannelSessionStateStore,
 } from "@shared/contracts/channel-session-state";
-import type { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
-import type { DiscordChannelLocation } from "@modules/discord/ports/discord-channel-api";
-import type { ProactiveSignalIntake } from "@modules/proactivity/ports/proactive-operations";
+import type { OperatingState } from "@shared/contracts/operating-state";
 import { formatJapanLongTimestamp, japanDateKey } from "@shared/kernel/japan-time";
-import type { ProactivePreferenceStore } from "@modules/proactivity/ports/proactive-preference-store";
-import type { SharedMemoryLocation } from "@modules/shared-memory/domain/shared-memory";
-import { renderUserMemoryForContext } from "@modules/user-memory/application/user-memory-context-renderer";
-import type { UserMemoryStore } from "@modules/user-memory/ports/user-memory-store";
 import {
   accessScopeUserId,
   isOwnerAccessScope,
@@ -40,9 +34,13 @@ import type { InitiativeGoalStore } from "../ports/initiative-goal-store";
 import type { PlannerState, PlannerStateStore } from "../ports/planner-state-store";
 import type { ResolvedInitiativeConfig } from "./initiative-config";
 import type { InitiativePlanner } from "../ports/initiative-planner";
+import type { InitiativePreferenceReader } from "../ports/initiative-preference-reader";
 import type {
   ConversationGoalInput,
+  InitiativeChannelLocation,
   InitiativeGoalTools,
+  InitiativeSharedMemoryLocation,
+  InitiativeSignalIntake,
   InitiativeWorkerResult,
   InitiativeWorkerResultHandler,
 } from "../ports/initiative-operations";
@@ -59,14 +57,16 @@ export interface InitiativeCoordinatorOptions {
   readonly plannerStateStore: PlannerStateStore;
   readonly channelStateStore: Pick<ChannelSessionStateStore, "list">;
   readonly transcriptReader: ConversationTranscriptReader;
-  readonly preferenceStore: ProactivePreferenceStore;
+  readonly preferenceStore: InitiativePreferenceReader;
   readonly planner: InitiativePlanner;
-  readonly proactive: ProactiveSignalIntake;
+  readonly proactive: InitiativeSignalIntake;
   readonly workers: Pick<WorkerControl, "start" | "list">;
-  readonly operatingState: Pick<DiscordOperatingState, "isActive">;
-  readonly userMemoryStore?: Pick<UserMemoryStore, "read">;
-  readonly getChannelLocation?: (channelId: string) => Promise<DiscordChannelLocation>;
-  readonly getSharedMemory?: (location: SharedMemoryLocation) => Promise<string | undefined>;
+  readonly operatingState: OperatingState;
+  readonly getUserMemoryContext?: (userId: string) => Promise<string | undefined>;
+  readonly getChannelLocation?: (channelId: string) => Promise<InitiativeChannelLocation>;
+  readonly getSharedMemory?: (
+    location: InitiativeSharedMemoryLocation,
+  ) => Promise<string | undefined>;
   readonly ownerUserId?: string;
   readonly logger?: Logger;
   readonly now?: () => number;
@@ -210,7 +210,7 @@ export class InitiativeCoordinator implements InitiativeGoalTools, InitiativeWor
       : result.text.trim() || "(no text returned)";
     const summary = failed ? `Goal execution failed: ${resultText}` : resultText;
 
-    let outcome: Awaited<ReturnType<ProactiveSignalIntake["ingestGoalResult"]>>;
+    let outcome: Awaited<ReturnType<InitiativeSignalIntake["ingestGoalResult"]>>;
     try {
       outcome = await this.options.proactive.ingestGoalResult({
         goalId: goal.id,
@@ -490,14 +490,11 @@ export class InitiativeCoordinator implements InitiativeGoalTools, InitiativeWor
 
   private async readUserMemory(accessScope: AccessScope): Promise<string | undefined> {
     const userId = accessScopeUserId(accessScope);
-    const store = this.options.userMemoryStore;
-    if (!userId || !store) return undefined;
+    const getUserMemoryContext = this.options.getUserMemoryContext;
+    if (!userId || !getUserMemoryContext) return undefined;
 
     try {
-      const memory = await store.read(userId);
-      return memory === undefined
-        ? undefined
-        : renderUserMemoryForContext(memory, { fullReadHint: false });
+      return await getUserMemoryContext(userId);
     } catch (error) {
       this.options.logger?.warn(
         { err: error, event: "initiative_user_memory_read_failed", userId },

@@ -3,8 +3,6 @@ import { randomUUID } from "node:crypto";
 import type { Logger } from "pino";
 
 import type { WorkerControl } from "@shared/contracts/worker-control";
-import { formatSchedule } from "@modules/scheduling/domain/schedule";
-import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { AccessScope } from "@shared/kernel/access";
 
 import {
@@ -44,6 +42,7 @@ import type { FollowUpStore } from "../ports/follow-up-store";
 import type { ProactivePreferenceStore } from "../ports/proactive-preference-store";
 import type { ProactiveSignalStore } from "../ports/proactive-signal-store";
 import type { SignalTitleGenerator } from "../ports/signal-title-generator";
+import type { ProactiveWatcherLookup } from "../ports/proactive-watcher-lookup";
 
 const MAX_WAITING_ON_LINES = 8;
 const MAX_PENDING_SIGNALS = 5;
@@ -58,7 +57,7 @@ export interface ProactiveCoordinatorOptions {
   readonly preferenceStore: ProactivePreferenceStore;
   readonly followUpStore: FollowUpStore;
   readonly signalStore: ProactiveSignalStore;
-  readonly scheduledTaskStore: ScheduledTaskStore;
+  readonly watcherLookup: ProactiveWatcherLookup;
   readonly workers: Pick<WorkerControl, "list">;
   readonly defaults: ProactivePolicyDefaults;
   readonly titleGenerator?: SignalTitleGenerator;
@@ -556,28 +555,9 @@ export class ProactiveCoordinator
     accessScope: AccessScope,
   ): Promise<ResolvedWatcher | undefined> {
     switch (watcher.kind) {
-      case "watch": {
-        const watches = await this.options.scheduledTaskStore.listForScope(
-          "watch",
-          channelId,
-          accessScope,
-        );
-        const watch = watches.find((candidate) => candidate.id === watcher.id);
-        return watch
-          ? { cadenceLabel: formatSchedule(watch.schedule), active: watch.enabled }
-          : undefined;
-      }
-      case "reminder": {
-        const reminders = await this.options.scheduledTaskStore.listForScope(
-          "reminder",
-          channelId,
-          accessScope,
-        );
-        const reminder = reminders.find((candidate) => candidate.id === watcher.id);
-        return reminder
-          ? { cadenceLabel: formatSchedule(reminder.schedule), active: true }
-          : undefined;
-      }
+      case "watch":
+      case "reminder":
+        return this.options.watcherLookup.find(watcher.kind, watcher.id, channelId, accessScope);
       case "worker": {
         const worker = this.options.workers
           .list({ conversationKey: { kind: "discord", channelId }, accessScope })

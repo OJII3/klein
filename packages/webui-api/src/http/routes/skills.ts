@@ -4,7 +4,7 @@ import type { SkillsReport } from "../../contract/skills";
 import type { SkillReader } from "../../ports";
 import { WebUiNotFoundError } from "../errors";
 import {
-  ErrorBodySchema,
+  ErrorResponseSchema,
   SkillFileContentSchema,
   SkillFileQuerySchema,
   SkillParamsSchema,
@@ -14,7 +14,7 @@ import {
 export function createSkillRoutes(dependencies: { readonly skills?: SkillReader }) {
   return new Elysia({ name: "klein-webui-skills", prefix: "/api" })
     .get("/skills", async () => dependencies.skills?.list() ?? emptySkillsReport(), {
-      response: { 200: SkillsReportSchema, 401: ErrorBodySchema },
+      response: { 200: SkillsReportSchema, 401: ErrorResponseSchema },
     })
     .get(
       "/skills/:name/file",
@@ -29,9 +29,10 @@ export function createSkillRoutes(dependencies: { readonly skills?: SkillReader 
         query: SkillFileQuerySchema,
         response: {
           200: SkillFileContentSchema,
-          400: ErrorBodySchema,
-          401: ErrorBodySchema,
-          404: ErrorBodySchema,
+          400: ErrorResponseSchema,
+          401: ErrorResponseSchema,
+          404: ErrorResponseSchema,
+          422: ErrorResponseSchema,
         },
       },
     );

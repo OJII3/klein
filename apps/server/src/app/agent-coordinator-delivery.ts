@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import type { Logger } from "pino";
 
 import type { AgentEvent } from "@shared/contracts/agent-event";
@@ -5,7 +7,7 @@ import type { WorkerResult } from "@shared/contracts/worker-control";
 import type { WorkerResultTranslation } from "@shared/contracts/worker-result-translation";
 import type { DiscordConversationAgent } from "@agents/discord/discord-agent";
 import type { DiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
-import type { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
+import type { DiscordOperatingStatus } from "./discord-operating-lifecycle";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type {
   InitiativeGoalResult,
@@ -27,7 +29,7 @@ const HOUR_MS = 60 * 60 * 1_000;
 
 export interface AgentResultDeliveryDependencies {
   readonly sessionManager: ChannelSessionManager<DiscordConversationAgent>;
-  readonly operatingState: DiscordOperatingState;
+  readonly operatingState: Pick<DiscordOperatingStatus, "isActive">;
   readonly accessPolicy?: DiscordAccessPolicy;
   readonly channelApi: DiscordChannelApi;
   readonly ownerUserId?: string;
@@ -110,7 +112,7 @@ export class AgentResultDelivery {
     await this.deps.sessionManager.runForConversation(conversationKey, async () => {
       if (!this.deps.operatingState.isActive()) return;
       await this.deps.sessionManager.runTurn(conversationKey, accessScope, async (agent) => {
-        await agent.promptEvent(createWorkerResultEvent(deliveredResult, translation));
+        await agent.promptEvent(createWorkerResultEvent(deliveredResult, translation, result));
         delivered = true;
       });
     });
@@ -211,7 +213,10 @@ export class AgentResultDelivery {
 }
 
 function createProactiveDigestEvent(batch: ProactiveDigestBatch): AgentEvent {
-  const signalIds = batch.signals.map((signal) => signal.id).join(",");
+  const signalIds = batch.signals
+    .map((signal) => signal.id)
+    .toSorted()
+    .join(",");
   return {
     id: `proactive:digest:${batch.channelId}:${signalIds}`,
     occurredAt: new Date().toISOString(),
@@ -261,6 +266,7 @@ function createInitiativeResultEvent(
 function createWorkerResultEvent(
   result: WorkerResult,
   translation?: WorkerResultTranslation,
+  sourceResult: WorkerResult = result,
 ): AgentEvent {
   const body =
     result.status === "completed"
@@ -269,7 +275,7 @@ function createWorkerResultEvent(
       : `Failure: ${JSON.stringify(result.error ?? "unknown")}`;
 
   return {
-    id: `worker:${result.workerId}:${Date.now()}`,
+    id: workerResultEventId(sourceResult),
     occurredAt: new Date().toISOString(),
     type: "worker.result",
     source: "worker",
@@ -286,4 +292,17 @@ function createWorkerResultEvent(
     ],
     ...(translation ? { workerResultTranslation: translation } : {}),
   };
+}
+
+// Why: Crash/retry redelivery of the same stored worker result must reuse the same event id so inbox and turn-marker dedupe can recognize it.
+function workerResultEventId(result: WorkerResult): string {
+  if (result.resultId !== undefined) {
+    return `worker:${result.workerId}:${result.resultId}`;
+  }
+  // Why: Results persisted before resultId existed fall back to their old content-derived id so crash retries stay deduplicated.
+  const digest = createHash("sha256")
+    .update(JSON.stringify([result.workerId, result.status, result.text, result.error ?? null]))
+    .digest("hex")
+    .slice(0, 24);
+  return `worker:${result.workerId}:${digest}`;
 }

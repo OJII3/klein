@@ -18,6 +18,7 @@ import {
   getChannelRotationBucket,
   isChannelRotationDue,
 } from "./channel-session-state-store";
+import { ConversationSessionRunner } from "./conversation-session-runner";
 
 export interface ChannelSessionManagerDependencies<
   TAgent extends ConversationAgent = ConversationAgent,
@@ -36,14 +37,14 @@ export interface ChannelSessionManagerDependencies<
 }
 
 export class ChannelSessionManager<TAgent extends ConversationAgent = ConversationAgent> {
-  private readonly agents = new Map<string, Promise<TAgent>>();
-  private readonly agentSessionKeys = new Map<string, string>();
-  private readonly channelOperations = new Map<string, Promise<void>>();
+  private readonly sessions: ConversationSessionRunner<TAgent>;
   private readonly inMemoryChannelStates = new Map<string, ChannelSessionState>();
   private readonly latestInboundAt = new Map<string, number>();
   private rotationCheckRunning = false;
 
-  constructor(private readonly dependencies: ChannelSessionManagerDependencies<TAgent>) {}
+  constructor(private readonly dependencies: ChannelSessionManagerDependencies<TAgent>) {
+    this.sessions = new ConversationSessionRunner(dependencies.logger);
+  }
 
   recordInbound(conversationKey: DiscordConversationKey): void {
     this.latestInboundAt.set(serializeDiscordConversationKey(conversationKey), Date.now());
@@ -108,20 +109,7 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
     conversationKey: DiscordConversationKey,
     operation: () => Promise<void>,
   ): Promise<void> {
-    const key = serializeDiscordConversationKey(conversationKey);
-    const previous = this.channelOperations.get(key) ?? Promise.resolve();
-    const current = previous.catch(() => undefined).then(operation);
-    const tracked = current.then(
-      () => undefined,
-      () => undefined,
-    );
-    this.channelOperations.set(key, tracked);
-    void tracked.finally(() => {
-      if (this.channelOperations.get(key) === tracked) {
-        this.channelOperations.delete(key);
-      }
-    });
-    return current;
+    return this.sessions.run(serializeDiscordConversationKey(conversationKey), operation);
   }
 
   async runTurn(
@@ -174,20 +162,10 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
   }
 
   async dispose(): Promise<void> {
-    await Promise.all(
-      [...this.agents.values()].map(async (agentPromise) => {
-        try {
-          (await agentPromise).dispose();
-        } catch (error) {
-          this.dependencies.logger.warn(
-            { err: error, event: "discord_agent_dispose_failed" },
-            "Failed to dispose Discord agent",
-          );
-        }
-      }),
-    );
-    this.agents.clear();
-    this.agentSessionKeys.clear();
+    await this.sessions.disposeAll({
+      failedEvent: "discord_agent_dispose_failed",
+      failedMessage: "Failed to dispose Discord agent",
+    });
   }
 
   async ensureConversationState(
@@ -211,10 +189,7 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
         accessScope === PUBLIC_ACCESS_SCOPE);
     if (existing && scopeMatches) return existing;
 
-    const previousAgent = this.agents.get(key);
-    if (previousAgent) (await previousAgent).dispose();
-    this.agents.delete(key);
-    this.agentSessionKeys.delete(key);
+    await this.sessions.evictConversation(key);
 
     const created: ChannelSessionState = {
       conversationKey,
@@ -239,30 +214,21 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
 
   getAgent(conversationKey: DiscordConversationKey, state: ChannelSessionState): Promise<TAgent> {
     const key = serializeDiscordConversationKey(conversationKey);
-    const existing = this.agents.get(key);
-    if (existing && this.agentSessionKeys.get(key) === state.sessionKey) return existing;
-    if (existing) {
-      void existing.then((agent) => agent.dispose()).catch(() => undefined);
-      this.agents.delete(key);
-      this.agentSessionKeys.delete(key);
-    }
+    return this.sessions.getAgent(key, state.sessionKey, () =>
+      this.createAgent(conversationKey, state),
+    );
+  }
 
-    const created = this.dependencies.createAgent(
+  private createAgent(
+    conversationKey: DiscordConversationKey,
+    state: ChannelSessionState,
+  ): Promise<TAgent> {
+    return this.dependencies.createAgent(
       conversationKey,
       state.sessionKey,
       state.handoffContext,
       state.accessScope,
     );
-    this.agents.set(key, created);
-    this.agentSessionKeys.set(key, state.sessionKey);
-    void created.catch(() => {
-      if (this.agents.get(key) === created) {
-        this.agents.delete(key);
-        this.agentSessionKeys.delete(key);
-      }
-    });
-
-    return created;
   }
 
   private async resetBlockedConversation(
@@ -284,15 +250,17 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
       lastRotationDate: rotationBucket,
       hasActivitySinceRotation: false,
     };
-    await this.saveConversationState(nextState);
-    agent.dispose();
     const key = serializeDiscordConversationKey(conversationKey);
-    this.agents.delete(key);
-    this.agentSessionKeys.delete(key);
-    this.dependencies.logger.warn(
-      { conversationKey, event: "channel_context_reset_after_provider_400" },
-      "Reset the conversation context because the provider rejected the previous session with HTTP 400",
-    );
+    await this.sessions.prepareBlockedAgentReset(key, {
+      agent,
+      beforeDispose: () => this.saveConversationState(nextState),
+      log: {
+        event: "channel_context_reset_after_provider_400",
+        message:
+          "Reset the conversation context because the provider rejected the previous session with HTTP 400",
+        fields: { conversationKey },
+      },
+    });
     return nextState;
   }
 
@@ -339,10 +307,7 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
       }),
     };
     await this.saveConversationState(nextState);
-    agent.dispose();
-    const key = serializeDiscordConversationKey(conversationKey);
-    this.agents.delete(key);
-    this.agentSessionKeys.delete(key);
+    this.sessions.evictAgent(serializeDiscordConversationKey(conversationKey), agent);
     this.dependencies.logger.info(
       { conversationKey, event: "channel_context_rotated", rotationBucket },
       "Rotated the conversation context",

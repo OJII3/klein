@@ -1,9 +1,10 @@
 import type { ContextEvent, ExtensionFactory, SessionEntry } from "@earendil-works/pi-coding-agent";
 
 import type { AgentTurnContext } from "@agents/core/agent-turn";
+import { TURN_CONTEXT_CUSTOM_TYPE } from "@shared/contracts/session-custom-types";
 import { isRecord } from "@shared/kernel/type-guards";
 
-export const TURN_CONTEXT_CUSTOM_TYPE = "klein-turn-context";
+export { TURN_CONTEXT_CUSTOM_TYPE };
 
 export function renderTurnContext(context: AgentTurnContext): string | undefined {
   const formatted = [

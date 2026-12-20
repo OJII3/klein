@@ -50,6 +50,42 @@ test("fetches GitHub REST API with owner token, query params, and metadata", asy
   assert.equal(requests[0]?.init.method, "GET");
 });
 
+test("uses tokens from the injected environment", async () => {
+  let authorization: string | null = null;
+  const tool = createWatchGitHubApiTool({
+    environment: { GITHUB_TOKEN: "env_token" },
+    async fetchImpl(_url, init) {
+      authorization = new Headers(init.headers).get("authorization");
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    },
+  });
+
+  await tool.execute({ path: "/repos/OJII3/klein" }, { signal });
+
+  assert.equal(authorization, "Bearer env_token");
+});
+
+test("falls back to process.env tokens when no environment is injected", async () => {
+  const previousToken = process.env.GITHUB_TOKEN;
+  process.env.GITHUB_TOKEN = "process_token";
+  try {
+    let authorization: string | null = null;
+    const tool = createWatchGitHubApiTool({
+      async fetchImpl(_url, init) {
+        authorization = new Headers(init.headers).get("authorization");
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+    });
+
+    await tool.execute({ path: "/repos/OJII3/klein" }, { signal });
+
+    assert.equal(authorization, "Bearer process_token");
+  } finally {
+    if (previousToken === undefined) delete process.env.GITHUB_TOKEN;
+    else process.env.GITHUB_TOKEN = previousToken;
+  }
+});
+
 test("supports conditional ETag requests with 304 Not Modified", async () => {
   const headersSeen: Headers[] = [];
   const tool = createWatchGitHubApiTool({

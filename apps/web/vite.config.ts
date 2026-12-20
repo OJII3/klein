@@ -2,12 +2,14 @@ import { defineConfig } from "vite";
 import { preact } from "@preact/preset-vite";
 import tailwindcss from "@tailwindcss/vite";
 
+import { DEFAULT_WEBUI_PORT } from "@klein/webui-api/defaults";
+
 export default defineConfig({
   plugins: [preact(), tailwindcss()],
   server: {
     port: 5173,
     proxy: {
-      "/api": "http://127.0.0.1:4310",
+      "/api": `http://127.0.0.1:${DEFAULT_WEBUI_PORT}`,
     },
   },
   build: {

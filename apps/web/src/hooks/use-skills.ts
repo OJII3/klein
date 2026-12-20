@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
 
-import { getSkillFile, getSkills, type SkillFileContent, type SkillsReport } from "../api";
+import type { SkillFileContent, SkillsReport } from "@klein/webui-api";
+
+import { getSkillFile, getSkills } from "../api";
 import { errorText } from "../lib/error-text";
+import { isAbortError, useRequestGate } from "./use-request";
 
 const DEFAULT_SKILL_FILE = "SKILL.md";
 
@@ -32,6 +35,7 @@ export function useSkills({ active, onUpdated, selectedSkillName }: UseSkillsOpt
   const [fileFailure, setFileFailure] = useState<FileFailure | null>(null);
   const [fileLoading, setFileLoading] = useState(false);
   const [fileReloadKey, setFileReloadKey] = useState(0);
+  const gate = useRequestGate();
 
   const selectedSkill = report?.skills.find((skill) => skill.name === selectedSkillName) ?? null;
   const defaultPath = selectedSkill?.files[0]?.path ?? DEFAULT_SKILL_FILE;
@@ -51,20 +55,29 @@ export function useSkills({ active, onUpdated, selectedSkillName }: UseSkillsOpt
       : null;
 
   const load = useCallback(async () => {
+    const controller = gate.begin();
     setError(null);
     try {
-      setReport(await getSkills());
+      const response = await getSkills(controller.signal);
+      if (!gate.isCurrent(controller)) return;
+      setReport(response);
       onUpdated();
     } catch (requestError) {
+      if (!gate.isCurrent(controller) || isAbortError(requestError)) return;
       setError(errorText(requestError, "Failed to load skills"));
+    } finally {
+      if (gate.isCurrent(controller)) gate.finish(controller);
     }
-  }, [onUpdated]);
+  }, [gate, onUpdated]);
 
   useEffect(() => {
-    if (!active) return undefined;
+    if (!active) {
+      gate.cancel();
+      return undefined;
+    }
     void load();
-    return undefined;
-  }, [active, load]);
+    return () => gate.cancel();
+  }, [active, gate, load]);
 
   useEffect(() => {
     setFileSelection(null);
@@ -78,19 +91,19 @@ export function useSkills({ active, onUpdated, selectedSkillName }: UseSkillsOpt
       return undefined;
     }
 
+    const controller = new AbortController();
     const skillName = selectedSkill.name;
     const path = selectedPath;
-    let current = true;
     setFileLoading(true);
 
     void (async () => {
       try {
-        const content = await getSkillFile(skillName, path);
-        if (!current) return;
+        const content = await getSkillFile(skillName, path, controller.signal);
+        if (controller.signal.aborted) return;
         setFileResult({ skillName, path, content });
         setFileFailure(null);
       } catch (requestError) {
-        if (!current) return;
+        if (controller.signal.aborted || isAbortError(requestError)) return;
         setFileResult(null);
         setFileFailure({
           skillName,
@@ -98,13 +111,11 @@ export function useSkills({ active, onUpdated, selectedSkillName }: UseSkillsOpt
           message: errorText(requestError, "Failed to load skill file"),
         });
       } finally {
-        if (current) setFileLoading(false);
+        if (!controller.signal.aborted) setFileLoading(false);
       }
     })();
 
-    return () => {
-      current = false;
-    };
+    return () => controller.abort();
   }, [active, fileReloadKey, selectedPath, selectedSkill]);
 
   const selectFile = useCallback(

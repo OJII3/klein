@@ -6,6 +6,7 @@ import { test } from "bun:test";
 import { Check } from "typebox/value";
 
 import { parseJson } from "@shared/kernel/type-guards";
+import { renderConfigSchema } from "../../scripts/generate-config-schema";
 import { ConfigSchema } from "./config-schema";
 
 function createConfig(
@@ -312,4 +313,13 @@ test("keeps the example config schema-valid", async () => {
     await readFile(resolve(process.cwd(), "config/config.example.json"), "utf8"),
   );
   assert.equal(Check(ConfigSchema, example), true);
+});
+
+test("keeps the checked-in config schema generated from ConfigSchema", async () => {
+  const checkedIn = await readFile(resolve(process.cwd(), "config/config.schema.json"), "utf8");
+  assert.equal(
+    checkedIn,
+    renderConfigSchema(),
+    "config/config.schema.json is stale. Run `bun run generate:config-schema` and commit the result.",
+  );
 });

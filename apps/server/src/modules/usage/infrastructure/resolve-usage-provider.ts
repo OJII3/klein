@@ -1,4 +1,4 @@
-import type { AppConfig } from "@app/config-schema";
+import type { AppConfig } from "@shared/contracts/config-schema";
 import { EstimatedUsageProvider } from "./estimated-usage-provider";
 import { OpenCodeGoUsageProvider } from "./opencode-go-usage-provider";
 import { OpenKodoUsageProvider } from "./openkodo-usage-provider";

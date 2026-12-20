@@ -1,13 +1,11 @@
 import type { Logger } from "pino";
 
-import {
-  SettingsManager,
-  createAgentSession,
-  type AgentSession,
-  type CreateAgentSessionOptions,
-  type ExtensionFactory,
-  type ModelRuntime,
-  type SessionManager,
+import type {
+  AgentSession,
+  CreateAgentSessionOptions,
+  ExtensionFactory,
+  ModelRuntime,
+  SessionManager,
 } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
 
@@ -45,13 +43,13 @@ import {
   withOpenCodeSessionHeader,
 } from "./pi-model-runtime";
 import { PiPlamoSurfaceTextRewriter } from "./pi-plamo-surface-text-rewriter";
+import { bootstrapPiSession } from "./pi-session-bootstrap";
 import {
   DEFAULT_SURFACE_TEXT_REWRITE_CONTEXT_ONLY_TIMEOUT_MS,
   DEFAULT_SURFACE_TEXT_REWRITE_TIMEOUT_MS,
   PiSurfaceTextRewriter,
 } from "./pi-surface-text-rewriter";
 import type { PiTool } from "./pi-tool";
-import { PiRuntimeTrace } from "./pi-runtime-trace";
 import { excludedSkillNamesFor } from "./skill-availability";
 import { createSkillReadTool } from "./skill-read-tool";
 import type { SurfaceTextRewriteMode } from "./surface-text-rewrite-extension";
@@ -118,6 +116,7 @@ export interface PiAgentFactoryOptions {
     readonly timeoutMs?: number;
   };
   readonly logger: Logger;
+  readonly environment?: Readonly<Record<string, string | undefined>>;
   readonly watchToolCatalog?: WatchToolCatalog;
   readonly resolveBrowserDisplay?: () => Promise<BrowserDisplay>;
   readonly extraExtensions?: readonly ExtensionFactory[];
@@ -146,6 +145,7 @@ export function createPiAgentFactory({
   sessionMode,
   skillsDirectories = DEFAULT_SKILLS_DIRECTORIES,
   permissions,
+  environment = process.env,
   surfaceTextRewrite,
   watchToolCatalog,
   resolveBrowserDisplay = () => sharedBrowserDisplayManager.ensure(),
@@ -174,13 +174,6 @@ export function createPiAgentFactory({
       createTools: AgentToolsFactory<PiTool>,
       options: AgentCreationOptions,
     ): Promise<AgentRuntime> {
-      const trace = new PiRuntimeTrace(
-        logger.child({
-          component: "pi-runtime",
-          role: options.role.kind,
-          sessionKey: options.sessionKey,
-        }),
-      );
       const linkedUserId = accessScopeUserId(parseAccessScope(options.accessScope));
       const userEnvironment = linkedUserId
         ? ensureUserEnvironment(resolveUserEnvironment(agentDir, linkedUserId))
@@ -233,15 +226,12 @@ export function createPiAgentFactory({
       const sessionThinkingLevel = sessionWorkerLlm
         ? sessionWorkerLlm.thinkingLevel
         : llm.thinkingLevel;
-      const model = withOpenCodeSessionHeader(
-        sessionWorkerLlm
-          ? resolveConfiguredModel(sessionWorkerLlm.provider, sessionWorkerLlm.model, modelRuntime)
-          : withContextWindowRatio(
-              resolveConfiguredModel(llm.provider, llm.model, modelRuntime),
-              llm.contextWindowRatio,
-            ),
-        sessionId,
-      );
+      const model = sessionWorkerLlm
+        ? resolveConfiguredModel(sessionWorkerLlm.provider, sessionWorkerLlm.model, modelRuntime)
+        : withContextWindowRatio(
+            resolveConfiguredModel(llm.provider, llm.model, modelRuntime),
+            llm.contextWindowRatio,
+          );
       const sessionImageModel = imageModel
         ? withOpenCodeSessionHeader(imageModel, sessionId)
         : undefined;
@@ -319,6 +309,7 @@ export function createPiAgentFactory({
             browserProfileDirectory
               ? createAgentBrowserShellEnvironment(browserProfileDirectory, browserDisplay?.display)
               : {},
+            environment,
           )
         : undefined;
       const allowedTools = filterAuthorizedTools(
@@ -387,61 +378,63 @@ export function createPiAgentFactory({
       ]
         .filter(Boolean)
         .join("\n\n");
-      /**
-       * Security: Sessions can run in a linked user's writable workspace, so project
-       * settings are never trusted even though the repository's own are.
-       */
-      const settingsManager = SettingsManager.create(process.cwd(), agentDir, {
-        projectTrusted: false,
-      });
-      const resourceLoader = createResourceLoader(
+      const { session, trace } = await bootstrapPiSession({
+        cwd: process.cwd(),
         agentDir,
-        systemPrompt,
-        settingsManager,
-        logger,
-        skillsDirectories,
-        trace,
-        authorization,
-        {
-          characterName: resolvedCharacterName,
-          normalizeAssistantText: policy.assistantText === "none",
-          surfaceTools,
-          surfaceTextRewriter,
-          surfaceTextRewriteMode,
-          backgroundCompactionLeadTokens: llm.compaction?.backgroundTokens,
-          excludedSkillNames,
-          extraExtensions: [
-            ...(extraExtensions ?? []),
-            ...(sessionBrowserAvailable && userEnvironment && browserProfileDirectory
-              ? [
-                  createAgentBrowserMcpExtension(
-                    userEnvironment.userId,
-                    browserProfileDirectory,
-                    browserDisplay?.display,
-                  ),
-                ]
-              : []),
-          ],
-        },
-      );
-      await resourceLoader.reload();
-      // Why: Select the initial tools without restricting MCP tools registered after startup.
-      // Why: defaultTools overrides exposure gating, so deferred/codemode tools must be omitted here.
-      settingsManager.applyOverrides({
-        defaultTools: [
-          ...DEFAULT_EXTENSION_TOOL_NAMES,
-          ...customTools.filter((tool) => isInitialActiveCustomTool(tool)).map((tool) => tool.name),
-        ],
-      });
-
-      const { session } = await createAgentSession({
-        agentDir,
-        customTools,
-        model,
         modelRuntime,
-        resourceLoader,
         sessionManager,
-        settingsManager,
+        model,
+        sessionId,
+        logger,
+        traceFields: {
+          component: "pi-runtime",
+          role: options.role.kind,
+          sessionKey: options.sessionKey,
+        },
+        createResourceLoader: ({ settingsManager, trace: loaderTrace }) =>
+          createResourceLoader(
+            agentDir,
+            systemPrompt,
+            settingsManager,
+            logger,
+            skillsDirectories,
+            loaderTrace,
+            authorization,
+            {
+              characterName: resolvedCharacterName,
+              normalizeAssistantText: policy.assistantText === "none",
+              surfaceTools,
+              surfaceTextRewriter,
+              surfaceTextRewriteMode,
+              backgroundCompactionLeadTokens: llm.compaction?.backgroundTokens,
+              excludedSkillNames,
+              extraExtensions: [
+                ...(extraExtensions ?? []),
+                ...(sessionBrowserAvailable && userEnvironment && browserProfileDirectory
+                  ? [
+                      createAgentBrowserMcpExtension(
+                        userEnvironment.userId,
+                        browserProfileDirectory,
+                        browserDisplay?.display,
+                      ),
+                    ]
+                  : []),
+              ],
+            },
+          ),
+        configureSettings: (settingsManager) => {
+          // Why: Select the initial tools without restricting MCP tools registered after startup.
+          // Why: defaultTools overrides exposure gating, so deferred/codemode tools must be omitted here.
+          settingsManager.applyOverrides({
+            defaultTools: [
+              ...DEFAULT_EXTENSION_TOOL_NAMES,
+              ...customTools
+                .filter((tool) => isInitialActiveCustomTool(tool))
+                .map((tool) => tool.name),
+            ],
+          });
+        },
+        customTools,
         thinkingLevel: sessionThinkingLevel,
         excludeTools: [
           ...(skillReadTool ? [] : ["read"]),
@@ -454,6 +447,8 @@ export function createPiAgentFactory({
           "powershell",
           "source_check",
         ],
+        // Why: PiAgentRuntime attaches the trace when it wraps the session.
+        attachTrace: false,
       });
       agentSession = session;
       await session.bindExtensions({});

@@ -1,10 +1,13 @@
-import { isWithinQuietHours, japanDateKey } from "@shared/kernel/japan-time";
+import type { DeliveryDecision } from "@shared/contracts/proactive-delivery";
 import type {
   ProactiveDeliveryMode,
   ProactivePreferences,
   ProactiveTopicPreference,
-} from "./proactive-preference";
-import type { ProactiveSignal, ProactiveUrgency } from "./proactive-signal";
+} from "@shared/contracts/proactive-preferences";
+import type { ProactiveSignal, ProactiveUrgency } from "@shared/contracts/proactive-signal";
+import { isWithinQuietHours, japanDateKey } from "@shared/kernel/japan-time";
+
+export type { DeliveryDecision };
 
 export interface ProactivePolicyDefaults {
   readonly defaultMode: ProactiveDeliveryMode;
@@ -12,11 +15,6 @@ export interface ProactivePolicyDefaults {
   readonly digestAt?: string;
   readonly maxPerDay: number;
   readonly publicChannels: boolean;
-}
-
-export interface DeliveryDecision {
-  readonly mode: ProactiveDeliveryMode;
-  readonly reason: string;
 }
 
 const MODE_BY_URGENCY: Readonly<Record<Exclude<ProactiveUrgency, "today">, ProactiveDeliveryMode>> =

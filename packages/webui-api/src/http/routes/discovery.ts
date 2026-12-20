@@ -1,7 +1,7 @@
 import { Elysia } from "elysia";
 
 import type { DiscordNameReader } from "../../ports";
-import { ChannelsResponseSchema, ErrorBodySchema, GuildsResponseSchema } from "../schemas";
+import { ChannelsResponseSchema, ErrorResponseSchema, GuildsResponseSchema } from "../schemas";
 
 export interface DiscoveryRoutesDependencies {
   readonly channelNames?: DiscordNameReader;
@@ -17,7 +17,7 @@ export function createDiscoveryRoutes(dependencies: DiscoveryRoutesDependencies)
         const names = await dependencies.channelNames.read();
         return { items: [...names].map(([channelId, name]) => ({ channelId, name })) };
       },
-      { response: { 200: ChannelsResponseSchema, 401: ErrorBodySchema } },
+      { response: { 200: ChannelsResponseSchema, 401: ErrorResponseSchema } },
     )
     .get(
       "/guilds",
@@ -26,6 +26,6 @@ export function createDiscoveryRoutes(dependencies: DiscoveryRoutesDependencies)
         const names = await dependencies.guildNames.read();
         return { items: [...names].map(([guildId, name]) => ({ guildId, name })) };
       },
-      { response: { 200: GuildsResponseSchema, 401: ErrorBodySchema } },
+      { response: { 200: GuildsResponseSchema, 401: ErrorResponseSchema } },
     );
 }

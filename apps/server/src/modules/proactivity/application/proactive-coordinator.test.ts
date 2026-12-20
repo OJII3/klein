@@ -18,6 +18,7 @@ import { markSignalSurfaced, type ProactiveSignal } from "../domain/proactive-si
 import { FileFollowUpStore } from "../infrastructure/file-follow-up-store";
 import { FileProactivePreferenceStore } from "../infrastructure/file-proactive-preference-store";
 import { FileProactiveSignalStore } from "../infrastructure/file-proactive-signal-store";
+import { ScheduledTaskWatcherLookup } from "../infrastructure/scheduled-task-watcher-lookup";
 import type { SignalTitleInput } from "../ports/signal-title-generator";
 import { ProactiveCoordinator, type ProactiveCoordinatorOptions } from "./proactive-coordinator";
 
@@ -131,7 +132,7 @@ async function withCoordinator(
     preferenceStore,
     followUpStore,
     signalStore,
-    scheduledTaskStore,
+    watcherLookup: new ScheduledTaskWatcherLookup(scheduledTaskStore),
     workers,
     defaults: options.defaults ?? DEFAULT_POLICY_DEFAULTS,
     ...(options.titleGenerator ? { titleGenerator: options.titleGenerator } : {}),

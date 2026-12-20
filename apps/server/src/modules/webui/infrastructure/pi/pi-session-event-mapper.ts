@@ -1,9 +1,11 @@
 import type { SessionEntry, SessionInfo } from "@earendil-works/pi-coding-agent";
 
-import { TURN_MARKER_CUSTOM_TYPE } from "@agents/core/agent-turn";
-import { SURFACE_TEXT_REWRITE_CUSTOM_TYPE } from "@agents/core/surface-text-rewriter";
+import {
+  SURFACE_TEXT_REWRITE_CUSTOM_TYPE,
+  TURN_CONTEXT_CUSTOM_TYPE,
+  TURN_MARKER_CUSTOM_TYPE,
+} from "@shared/contracts/session-custom-types";
 import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@shared/contracts/worker-result-translation";
-import { TURN_CONTEXT_CUSTOM_TYPE } from "@runtime/pi/pi-turn-context";
 import { parseDiscordChannelId } from "@shared/kernel/discord-channel-session-key";
 import { isRecord } from "@shared/kernel/type-guards";
 import type {

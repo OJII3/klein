@@ -1,4 +1,4 @@
-import type { McpServerUsageStat, ToolUsageReport, ToolUsageStat } from "../../api";
+import type { McpServerUsageStat, ToolUsageReport, ToolUsageStat } from "@klein/webui-api";
 import { formatCompactTimestamp } from "../../lib/format";
 
 const MCP_TOOL_NAME = /^mcp__(.+?)__(.+)$/;

@@ -1,6 +1,10 @@
 import { useEffect, useState } from "preact/hooks";
 
-import { sharedMemoryScopeKey, type SharedMemoryFile, type SharedMemoryScope } from "../../api";
+import {
+  sharedMemoryScopeKey,
+  type SharedMemoryFile,
+  type SharedMemoryScope,
+} from "@klein/webui-api";
 import { EmptyState } from "../../components/feedback";
 import { formatCompactTimestamp } from "../../lib/format";
 

@@ -1,7 +1,7 @@
 import type { Logger } from "pino";
 
 import type { AgentEvent } from "@shared/contracts/agent-event";
-import type { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
+import type { OperatingState } from "@shared/contracts/operating-state";
 import { ownerAccessScope, type AccessScope } from "@shared/kernel/access";
 import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
 
@@ -19,7 +19,7 @@ export interface SlackDigestPromptInput {
 export interface SlackDigestDeliveryOptions {
   readonly spool: SlackDigestSpool;
   readonly promptEvent: (input: SlackDigestPromptInput) => Promise<boolean>;
-  readonly operatingState: Pick<DiscordOperatingState, "isActive">;
+  readonly operatingState: OperatingState;
   readonly ownerUserId: string;
   readonly logger: Logger;
 }

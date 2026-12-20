@@ -1,10 +1,12 @@
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
-import type { AppConfig } from "@app/config-schema";
+import { DEFAULT_WEBUI_PORT } from "@klein/webui-api";
+
+import type { AppConfig } from "@shared/contracts/config-schema";
 
 export const DEFAULT_WEBUI_HOST = "127.0.0.1";
-export const DEFAULT_WEBUI_PORT = 4310;
+export { DEFAULT_WEBUI_PORT };
 export const DEFAULT_LOG_DIRECTORY = ".runtime/logs";
 
 export interface ResolvedWebUiConfig {

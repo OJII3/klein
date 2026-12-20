@@ -1,4 +1,4 @@
-import type { SurfaceTextRewriteView } from "../../api";
+import type { SurfaceTextRewriteView } from "@klein/webui-api";
 import { TextComparison } from "./text-comparison";
 
 export function SurfaceTextRewriteResult({ rewrite }: { rewrite: SurfaceTextRewriteView }) {

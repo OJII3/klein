@@ -18,43 +18,36 @@ import type {
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { TextToSpeech } from "@modules/tts/ports/text-to-speech";
 
-let cachedExtensionRunnerPromise: Promise<ExtensionRunner> | undefined;
-
-async function getStubExtensionRunner(): Promise<ExtensionRunner> {
-  if (!cachedExtensionRunnerPromise) {
-    cachedExtensionRunnerPromise = (async () => {
-      const modelRuntime = await ModelRuntime.create({
-        credentials: {
-          async read() {
-            return undefined;
-          },
-          async list() {
-            return [];
-          },
-          async modify() {
-            return undefined;
-          },
-          async delete() {},
-        },
-        modelsPath: null,
-        refreshOnCreate: false,
-      });
-      return new ExtensionRunner(
-        [],
-        createExtensionRuntime(),
-        process.cwd(),
-        SessionManager.inMemory(),
-        new ModelRegistry(modelRuntime),
-      );
-    })();
-  }
-  return cachedExtensionRunnerPromise;
+export async function createStubExtensionRunner(): Promise<ExtensionRunner> {
+  const modelRuntime = await ModelRuntime.create({
+    credentials: {
+      async read() {
+        return undefined;
+      },
+      async list() {
+        return [];
+      },
+      async modify() {
+        return undefined;
+      },
+      async delete() {},
+    },
+    modelsPath: null,
+    refreshOnCreate: false,
+  });
+  return new ExtensionRunner(
+    [],
+    createExtensionRuntime(),
+    process.cwd(),
+    SessionManager.inMemory(),
+    new ModelRegistry(modelRuntime),
+  );
 }
 
 export async function createStubExtensionToolContext(
   toolCallId = "tool-call",
 ): Promise<ExtensionToolContext> {
-  const runner = await getStubExtensionRunner();
+  const runner = await createStubExtensionRunner();
   return runner.createToolContext(toolCallId, undefined);
 }
 

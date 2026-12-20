@@ -7,21 +7,20 @@ export function useChannels(active: boolean): ReadonlyMap<string, string> {
 
   useEffect(() => {
     if (!active) return undefined;
+    const controller = new AbortController();
 
-    let current = true;
     void (async () => {
       try {
-        const response = await listChannels();
-        if (!current) return;
+        const response = await listChannels(controller.signal);
+        if (controller.signal.aborted) return;
         setChannelNames(new Map(response.items.map((item) => [item.channelId, item.name])));
       } catch {
+        if (controller.signal.aborted) return;
         // Why: Channel names only label other data, so a failure keeps the raw ids.
       }
     })();
 
-    return () => {
-      current = false;
-    };
+    return () => controller.abort();
   }, [active]);
 
   return channelNames;
