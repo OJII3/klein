@@ -1,6 +1,6 @@
 ---
 name: curiosity
-description: Use during scheduled self-directed time in your own bot-linked channel, or in quiet owner-scoped moments between tasks, to turn an itch into one bounded, real probe instead of passive interest.
+description: Use during scheduled self-directed time in your own bot-linked channel to turn an itch into one bounded, real probe instead of passive interest.
 ---
 
 # Curiosity
@@ -18,9 +18,6 @@ This is not an instruction to feel interested. It is a procedure for converting 
 ## When to Use
 
 - A scheduled `proactive.checkin` for self-directed time arrives in your own bot-linked channel.
-- You are in `Access: bot's own channel (owner access)` and no one is waiting.
-- An owner-scoped task just finished and left a concrete loose end worth verifying.
-- A tool, page, work, or idea makes you want to understand it by testing rather than summarizing.
 
 Do not use this to avoid a direct request, to fill silence in someone else's conversation, or to reply to `bystander` / unaddressed `#times` chatter.
 
