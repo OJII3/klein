@@ -1,6 +1,6 @@
 # Klein
 
-Pi-based communication agent for Discord and Slack.
+Pi-based communication agent for Discord.
 
 ## Quick start
 
@@ -16,7 +16,7 @@ cp .env.example .env
 
 Set `DISCORD_BOT_TOKEN`, `DISCORD_APPLICATION_ID`, and provider API keys in `.env`, then configure access rules and models in `config/config.jsonc`.
 
-Optional Slack support uses Socket Mode with a user token, so no bot user is required. Set both `SLACK_USER_TOKEN` (xoxp) and `SLACK_APP_TOKEN` (xapp) to enable it; if either is missing, Slack stays disabled and startup is unaffected. The app replies in the current thread when the user is mentioned or receives a direct message.
+Klein does not connect to Slack; the lab Slack connection lives in the `OJII3/Research` repo under `.agents/skills/slack/`, and `slack-watch` posts its hourly digest to Discord directly.
 
 ```sh
 bun run start

@@ -2,50 +2,30 @@ import type { Logger } from "pino";
 
 import type { DiscordReactionEvent } from "@modules/discord/domain/discord-reaction";
 import type { DiscordJsService } from "@modules/discord/infrastructure/discord-js-service";
-import type { SlackMessage } from "@modules/slack/domain/slack-message";
-import type { SlackGateway } from "@modules/slack/ports/slack-gateway";
 import type { EvalFeedbackObserver } from "@runtime/pi/session-eval-store";
 import type { AgentCoordinator } from "./agent-coordinator";
 import type { WorkerAgentCoordinator } from "./worker-agent-coordinator";
 import type { DiscordOperatingStatus } from "./discord-operating-lifecycle";
 import type { PeriodicScheduler } from "./periodic-scheduler";
 
-type SlackGatewayLifecycle = Pick<SlackGateway, "start" | "stop">;
-
-export interface ApplicationStartupDependencies<
-  TSlackGateway extends SlackGatewayLifecycle = SlackGatewayLifecycle,
-> {
-  readonly logger: Logger;
+export interface ApplicationStartupDependencies {
   readonly operatingStatus: Pick<DiscordOperatingStatus, "isActive">;
   readonly workerAgentCoordinator: Pick<WorkerAgentCoordinator, "load" | "resumePendingWork">;
   readonly discordService: Pick<DiscordJsService, "start" | "reconcileApprovals">;
   readonly agentCoordinator: Pick<AgentCoordinator, "acceptDiscordMessage" | "initialize">;
   readonly evalFeedbackObserver: Pick<EvalFeedbackObserver, "handleReaction">;
-  readonly slackGateway: TSlackGateway | undefined;
-  readonly slackConversationRunner: { handle(message: SlackMessage): Promise<void> } | undefined;
 }
 
-export interface ApplicationStartupResult<
-  TSlackGateway extends SlackGatewayLifecycle = SlackGatewayLifecycle,
-> {
-  readonly slackGateway: TSlackGateway | undefined;
-}
-
-export async function startApplicationRuntime<
-  TSlackGateway extends SlackGatewayLifecycle = SlackGatewayLifecycle,
->(
-  dependencies: ApplicationStartupDependencies<TSlackGateway>,
-): Promise<ApplicationStartupResult<TSlackGateway>> {
+export async function startApplicationRuntime(
+  dependencies: ApplicationStartupDependencies,
+): Promise<void> {
   const {
-    logger,
     operatingStatus,
     workerAgentCoordinator,
     discordService,
     agentCoordinator,
     evalFeedbackObserver,
-    slackConversationRunner,
   } = dependencies;
-  let slackGateway = dependencies.slackGateway;
   const pendingReactions: DiscordReactionEvent[] = [];
   let restoringReactions = true;
 
@@ -73,31 +53,12 @@ export async function startApplicationRuntime<
         : Promise.resolve(),
     ),
   );
-
-  if (slackGateway && slackConversationRunner) {
-    const gateway = slackGateway;
-    const runner = slackConversationRunner;
-    try {
-      await gateway.start((message) => runner.handle(message));
-    } catch (error) {
-      logger.warn(
-        { err: error, event: "slack_startup_failed" },
-        "Slack integration is disabled because startup failed",
-      );
-      await gateway.stop();
-      slackGateway = undefined;
-    }
-  }
-
-  return { slackGateway };
 }
 
 export interface ApplicationShutdownDependencies {
   readonly logger: Pick<Logger, "info">;
   readonly scheduler: Pick<PeriodicScheduler, "stop">;
   readonly webUi: { stop(): Promise<void> } | undefined;
-  readonly getSlackGateway: () => Pick<SlackGateway, "stop"> | undefined;
-  readonly slackConversationRunner: { dispose(): Promise<void> } | undefined;
   readonly discordService: Pick<DiscordJsService, "stopAccepting" | "stop">;
   readonly workerAgentCoordinator: Pick<WorkerAgentCoordinator, "dispose">;
   readonly sharedMemoryCoordinator: { flush(): Promise<void>; dispose(): void } | undefined;
@@ -117,7 +78,6 @@ export function createApplicationShutdown(
     logger,
     scheduler,
     webUi,
-    slackConversationRunner,
     discordService,
     workerAgentCoordinator,
     sharedMemoryCoordinator,
@@ -135,8 +95,6 @@ export function createApplicationShutdown(
 
     scheduler.stop();
     await webUi?.stop();
-    await dependencies.getSlackGateway()?.stop();
-    await slackConversationRunner?.dispose();
     discordService.stopAccepting();
     await workerAgentCoordinator.dispose();
     await Promise.all([sharedMemoryCoordinator?.flush(), userMemoryCoordinator?.flush()]);

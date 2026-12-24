@@ -5,7 +5,6 @@ import type { AgentCoordinator } from "./agent-coordinator";
 import type { WorkerAgentCoordinator } from "./worker-agent-coordinator";
 import type { InitiativeCoordinator } from "@modules/initiative/application/initiative-coordinator";
 import type { ProactiveCheckInCoordinator } from "@modules/proactivity/application/proactive-check-in-coordinator";
-import type { SlackDigestDelivery } from "@modules/slack-digest/application/slack-digest-delivery";
 import { PeriodicScheduler, type PeriodicTimers } from "./periodic-scheduler";
 
 export const DISCORD_USAGE_STATUS_REFRESH_INTERVAL_MS = 60 * 60 * 1_000;
@@ -26,7 +25,6 @@ export interface ApplicationPeriodicJobDependencies {
   readonly initiativeCoordinator:
     Pick<InitiativeCoordinator, "planDueChannels" | "deliverDueGoals"> | undefined;
   readonly proactiveCheckInCoordinator: Pick<ProactiveCheckInCoordinator, "tick"> | undefined;
-  readonly slackDigestDelivery: Pick<SlackDigestDelivery, "deliver"> | undefined;
   readonly updateDiscordUsageStatus: () => Promise<void>;
 }
 
@@ -115,21 +113,10 @@ export function createApplicationPeriodicScheduler(
       },
     );
   };
-  const runSlackDigestDelivery = (): void => {
-    if (!dependencies.slackDigestDelivery) return;
-    const delivery = dependencies.slackDigestDelivery;
-    void delivery.deliver().catch((error: unknown) => {
-      logger.warn(
-        { err: error, event: "slack_digest_check_failed" },
-        "Failed to check slack-watch digests",
-      );
-    });
-  };
   const runScheduledTaskCheck = (): void => {
     void dependencies.agentCoordinator.deliverDueTasks();
     void dependencies.agentCoordinator.deliverDueDigests();
     runInitiativeGoalDelivery();
-    runSlackDigestDelivery();
   };
 
   scheduler.register({

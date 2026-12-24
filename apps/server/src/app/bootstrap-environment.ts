@@ -2,7 +2,6 @@ import { resolve } from "node:path";
 
 import { parseCliOptions } from "./cli-options";
 import { loadConfig } from "./config";
-import { resolveSlackDigestConfig } from "@modules/slack-digest/application/slack-digest-config";
 import { resolveCredentials } from "./credentials";
 import { createLogFilePath, createLogger } from "./logger";
 import { collectModelsInUse } from "./model-configuration";
@@ -25,7 +24,6 @@ export interface BootstrapProcessInput {
 export async function loadBootstrapEnvironment(input: BootstrapProcessInput) {
   const { sessionMode } = parseCliOptions(input.args);
   const config = await loadConfig(undefined, input.environment);
-  const slackDigestConfig = resolveSlackDigestConfig(config.features.slackDigest);
   const profile = await loadProfile(config.profile);
   const logDirectory = resolveLogDirectory(config);
   const logger = createLogger({
@@ -75,7 +73,6 @@ export async function loadBootstrapEnvironment(input: BootstrapProcessInput) {
   return {
     sessionMode,
     config,
-    slackDigestConfig,
     profile,
     logDirectory,
     logger,
