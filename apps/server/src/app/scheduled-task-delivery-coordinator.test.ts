@@ -5,6 +5,8 @@ import pino from "pino";
 import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { WorkerInfo, WorkerScope, WorkerStartInput } from "@shared/contracts/worker-control";
 import { createStubDiscordChannelApi, InMemoryScheduledTaskStore } from "../testing/test-stubs";
+import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
+import type { DiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import type {
   ProactiveWatchDelivery,
@@ -82,6 +84,7 @@ interface HarnessOptions {
   readonly tasks?: readonly (WatchTask | ReminderTask)[];
   readonly store?: InMemoryScheduledTaskStore;
   readonly runner?: WatchCheckRunner;
+  readonly accessPolicy?: DiscordAccessPolicy;
 }
 
 interface EnqueuedEvent {
@@ -133,6 +136,7 @@ function createHarness(options: HarnessOptions = {}) {
   let startError: Error | undefined;
   const store = options.store ?? new InMemoryScheduledTaskStore(options.tasks ?? [watch]);
   const coordinator = new ScheduledTaskDeliveryCoordinator({
+    ...(options.accessPolicy ? { accessPolicy: options.accessPolicy } : {}),
     workers: {
       async start(input) {
         workerStarts.push(input);
@@ -815,6 +819,51 @@ test("does not deliver a reminder deleted between the due list and its delivery"
 
   assert.equal(harness.workerStarts.length, 0);
   assert.equal(store.tasks.has("reminder-1"), false);
+});
+
+test("delivers a direct-message reminder whose user access scope is still approved", async () => {
+  const dmReminder: ReminderTask = { ...reminder, accessScope: "user:user-456" };
+  const harness = createHarness({
+    tasks: [dmReminder],
+    accessPolicy: createDiscordAccessPolicy(
+      { default: "deny", directMessages: "approval" },
+      "owner-123",
+      undefined,
+      undefined,
+      undefined,
+      (userId) => (userId === "user-456" ? "allow" : undefined),
+    ),
+  });
+
+  await harness.coordinator.deliverDueTasks(Date.parse(dmReminder.nextRunAt));
+
+  assert.equal(harness.workerStarts.length, 1);
+  assert.equal(harness.workerStarts[0]?.accessScope, "user:user-456");
+  assert.equal(
+    harness.workerStarts[0]?.conversationKey.kind === "discord" &&
+      harness.workerStarts[0]?.conversationKey.channelId,
+    "channel-a",
+  );
+});
+
+test("skips a direct-message reminder whose user access scope was revoked", async () => {
+  const dmReminder: ReminderTask = { ...reminder, accessScope: "user:user-456" };
+  const harness = createHarness({
+    tasks: [dmReminder],
+    accessPolicy: createDiscordAccessPolicy(
+      { default: "deny", directMessages: "approval" },
+      "owner-123",
+      undefined,
+      undefined,
+      undefined,
+      () => "deny",
+    ),
+  });
+
+  await harness.coordinator.deliverDueTasks(Date.parse(dmReminder.nextRunAt));
+
+  assert.equal(harness.workerStarts.length, 0);
+  assert.ok(harness.storedReminder()?.nextRunAt);
 });
 
 function eventText(event: AgentEvent | undefined): string {

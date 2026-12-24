@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
 import type { InitiativeGoalResult } from "@modules/initiative/ports/initiative-operations";
 import type { InitiativeGoal } from "@modules/initiative/domain/initiative-goal";
@@ -25,6 +26,45 @@ test("delivers a worker result to the conversation agent", async () => {
     );
 
     const turns = harness.prompts.get("test-channel") ?? [];
+    assert.equal(turns.length, 2);
+    assert.equal(turns[1]?.event.type, "worker.result");
+    assert.match(eventText(turns[1]?.event), /found it/u);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("delivers a worker result started from an approved direct message", async () => {
+  const harness = createHarness({
+    accessPolicy: createDiscordAccessPolicy(
+      { default: "deny", directMessages: "approval" },
+      "owner-123",
+      undefined,
+      undefined,
+      undefined,
+      (userId) => (userId === "user-456" ? "allow" : undefined),
+    ),
+    ownerUserId: "owner-123",
+    directMessage: true,
+  });
+  try {
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("dm-channel", "m-1", "hello", {
+        author: {
+          bot: false,
+          id: "user-456",
+          username: "guest",
+          displayName: "ゲスト",
+        },
+      }),
+    );
+    await harness.agentCoordinator.deliverWorkerResult(
+      { kind: "discord", channelId: "dm-channel" },
+      "user:user-456",
+      { workerId: "worker-1", status: "completed", text: "found it" },
+    );
+
+    const turns = harness.prompts.get("dm-channel:user:user-456") ?? [];
     assert.equal(turns.length, 2);
     assert.equal(turns[1]?.event.type, "worker.result");
     assert.match(eventText(turns[1]?.event), /found it/u);

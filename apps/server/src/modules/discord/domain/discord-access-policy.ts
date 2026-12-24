@@ -1,4 +1,11 @@
-import { isAccessAllowed, type AccessLevel } from "@shared/kernel/access";
+import {
+  accessScopeUserId,
+  isAccessAllowed,
+  isOwnerAccessScope,
+  PUBLIC_ACCESS_SCOPE,
+  type AccessLevel,
+  type AccessScope,
+} from "@shared/kernel/access";
 
 import type { DiscordChannelLinkTarget } from "./discord-channel-link";
 
@@ -61,6 +68,8 @@ export interface DiscordAccessPolicy {
   resolveAccess(target: DiscordAccessTarget): DiscordAccess;
   canUseOwnerFeatures(target: DiscordAccessTarget): boolean;
   resolveLinkedUser(target: DiscordAccessTarget): string | undefined;
+  /** Why: a direct message has no channel link for a stored scope to match. */
+  allowsAccessScope(target: DiscordAccessTarget, accessScope: AccessScope): boolean;
   isBotChannel?(target: DiscordAccessTarget): boolean;
 }
 
@@ -174,9 +183,23 @@ export function createDiscordAccessPolicy(
     return "bystander";
   };
 
-  return {
-    canReceive(target) {
-      return isAccessAllowed(
+  const canReceive = (target: DiscordAccessTarget): boolean =>
+    isAccessAllowed(
+      resolveAccess(
+        configuration,
+        rules,
+        ownerUserId,
+        resolveChannelOwner,
+        selfUserId,
+        resolveDmDecision,
+        target,
+      ),
+      canUseOwnerFeatures(target),
+    );
+
+  const allowsAccessScope = (target: DiscordAccessTarget, accessScope: AccessScope): boolean => {
+    if (accessScope === PUBLIC_ACCESS_SCOPE) {
+      return (
         resolveAccess(
           configuration,
           rules,
@@ -185,10 +208,26 @@ export function createDiscordAccessPolicy(
           selfUserId,
           resolveDmDecision,
           target,
-        ),
-        canUseOwnerFeatures(target),
+        ) === "allow"
       );
-    },
+    }
+
+    if (accessScope.startsWith("owner:")) {
+      return (
+        isOwnerAccessScope(accessScope, ownerUserId) &&
+        canUseOwnerFeatures({ ...target, userId: ownerUserId, userIsBot: false })
+      );
+    }
+
+    const userId = accessScopeUserId(accessScope);
+    if (userId === undefined) return false;
+    const userTarget = { ...target, userId, userIsBot: false };
+    if (!target.guildId) return canReceive(userTarget);
+    return resolveLinkedUser(userTarget) === userId;
+  };
+
+  return {
+    canReceive,
     canReceiveMessage(target) {
       if (
         !target.guildId &&
@@ -213,6 +252,7 @@ export function createDiscordAccessPolicy(
       ),
     canUseOwnerFeatures,
     resolveLinkedUser,
+    allowsAccessScope,
     isBotChannel(target) {
       if (!target.guildId) return false;
       const linkedOwner = resolveChannelOwner?.({

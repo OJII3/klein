@@ -120,7 +120,6 @@ export class AgentCoordinator {
       operatingState: dependencies.operatingState,
       accessPolicy: dependencies.accessPolicy,
       channelApi: dependencies.channelApi,
-      ownerUserId: dependencies.ownerUserId,
       logger: this.logger,
       initiative: dependencies.initiative,
       proactive: dependencies.proactive,

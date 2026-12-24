@@ -65,6 +65,7 @@ type CreateHarnessOptions = Pick<
   readonly watchCheckRunner?: WatchCheckRunner;
   readonly workerSendResult?: boolean;
   readonly replyWithMessage?: boolean;
+  readonly directMessage?: boolean;
   readonly runtime?: {
     readonly promptGate?: Promise<void>;
     readonly error?: Error;
@@ -83,6 +84,7 @@ export function createHarness(options: CreateHarnessOptions = {}): TestHarness {
     watchCheckRunner,
     workerSendResult = false,
     replyWithMessage = false,
+    directMessage = false,
     runtime = {},
     ...coordinatorOptions
   } = options;
@@ -173,7 +175,7 @@ export function createHarness(options: CreateHarnessOptions = {}): TestHarness {
     },
     async getChannelLocation(channelId) {
       channelLocationCalls.push(channelId);
-      return { guildId: "guild-123", channelId };
+      return directMessage ? { channelId } : { guildId: "guild-123", channelId };
     },
     async getOrCreateDirectMessageChannel() {
       return undefined;
