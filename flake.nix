@@ -27,6 +27,8 @@
               pkgs.bubblewrap
               pkgs.bun
               pkgs.cloudflared
+              pkgs.direnv
+              pkgs.nix
               # Why: Chrome reads the devShell's font directories from XDG_DATA_DIRS.
               pkgs.noto-fonts-cjk-sans
               pkgs.noto-fonts-cjk-serif
@@ -35,7 +37,7 @@
             ];
             shellHook = ''
               bun --version > .bun-version
-              export PATH="$PWD/node_modules/.bin:$PATH"
+              export PATH="$PWD/node_modules/.bin:$PATH:$HOME/.nix-profile/bin"
             '';
           };
         };
