@@ -46,7 +46,6 @@ test("schedules every application periodic job exactly once on its intended cade
     deliverDueTasks: 0,
     deliverDueDigests: 0,
     deliverDueGoals: 0,
-    deliverSlackDigest: 0,
     planDueChannels: 0,
     tickCheckIns: 0,
     updateUsage: 0,
@@ -85,11 +84,6 @@ test("schedules every application periodic job exactly once on its intended cade
           calls.tickCheckIns += 1;
         },
       },
-      slackDigestDelivery: {
-        async deliver() {
-          calls.deliverSlackDigest += 1;
-        },
-      },
       async updateDiscordUsageStatus() {
         calls.updateUsage += 1;
       },
@@ -117,7 +111,6 @@ test("schedules every application periodic job exactly once on its intended cade
   assert.equal(calls.deliverDueTasks, 1);
   assert.equal(calls.deliverDueDigests, 1);
   assert.equal(calls.deliverDueGoals, 1);
-  assert.equal(calls.deliverSlackDigest, 1);
   assert.equal(calls.planDueChannels, 1);
   assert.equal(calls.tickCheckIns, 1);
   assert.equal(calls.updateUsage, 0);
@@ -133,7 +126,6 @@ test("schedules every application periodic job exactly once on its intended cade
   assert.equal(calls.deliverDueTasks, 2);
   assert.equal(calls.deliverDueDigests, 2);
   assert.equal(calls.deliverDueGoals, 2);
-  assert.equal(calls.deliverSlackDigest, 2);
   assert.equal(calls.planDueChannels, 1);
   assert.equal(calls.tickCheckIns, 1);
 

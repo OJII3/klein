@@ -13,7 +13,6 @@ function createConfig(
   proactivity?: unknown,
   surfaceRewrite?: unknown,
   workerResultTranslate?: unknown,
-  slackDigest?: unknown,
   worker?: unknown,
 ): unknown {
   return {
@@ -31,7 +30,6 @@ function createConfig(
       sharedMemory: { enabled: false },
       ...(proactivity ? { proactivity } : {}),
       minecraft: { enabled: false },
-      ...(slackDigest ? { slackDigest } : {}),
     },
   };
 }
@@ -215,7 +213,7 @@ test("accepts a worker model block", () => {
   assert.equal(
     Check(
       ConfigSchema,
-      createConfig(undefined, undefined, undefined, undefined, {
+      createConfig(undefined, undefined, undefined, {
         provider: "opencode-go",
         model: "muse-ember-1.1-free",
       }),
@@ -225,7 +223,7 @@ test("accepts a worker model block", () => {
   assert.equal(
     Check(
       ConfigSchema,
-      createConfig(undefined, undefined, undefined, undefined, {
+      createConfig(undefined, undefined, undefined, {
         provider: "opencode-go",
         model: "muse-ember-1.1-free",
         thinkingLevel: "low",
@@ -276,30 +274,6 @@ test("rejects malformed check-in quiet hours", () => {
           quietHours: { start: "23:00" },
         },
       }),
-    ),
-    false,
-  );
-});
-
-test("accepts slack digest configuration", () => {
-  assert.equal(
-    Check(ConfigSchema, createConfig(undefined, undefined, undefined, { enabled: false })),
-    true,
-  );
-  assert.equal(
-    Check(
-      ConfigSchema,
-      createConfig(undefined, undefined, undefined, {
-        enabled: true,
-        inboxDir: "/home/ojii3/.local/state/slack-watch/digest-outbox",
-      }),
-    ),
-    true,
-  );
-  assert.equal(
-    Check(
-      ConfigSchema,
-      createConfig(undefined, undefined, undefined, { enabled: true, unknown: true }),
     ),
     false,
   );

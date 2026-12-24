@@ -2,7 +2,6 @@ import { AgentCoordinator } from "./agent-coordinator";
 import { createApplicationShutdown, startApplicationRuntime } from "./application-lifecycle";
 import { loadBootstrapEnvironment, type BootstrapProcessInput } from "./bootstrap-environment";
 import { createApplicationPeriodicScheduler } from "./bootstrap-jobs";
-import { createSlackDigestRuntime } from "./bootstrap-slack-digest";
 import { createApplicationStores } from "./bootstrap-stores";
 import { createDiscordOperatingLifecycle } from "./discord-operating-lifecycle";
 import { createLateRef } from "./bootstrap-late-ref";
@@ -38,7 +37,6 @@ async function runApplication(
   const {
     sessionMode,
     config,
-    slackDigestConfig,
     profile,
     logDirectory,
     logger,
@@ -276,14 +274,6 @@ async function runApplication(
   });
   agentRef.set(agentCoordinator);
 
-  const slackDigestDelivery = createSlackDigestRuntime({
-    slackDigestConfig,
-    ownerUserId,
-    operatingStatus: operatingState.status,
-    promptEvent: (promptInput) => agentCoordinator.promptEvent(promptInput),
-    logger,
-  });
-
   const proactiveCheckInCoordinator = createProactiveCheckInRuntime({
     proactivityConfig,
     stateDir,
@@ -332,7 +322,6 @@ async function runApplication(
     workerAgentCoordinator,
     initiativeCoordinator,
     proactiveCheckInCoordinator,
-    slackDigestDelivery,
     updateDiscordUsageStatus,
   });
 
