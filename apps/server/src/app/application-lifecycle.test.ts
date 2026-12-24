@@ -6,7 +6,7 @@ import type { DiscordReactionEvent } from "@modules/discord/domain/discord-react
 import type { DiscordMessage } from "@modules/discord/domain/discord-message";
 import { createApplicationShutdown, startApplicationRuntime } from "./application-lifecycle";
 
-test("starts Discord, restores pending reactions, and starts Slack", async () => {
+test("starts Discord and restores pending reactions", async () => {
   const events: string[] = [];
   const handledReactions: string[] = [];
   let reactionHandler: ((reaction: DiscordReactionEvent) => Promise<void>) | undefined;
@@ -18,18 +18,8 @@ test("starts Discord, restores pending reactions, and starts Slack", async () =>
     userIsBot: false,
     occurredAt: "2026-12-20T00:00:00.000Z",
   };
-  const slackMessage = {
-    id: "slack-1",
-    channelId: "slack-channel",
-    channelType: "im",
-    occurredAt: "2026-12-20T00:00:00.000Z",
-    author: { id: "user-1", bot: false },
-    content: "hello",
-    mentionsSelf: false,
-  };
 
-  const result = await startApplicationRuntime({
-    logger: pino({ level: "silent" }),
+  await startApplicationRuntime({
     operatingStatus: { isActive: () => true },
     workerAgentCoordinator: {
       async load() {
@@ -63,24 +53,8 @@ test("starts Discord, restores pending reactions, and starts Slack", async () =>
         handledReactions.push(handledReaction.messageId);
       },
     },
-    slackGateway: {
-      async start(handler) {
-        events.push("slack-start");
-        await handler(slackMessage);
-        await handler(slackMessage);
-      },
-      async stop() {
-        events.push("slack-stop");
-      },
-    },
-    slackConversationRunner: {
-      async handle(message) {
-        events.push(`slack-handle:${message.id}`);
-      },
-    },
   });
 
-  assert.ok(result.slackGateway);
   assert.deepEqual(events, [
     "worker-load",
     "discord-start",
@@ -88,49 +62,9 @@ test("starts Discord, restores pending reactions, and starts Slack", async () =>
     "agent-initialize",
     "worker-resume",
     "reaction:message-1",
-    "slack-start",
-    "slack-handle:slack-1",
-    "slack-handle:slack-1",
   ]);
   assert.deepEqual(handledReactions, ["message-1"]);
   assert.ok(reactionHandler);
-});
-
-test("disables Slack when gateway startup fails", async () => {
-  const events: string[] = [];
-  const result = await startApplicationRuntime({
-    logger: pino({ level: "silent" }),
-    operatingStatus: { isActive: () => true },
-    workerAgentCoordinator: {
-      async load() {},
-      async resumePendingWork() {},
-    },
-    discordService: {
-      async start() {},
-      async reconcileApprovals() {},
-    },
-    agentCoordinator: {
-      async acceptDiscordMessage() {},
-      async initialize() {},
-    },
-    evalFeedbackObserver: {
-      async handleReaction() {},
-    },
-    slackGateway: {
-      async start() {
-        throw new Error("slack unavailable");
-      },
-      async stop() {
-        events.push("slack-stop");
-      },
-    },
-    slackConversationRunner: {
-      async handle() {},
-    },
-  });
-
-  assert.equal(result.slackGateway, undefined);
-  assert.deepEqual(events, ["slack-stop"]);
 });
 
 test("shuts down resources in dependency order including browser display", async () => {
@@ -145,16 +79,6 @@ test("shuts down resources in dependency order including browser display", async
     webUi: {
       async stop() {
         order.push("webui-stop");
-      },
-    },
-    getSlackGateway: () => ({
-      async stop() {
-        order.push("slack-gateway-stop");
-      },
-    }),
-    slackConversationRunner: {
-      async dispose() {
-        order.push("slack-runner-dispose");
       },
     },
     discordService: {
@@ -221,8 +145,6 @@ test("shuts down resources in dependency order including browser display", async
   assert.deepEqual(order, [
     "scheduler-stop",
     "webui-stop",
-    "slack-gateway-stop",
-    "slack-runner-dispose",
     "discord-stop-accepting",
     "worker-dispose",
     "shared-memory-flush",

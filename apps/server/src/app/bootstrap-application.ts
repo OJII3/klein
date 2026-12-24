@@ -7,7 +7,6 @@ import { createApplicationStores } from "./bootstrap-stores";
 import { createDiscordOperatingLifecycle } from "./discord-operating-lifecycle";
 import { createLateRef } from "./bootstrap-late-ref";
 import { createModelRuntime } from "./bootstrap-model-runtime";
-import { createSlackRuntime } from "./bootstrap-slack";
 import { createWorkerRuntime } from "./bootstrap-worker";
 import { createMemoryRuntime } from "./bootstrap-memory";
 import { createProactivityRuntime, createProactiveCheckInRuntime } from "./bootstrap-proactivity";
@@ -137,16 +136,6 @@ async function runApplication(
     watchToolCatalog,
     resolveBrowserDisplay,
   });
-
-  const slack = createSlackRuntime({
-    slackUserToken: credentials.slackUserToken,
-    slackAppToken: credentials.slackAppToken,
-    logger,
-    piAgentFactory,
-    systemPrompt,
-  });
-  const slackConversationRunner = slack.slackConversationRunner;
-  let slackGateway = slack.slackGateway;
 
   const agentRef = createLateRef<AgentCoordinator>("agentCoordinator");
   const browserDisplay = await resolveBrowserDisplay().catch((error: unknown) => {
@@ -351,8 +340,6 @@ async function runApplication(
     logger,
     scheduler,
     webUi,
-    getSlackGateway: () => slackGateway,
-    slackConversationRunner,
     discordService,
     workerAgentCoordinator,
     sharedMemoryCoordinator,
@@ -388,17 +375,13 @@ async function runApplication(
   });
 
   try {
-    const startup = await startApplicationRuntime({
-      logger,
+    await startApplicationRuntime({
       operatingStatus: operatingState.status,
       workerAgentCoordinator,
       discordService,
       agentCoordinator,
       evalFeedbackObserver,
-      slackGateway,
-      slackConversationRunner,
     });
-    slackGateway = startup.slackGateway;
   } catch (error) {
     logger.fatal({ err: error, event: "startup_failed" }, "Klein failed to start");
     await runShutdown("startup_failed", 1);

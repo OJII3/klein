@@ -248,10 +248,7 @@ test("rejects invalid worker model configuration", () => {
       unknown: true,
     },
   ]) {
-    assert.equal(
-      Check(ConfigSchema, createConfig(undefined, undefined, undefined, undefined, worker)),
-      false,
-    );
+    assert.equal(Check(ConfigSchema, createConfig(undefined, undefined, undefined, worker)), false);
   }
 });
 
