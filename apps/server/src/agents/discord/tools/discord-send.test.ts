@@ -1,9 +1,29 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { mock } from "node:test";
 
 import { createStubExtensionToolContext } from "../../../testing/test-stubs";
 import type { PromiseGuard } from "../../tools/promise-guard";
 import { createDiscordSendTool } from "./discord-send";
+
+const TYPING_INDICATOR_DELAY_MS = 1_000;
+
+function flushEventLoop(): Promise<void> {
+  return new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
+}
+
+async function executeWithFakeTimers<T>(start: () => Promise<T>): Promise<T> {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const execution = start();
+    await flushEventLoop();
+    mock.timers.tick(TYPING_INDICATOR_DELAY_MS);
+    return await execution;
+  } finally {
+    mock.timers.reset();
+  }
+}
 
 test("returns the sent content in the tool result", async () => {
   let sentMessage: { channelId: string; content: string } | undefined;
@@ -16,13 +36,10 @@ test("returns the sent content in the tool result", async () => {
     },
     "current-channel",
   );
+  const context = await createStubExtensionToolContext();
 
-  const result = await tool.execute(
-    "tool-call",
-    { content: "送信する本文" },
-    undefined,
-    undefined,
-    await createStubExtensionToolContext(),
+  const result = await executeWithFakeTimers(() =>
+    tool.execute("tool-call", { content: "送信する本文" }, undefined, undefined, context),
   );
 
   assert.deepEqual(sentMessage, {
@@ -56,13 +73,16 @@ test("normalizes escaped line breaks before sending", async () => {
     "current-channel",
     guard,
   );
+  const context = await createStubExtensionToolContext();
 
-  const result = await tool.execute(
-    "tool-call",
-    { content: "……勘違いしてた\\nごめん" },
-    undefined,
-    undefined,
-    await createStubExtensionToolContext(),
+  const result = await executeWithFakeTimers(() =>
+    tool.execute(
+      "tool-call",
+      { content: "……勘違いしてた\\nごめん" },
+      undefined,
+      undefined,
+      context,
+    ),
   );
 
   assert.equal(guardedContent, "……勘違いしてた\nごめん");
@@ -77,6 +97,7 @@ test("normalizes escaped line breaks before sending", async () => {
 
 test("sends the message when typing fails", async () => {
   const calls: string[] = [];
+  let sent = false;
   const tool = createDiscordSendTool(
     {
       async sendTyping(channelId) {
@@ -84,27 +105,82 @@ test("sends the message when typing fails", async () => {
         throw new Error("typing failed");
       },
       async sendMessage(channelId, content) {
+        sent = true;
         calls.push(`message:${channelId}:${content}`);
       },
     },
     "current-channel",
   );
+  const context = await createStubExtensionToolContext();
 
-  const result = await tool.execute(
-    "tool-call",
-    { content: "送信する本文" },
-    undefined,
-    undefined,
-    await createStubExtensionToolContext(),
-  );
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const execution = tool.execute(
+      "tool-call",
+      { content: "送信する本文" },
+      undefined,
+      undefined,
+      context,
+    );
+    await flushEventLoop();
+    assert.equal(sent, true);
 
-  assert.deepEqual(calls, ["typing:current-channel", "message:current-channel:送信する本文"]);
-  assert.deepEqual(result.content, [
+    const result = await execution;
+    assert.deepEqual(calls, ["typing:current-channel", "message:current-channel:送信する本文"]);
+    assert.deepEqual(result.content, [
+      {
+        type: "text",
+        text: "The message was sent to Discord.\nSent content:\n送信する本文",
+      },
+    ]);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("waits for the typing indicator to be visible before sending", async () => {
+  const calls: string[] = [];
+  let sent = false;
+  const tool = createDiscordSendTool(
     {
-      type: "text",
-      text: "The message was sent to Discord.\nSent content:\n送信する本文",
+      async sendTyping() {
+        calls.push("typing");
+      },
+      async sendMessage() {
+        sent = true;
+        calls.push("message");
+      },
     },
-  ]);
+    "current-channel",
+  );
+  const context = await createStubExtensionToolContext();
+
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const execution = tool.execute(
+      "tool-call",
+      { content: "送信する本文" },
+      undefined,
+      undefined,
+      context,
+    );
+    await flushEventLoop();
+
+    assert.deepEqual(calls, ["typing"]);
+    assert.equal(sent, false);
+
+    mock.timers.tick(999);
+    await flushEventLoop();
+    assert.deepEqual(calls, ["typing"]);
+    assert.equal(sent, false);
+
+    mock.timers.tick(1);
+    await execution;
+    assert.deepEqual(calls, ["typing", "message"]);
+    assert.equal(sent, true);
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test("records returned Discord message IDs in details", async () => {
@@ -117,13 +193,10 @@ test("records returned Discord message IDs in details", async () => {
     },
     "current-channel",
   );
+  const context = await createStubExtensionToolContext();
 
-  const result = await tool.execute(
-    "tool-call",
-    { content: "分割メッセージ" },
-    undefined,
-    undefined,
-    await createStubExtensionToolContext(),
+  const result = await executeWithFakeTimers(() =>
+    tool.execute("tool-call", { content: "分割メッセージ" }, undefined, undefined, context),
   );
 
   assert.deepEqual(result.details, {

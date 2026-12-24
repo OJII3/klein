@@ -6,6 +6,9 @@ import { singleTextField } from "../../core/surface-text-adapter";
 import { PROMISE_BLOCK_ERROR, type PromiseGuard } from "../../tools/promise-guard";
 import { defineSurfaceTool } from "./surface-tool";
 
+// Why: Discord renders the typing indicator asynchronously, so the message must wait briefly after sendTyping or the indicator may not be visible before the message arrives.
+const TYPING_INDICATOR_VISIBLE_MS = 1_000;
+
 export function createDiscordSendTool(
   channelApi: Pick<DiscordChannelApi, "sendMessage" | "sendTyping">,
   channelId: Parameters<DiscordChannelApi["sendMessage"]>[0],
@@ -27,7 +30,15 @@ export function createDiscordSendTool(
         if (decision?.action === "block") {
           throw new Error(PROMISE_BLOCK_ERROR);
         }
-        await channelApi.sendTyping(channelId).catch(() => undefined);
+        const typingShown = await channelApi.sendTyping(channelId).then(
+          () => true,
+          () => false,
+        );
+        if (typingShown) {
+          await new Promise<void>((resolve) => {
+            setTimeout(resolve, TYPING_INDICATOR_VISIBLE_MS);
+          });
+        }
         const sent = await channelApi.sendMessage(channelId, content);
         const messageIds = Array.isArray(sent) ? sent : [];
         onMessageSent?.();
