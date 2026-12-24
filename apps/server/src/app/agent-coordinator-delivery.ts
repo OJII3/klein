@@ -17,7 +17,7 @@ import type {
   ProactiveDeliveryOperations,
   ProactiveDigestBatch,
 } from "@modules/proactivity/ports/proactive-operations";
-import { isOwnerAccessScope, type AccessScope } from "@shared/kernel/access";
+import type { AccessScope } from "@shared/kernel/access";
 import { formatJapanLongTimestamp } from "@shared/kernel/japan-time";
 import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
 import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
@@ -32,7 +32,6 @@ export interface AgentResultDeliveryDependencies {
   readonly operatingState: Pick<DiscordOperatingStatus, "isActive">;
   readonly accessPolicy?: DiscordAccessPolicy;
   readonly channelApi: DiscordChannelApi;
-  readonly ownerUserId?: string;
   readonly logger: Logger;
   readonly initiative?: InitiativeWorkerResultHandler;
   readonly proactive?: ProactiveDeliveryOperations;
@@ -101,7 +100,19 @@ export class AgentResultDelivery {
         result.workerId,
       );
 
-    if (!(await this.isWorkerDeliveryAllowed(conversationKey, accessScope))) return;
+    if (!(await this.isWorkerDeliveryAllowed(conversationKey, accessScope))) {
+      this.deps.logger.info(
+        {
+          event: "worker_result_delivery_skipped",
+          conversationKey,
+          workerId: result.workerId,
+          accessScope,
+          reason: "access_denied",
+        },
+        "Skipped worker result delivery because the access scope no longer holds",
+      );
+      return;
+    }
 
     const { result: deliveredResult, translation } =
       await this.deps.translation.translateWorkerResult(result, {
@@ -184,20 +195,9 @@ export class AgentResultDelivery {
     const accessPolicy = this.deps.accessPolicy;
     if (!accessPolicy) return true;
 
+    let location: Awaited<ReturnType<DiscordChannelApi["getChannelLocation"]>>;
     try {
-      const location = await this.deps.channelApi.getChannelLocation(conversationKey.channelId);
-      if (accessScope.startsWith("user:")) {
-        const userId = accessScope.slice("user:".length);
-        return accessPolicy.resolveLinkedUser({ ...location, userId, userIsBot: false }) === userId;
-      }
-      const target = {
-        ...location,
-        userId: this.deps.ownerUserId,
-        userIsBot: false,
-      };
-      return isOwnerAccessScope(accessScope, this.deps.ownerUserId)
-        ? accessPolicy.canUseOwnerFeatures(target)
-        : accessPolicy.canReceive(target);
+      location = await this.deps.channelApi.getChannelLocation(conversationKey.channelId);
     } catch (error) {
       this.deps.logger.warn(
         {
@@ -209,6 +209,7 @@ export class AgentResultDelivery {
       );
       return false;
     }
+    return accessPolicy.allowsAccessScope(location, accessScope);
   }
 }
 

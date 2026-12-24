@@ -4,6 +4,7 @@ import pino from "pino";
 
 import type { ConversationAgent } from "@agents/core/conversation-agent";
 import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
+import type { DiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type {
   ChannelSessionState,
@@ -15,7 +16,12 @@ import { ChannelSessionManager } from "./channel-session-manager";
 
 function createHarness(
   initialState: ChannelSessionState,
-  options: { readonly withAccessPolicy?: boolean; readonly blockedFirstAgent?: boolean } = {},
+  options: {
+    readonly withAccessPolicy?: boolean;
+    readonly blockedFirstAgent?: boolean;
+    readonly accessPolicy?: DiscordAccessPolicy;
+    readonly directMessage?: boolean;
+  } = {},
 ) {
   const events: string[] = [];
   const createdScopes: (string | undefined)[] = [];
@@ -63,21 +69,23 @@ function createHarness(
       throw new Error("Unexpected message list read");
     },
     async getChannelLocation(channelId) {
-      return { guildId: "guild", channelId };
+      return options.directMessage ? { channelId } : { guildId: "guild", channelId };
     },
     async getOrCreateDirectMessageChannel() {
       return undefined;
     },
   };
   const manager = new ChannelSessionManager({
-    ...(options.withAccessPolicy
-      ? {
-          accessPolicy: createDiscordAccessPolicy(
-            { default: "allow", directMessages: "allow" },
-            "owner-1",
-          ),
-        }
-      : {}),
+    ...(options.accessPolicy
+      ? { accessPolicy: options.accessPolicy }
+      : options.withAccessPolicy
+        ? {
+            accessPolicy: createDiscordAccessPolicy(
+              { default: "allow", directMessages: "allow" },
+              "owner-1",
+            ),
+          }
+        : {}),
     channelSessionStateStore: stateStore,
     createAgent: async (_conversationKey, sessionKey, handoffContext, accessScope) => {
       createdScopes.push(accessScope);
@@ -215,6 +223,48 @@ test("runTurn gives a linked user their own session scope", async () => {
     );
 
     assert.equal(harness.createdScopes.at(-1), "user:456");
+  } finally {
+    await harness.manager.dispose();
+  }
+});
+
+test("initialize restores an approved direct-message session", async () => {
+  const harness = createHarness(createState({ accessScope: "user:user-456" }), {
+    directMessage: true,
+    accessPolicy: createDiscordAccessPolicy(
+      { default: "deny", directMessages: "approval" },
+      "owner-1",
+      undefined,
+      undefined,
+      undefined,
+      (userId) => (userId === "user-456" ? "allow" : undefined),
+    ),
+  });
+
+  try {
+    await harness.manager.initialize();
+    assert.deepEqual(harness.createdScopes, ["user:user-456"]);
+  } finally {
+    await harness.manager.dispose();
+  }
+});
+
+test("initialize drops a direct-message session whose user access was revoked", async () => {
+  const harness = createHarness(createState({ accessScope: "user:user-456" }), {
+    directMessage: true,
+    accessPolicy: createDiscordAccessPolicy(
+      { default: "deny", directMessages: "approval" },
+      "owner-1",
+      undefined,
+      undefined,
+      undefined,
+      () => "deny",
+    ),
+  });
+
+  try {
+    await harness.manager.initialize();
+    assert.deepEqual(harness.createdScopes, []);
   } finally {
     await harness.manager.dispose();
   }

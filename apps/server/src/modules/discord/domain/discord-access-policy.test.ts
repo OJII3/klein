@@ -428,3 +428,53 @@ test("rejects bot direct messages under approval even when a decision exists", (
     false,
   );
 });
+
+test("keeps an approved direct-message access scope valid where the conversation lives", () => {
+  const dm = { channelId: "dm-approved" };
+  assert.equal(approvalDmPolicy.allowsAccessScope(dm, "user:approved"), true);
+  assert.equal(approvalDmPolicy.allowsAccessScope(dm, "user:unknown"), false);
+  assert.equal(approvalDmPolicy.allowsAccessScope(dm, "user:denied"), false);
+});
+
+test("requires a channel link for a user access scope in a guild", () => {
+  const linked = { guildId: "guild", channelId: "member-channel" };
+  assert.equal(linkedPolicy.allowsAccessScope(linked, "user:member-user"), true);
+  assert.equal(linkedPolicy.allowsAccessScope(linked, "user:stranger"), false);
+  assert.equal(
+    linkedPolicy.allowsAccessScope({ guildId: "guild", channelId: "unknown" }, "user:member-user"),
+    false,
+  );
+  assert.equal(
+    linkedPolicy.allowsAccessScope(
+      { guildId: "guild", channelId: "parent", threadId: "owner-thread" },
+      "user:owner-user",
+    ),
+    true,
+  );
+});
+
+test("requires the configured owner for an owner access scope", () => {
+  assert.equal(ownerPolicy.allowsAccessScope({ channelId: "dm" }, "owner:owner-user"), true);
+  assert.equal(ownerPolicy.allowsAccessScope({ channelId: "dm" }, "owner:other-user"), false);
+  assert.equal(
+    linkedPolicy.allowsAccessScope(
+      { guildId: "guild", channelId: "owner-channel" },
+      "owner:owner-user",
+    ),
+    true,
+  );
+  assert.equal(
+    linkedPolicy.allowsAccessScope(
+      { guildId: "guild", channelId: "member-channel" },
+      "owner:owner-user",
+    ),
+    false,
+  );
+});
+
+test("keeps only allowed locations valid for the public access scope", () => {
+  assert.equal(policy.allowsAccessScope({ guildId: "guild", channelId: "other" }, "public"), true);
+  assert.equal(policy.allowsAccessScope({ guildId: "other", channelId: "other" }, "public"), false);
+  assert.equal(policy.allowsAccessScope({ channelId: "dm" }, "public"), true);
+  assert.equal(approvalDmPolicy.allowsAccessScope({ channelId: "dm-denied" }, "public"), false);
+});

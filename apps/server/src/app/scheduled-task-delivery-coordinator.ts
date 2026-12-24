@@ -12,7 +12,7 @@ import type {
   ScheduledTaskAccessScope,
 } from "@modules/scheduling/domain/scheduled-task";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
-import { isOwnerAccessScope, PUBLIC_ACCESS_SCOPE, type AccessScope } from "@shared/kernel/access";
+import { PUBLIC_ACCESS_SCOPE, type AccessScope } from "@shared/kernel/access";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
 import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
@@ -177,24 +177,7 @@ export class ScheduledTaskDeliveryCoordinator {
     }
 
     const location = await this.dependencies.channelApi.getChannelLocation(task.channelId);
-    if (task.accessScope === PUBLIC_ACCESS_SCOPE) {
-      return accessPolicy.resolveAccess(location) === "allow";
-    }
-
-    if (task.accessScope.startsWith("user:")) {
-      const userId = task.accessScope.slice("user:".length);
-      return accessPolicy.resolveLinkedUser({ ...location, userId, userIsBot: false }) === userId;
-    }
-
-    const ownerUserId = this.dependencies.ownerUserId;
-    return (
-      isOwnerAccessScope(task.accessScope, ownerUserId) &&
-      accessPolicy.canUseOwnerFeatures({
-        ...location,
-        userId: ownerUserId,
-        userIsBot: false,
-      })
-    );
+    return accessPolicy.allowsAccessScope(location, task.accessScope);
   }
 
   async completeReminderForWorker(
