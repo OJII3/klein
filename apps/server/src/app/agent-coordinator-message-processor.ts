@@ -143,9 +143,6 @@ export class DiscordMessageTurnProcessor {
         conversationKey,
         accessScope,
         async (agent, state) => {
-          const userMemory = bystander
-            ? undefined
-            : await this.resolveFirstSpeakerMemory(message, state.sessionKey);
           const memoryQuery = [
             message.author.displayName,
             message.content,
@@ -155,33 +152,38 @@ export class DiscordMessageTurnProcessor {
             .join("\n")
             .slice(0, 2_000);
           const recentConversation = agent.getRecentConversation?.(6) ?? [];
-          const sharedMemory = message.guildId
-            ? await this.deps.sharedMemoryCoordinator?.getContext(
-                {
-                  channelId: message.parentChannelId ?? message.channelId,
-                  guildId: message.guildId,
-                  ...(message.threadId ? { threadId: message.threadId } : {}),
-                },
-                {
-                  query: memoryQuery,
-                  ...(recentConversation.length > 0 ? { recentConversation } : {}),
-                  ...(message.images.length > 0
-                    ? {
-                        images: message.images.map(({ data, mimeType }) => ({
-                          data,
-                          mimeType,
-                        })),
-                      }
-                    : {}),
-                },
-              )
-            : undefined;
-          const channelRule = message.guildId
-            ? await this.deps.channelRuleStore?.get(message.guildId, message.channelId)
-            : undefined;
-          const proactive = bystander
-            ? undefined
-            : await this.resolveProactiveContext(message.channelId, accessScope, logger);
+          const [userMemory, channelRule] = await Promise.all([
+            bystander ? undefined : this.resolveFirstSpeakerMemory(message, state.sessionKey),
+            message.guildId
+              ? this.deps.channelRuleStore?.get(message.guildId, message.channelId)
+              : undefined,
+          ]);
+          const [sharedMemory, proactive] = await Promise.all([
+            message.guildId
+              ? this.deps.sharedMemoryCoordinator?.getContext(
+                  {
+                    channelId: message.parentChannelId ?? message.channelId,
+                    guildId: message.guildId,
+                    ...(message.threadId ? { threadId: message.threadId } : {}),
+                  },
+                  {
+                    query: memoryQuery,
+                    ...(recentConversation.length > 0 ? { recentConversation } : {}),
+                    ...(message.images.length > 0
+                      ? {
+                          images: message.images.map(({ data, mimeType }) => ({
+                            data,
+                            mimeType,
+                          })),
+                        }
+                      : {}),
+                  },
+                )
+              : undefined,
+            bystander
+              ? undefined
+              : this.resolveProactiveContext(message.channelId, accessScope, logger),
+          ]);
           const isBotChannel =
             message.guildId !== undefined &&
             (this.deps.accessPolicy?.isBotChannel?.(target) ?? false);

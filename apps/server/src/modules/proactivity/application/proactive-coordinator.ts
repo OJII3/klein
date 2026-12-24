@@ -104,10 +104,11 @@ export class ProactiveCoordinator
     readonly accessScope: AccessScope;
   }): Promise<ProactiveContext> {
     const preferences = await this.readPreferencesContext(input);
-    const waitingOn = formatWaitingOn(
-      await this.synchronizeFollowUps(input.channelId, input.accessScope),
-    );
-    const pending = await this.collectPendingSignals(input.channelId, input.accessScope);
+    const [followUps, pending] = await Promise.all([
+      this.synchronizeFollowUps(input.channelId, input.accessScope),
+      this.collectPendingSignals(input.channelId, input.accessScope),
+    ]);
+    const waitingOn = formatWaitingOn(followUps);
 
     return {
       ...(preferences !== undefined ? { preferences } : {}),

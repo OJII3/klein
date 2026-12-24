@@ -51,6 +51,7 @@ type CreateHarnessOptions = Pick<
   | "characterName"
   | "ownerUserId"
   | "sharedMemoryCoordinator"
+  | "channelRuleStore"
   | "userMemoryCoordinator"
   | "userMemoryStore"
   | "proactive"

@@ -20,6 +20,7 @@ import { FileProactivePreferenceStore } from "../infrastructure/file-proactive-p
 import { FileProactiveSignalStore } from "../infrastructure/file-proactive-signal-store";
 import { ScheduledTaskWatcherLookup } from "../infrastructure/scheduled-task-watcher-lookup";
 import type { SignalTitleInput } from "../ports/signal-title-generator";
+import type { ProactivePreferenceStore } from "../ports/proactive-preference-store";
 import { ProactiveCoordinator, type ProactiveCoordinatorOptions } from "./proactive-coordinator";
 
 const NOW = Date.parse("2026-11-20T12:00:00.000Z");
@@ -190,6 +191,46 @@ test("returns preferences for each user and public channel separately", async ()
     });
     assert.equal(linkedUser.preferences, undefined);
   });
+});
+
+test("skips follow-up and signal cleanup when reading preferences fails", async () => {
+  await using temp = await createTempDir("klein-proactive-coordinator-");
+  const followUpStore = new FileFollowUpStore(join(temp.path, "follow-ups"));
+  const signalStore = new FileProactiveSignalStore(join(temp.path, "signals"));
+  const preferenceStore: ProactivePreferenceStore = {
+    async read() {
+      throw new Error("preferences unavailable");
+    },
+    async list() {
+      return [];
+    },
+    async update() {
+      throw new Error("Unexpected preference update");
+    },
+  };
+  const coordinator = new ProactiveCoordinator({
+    preferenceStore,
+    followUpStore,
+    signalStore,
+    watcherLookup: new ScheduledTaskWatcherLookup(new InMemoryScheduledTaskStore([watchTask])),
+    workers: { list: () => [] },
+    defaults: DEFAULT_POLICY_DEFAULTS,
+    now: () => NOW,
+  });
+  await followUpStore.create(followUp({ id: "overdue", expiresAt: "2026-11-20T00:00:00.000Z" }));
+  await signalStore.create(
+    makeSignal("expired", {
+      expiresAt: new Date(NOW - 1).toISOString(),
+      delivery: { mode: "attach" },
+    }),
+  );
+
+  await assert.rejects(
+    coordinator.getContext({ channelId: "channel-a", accessScope: "owner:123" }),
+    /preferences unavailable/u,
+  );
+  assert.equal((await followUpStore.get("overdue"))?.status, "active");
+  assert.equal((await signalStore.get("expired"))?.status, "queued");
 });
 
 test("expires overdue follow-ups and drops terminal statuses", async () => {

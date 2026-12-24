@@ -561,6 +561,34 @@ test("passes the turn query to shared memory context", async () => {
   }
 });
 
+test("does not read proactive context when the channel rule read fails", async () => {
+  let proactiveContextReads = 0;
+  const harness = createHarness({
+    channelRuleStore: {
+      async get() {
+        throw new Error("channel rule unavailable");
+      },
+      async set() {},
+    },
+    proactive: createProactiveStub({
+      async getContext() {
+        proactiveContextReads += 1;
+        return {};
+      },
+    }),
+  });
+
+  try {
+    await harness.agentCoordinator.handleDiscordMessage(
+      createMessage("channel-a", "message-a", "こんにちは", { guildId: "guild-123" }),
+    );
+
+    assert.equal(proactiveContextReads, 0);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
 test("passes recent conversation and attached images to shared memory context", async () => {
   const calls: {
     location: { guildId: string; channelId: string; threadId?: string };

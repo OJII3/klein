@@ -27,10 +27,7 @@ export function createDiscordSendTool(
         if (decision?.action === "block") {
           throw new Error(PROMISE_BLOCK_ERROR);
         }
-        await channelApi.sendTyping(channelId);
-        await new Promise<void>((resolve) => {
-          setTimeout(resolve, 1_000);
-        });
+        await channelApi.sendTyping(channelId).catch(() => undefined);
         const sent = await channelApi.sendMessage(channelId, content);
         const messageIds = Array.isArray(sent) ? sent : [];
         onMessageSent?.();

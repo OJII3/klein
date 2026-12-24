@@ -75,6 +75,38 @@ test("normalizes escaped line breaks before sending", async () => {
   ]);
 });
 
+test("sends the message when typing fails", async () => {
+  const calls: string[] = [];
+  const tool = createDiscordSendTool(
+    {
+      async sendTyping(channelId) {
+        calls.push(`typing:${channelId}`);
+        throw new Error("typing failed");
+      },
+      async sendMessage(channelId, content) {
+        calls.push(`message:${channelId}:${content}`);
+      },
+    },
+    "current-channel",
+  );
+
+  const result = await tool.execute(
+    "tool-call",
+    { content: "送信する本文" },
+    undefined,
+    undefined,
+    await createStubExtensionToolContext(),
+  );
+
+  assert.deepEqual(calls, ["typing:current-channel", "message:current-channel:送信する本文"]);
+  assert.deepEqual(result.content, [
+    {
+      type: "text",
+      text: "The message was sent to Discord.\nSent content:\n送信する本文",
+    },
+  ]);
+});
+
 test("records returned Discord message IDs in details", async () => {
   const tool = createDiscordSendTool(
     {
