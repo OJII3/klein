@@ -30,7 +30,6 @@ export function createDiscordVoiceTool(
       },
     },
     {
-      outcome: "Sent a voice message to Discord.",
       rewriteText: singleTextField("text"),
     },
   );

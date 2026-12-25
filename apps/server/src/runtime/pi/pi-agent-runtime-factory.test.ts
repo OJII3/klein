@@ -27,7 +27,7 @@ import {
   makeCodingSessionStart,
   makeSurfaceTool,
 } from "./pi-agent-runtime-test-helpers";
-import { createStubExtensionToolContext } from "./pi-test-helpers";
+import { createStubExtensionToolContext, createStubToolDefinition } from "./pi-test-helpers";
 import { createTempDir } from "../../testing/temp-dir";
 import { createPiAgentFactory } from "./pi-agent-runtime";
 
@@ -659,6 +659,45 @@ test("keeps deferred custom tools out of initial active tools and attaches watch
     assert.match(publicWatchAdd.description, /fetch_content/);
     assert.doesNotMatch(publicWatchAdd.description, /github_api/);
     publicRuntime.dispose();
+  } finally {
+    if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+  }
+});
+
+test("rejects silent tools for non-conversation roles", async () => {
+  await using temp = await createTempDir("klein-silent-tool-role-");
+  const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+  const provider = fauxProvider({ tokensPerSecond: 100_000 });
+  const model = provider.getModel();
+  const modelRuntime = await ModelRuntime.create({
+    credentials: new InMemoryCredentialStore(),
+    modelsPath: null,
+    refreshOnCreate: false,
+  });
+  modelRuntime.registerNativeProvider(provider.provider);
+  const factory = createPiAgentFactory({
+    agentDir: temp.path,
+    characterName: "クライン",
+    llm: { provider: model.provider, model: model.id },
+    logger: pino({ level: "silent" }),
+    modelRuntime,
+    sessionMode: "new",
+    resolveBrowserDisplay: async () => ({ display: ":0" }),
+  });
+
+  try {
+    await assert.rejects(
+      factory.create(
+        { systemPrompt: "Worker prompt." },
+        () => [{ ...createStubToolDefinition({ name: "discord_silent" }), silent: true }],
+        {
+          role: { kind: "worker", workerId: "silent-worker" },
+          sessionKey: "silent-worker",
+        },
+      ),
+      /worker agent role may not use the silent tool discord_silent/,
+    );
   } finally {
     if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = previousAgentDir;

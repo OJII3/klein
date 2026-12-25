@@ -157,6 +157,7 @@ test("routes voice replies through discord_speak using the existing runtime prom
   });
 
   assert.ok(tools.some((tool) => tool.name === "discord_speak"));
+  assert.ok(tools.some((tool) => tool.name === "discord_silent"));
   assert.ok(!tools.some((tool) => tool.name === "discord_send" || tool.name === "discord_voice"));
   await agent.promptMessage(message);
   assert.deepEqual(spoken, ["LLMの返答"]);
@@ -316,18 +317,10 @@ test("marks the Discord surface tools so the core layer can reject them", () => 
     .toSorted();
   assert.deepEqual(primarySurfaceNames, ["discord_send", "discord_speak"]);
 
-  const surfaceOutcomes = Object.fromEntries(
-    combinedTools
-      .filter((tool) => tool.surfaceOutcome !== undefined)
-      .map((tool) => [tool.name, tool.surfaceOutcome]),
-  );
-  assert.deepEqual(surfaceOutcomes, {
-    discord_ask: "Asked a question in Discord.",
-    discord_send: "Sent a message to Discord.",
-    discord_send_image: "Sent an image to Discord.",
-    discord_speak: "Spoke in the Discord voice channel.",
-    discord_voice: "Sent a voice message to Discord.",
-  });
+  const silentNames = combinedTools.filter((tool) => tool.silent === true).map((tool) => tool.name);
+  assert.deepEqual(silentNames, ["discord_silent", "discord_silent"]);
+  assert.ok(withSpeak.some((tool) => tool.name === "discord_silent"));
+  assert.ok(withVoice.some((tool) => tool.name === "discord_silent"));
 });
 
 test("passes the message author as the turn's requester and clears it for events", async () => {

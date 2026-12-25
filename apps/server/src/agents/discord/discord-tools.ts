@@ -31,6 +31,7 @@ import {
 import { createDiscordImageAnalysis, createDiscordReadTool } from "./tools/discord-read";
 import { createDiscordSendImageTool } from "./tools/discord-send-image";
 import { createDiscordSendTool } from "./tools/discord-send";
+import { createDiscordSilentTool } from "./tools/discord-silent";
 import { createDiscordSpeakTool } from "./tools/discord-speak";
 import { createDiscordVoiceTool } from "./tools/discord-voice";
 import { createWorkerControlTools } from "./tools/worker-control";
@@ -135,6 +136,7 @@ export function createDiscordAgentTools(
             options.onMessageSent,
           ),
         ]),
+    createDiscordSilentTool(),
     ...(!options.speak && options.tts
       ? [
           createDiscordVoiceTool(

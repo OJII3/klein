@@ -56,7 +56,6 @@ export function createDiscordSendTool(
     },
     {
       primary: true,
-      outcome: "Sent a message to Discord.",
       rewriteText: singleTextField("content"),
     },
   );

@@ -162,7 +162,13 @@ for (const restricted of [false, true]) {
           );
           assert.ok(previousAssistant && previousAssistant.role === "assistant");
           assert.ok(previousAssistant.content.some((block) => block.type === "toolCall"));
-          assert.ok(previousAssistant.content.every((block) => block.type !== "text"));
+          assert.ok(
+            previousAssistant.content.some(
+              (block) =>
+                block.type === "text" &&
+                block.text === "Checking the two messages before replying.",
+            ),
+          );
           assert.deepEqual(
             context.messages
               .filter((message) => message.role === "assistant")
@@ -170,8 +176,9 @@ for (const restricted of [false, true]) {
             [
               {
                 type: "text",
-                text: "Sent a message to Discord.",
+                text: "Checking the two messages before replying.",
               },
+              { type: "text", text: "Finished" },
             ],
           );
           return fauxAssistantMessage("No further reply needed");
@@ -198,9 +205,10 @@ for (const restricted of [false, true]) {
             [
               {
                 type: "text",
-                text: "Sent a message to Discord.",
+                text: "Checking the two messages before replying.",
               },
-              { type: "text", text: "I didn't use discord_send, so I stayed silent." },
+              { type: "text", text: "Finished" },
+              { type: "text", text: "No further reply needed" },
             ],
           );
           return fauxAssistantMessage("No further reply needed");
@@ -287,7 +295,7 @@ test("codemode sends a Discord message", async () => {
           context.messages
             .filter((message) => message.role === "assistant")
             .flatMap((message) => message.content.filter((block) => block.type === "text")),
-          [{ type: "text", text: "Sent a message to Discord." }],
+          [{ type: "text", text: "Finished" }],
         );
         return fauxAssistantMessage("No further reply needed");
       },

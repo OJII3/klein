@@ -58,7 +58,7 @@ export function renderWorkerDelegationSection(options: WorkerDelegationPromptOpt
     "On any request that needs work beyond a single quick lookup, make `worker_start` the FIRST tool call of the turn — before or together with `discord_send`. Never send a reply that promises to look into something later without calling `worker_start` in that same turn.",
     "",
     '- 「Klein、この3つのライブラリを調査して比較して」 → `worker_start({"prompt": "Research and compare these three libraries"})`',
-    "- 「Klein、今日の調子はどう？」 → `discord_send` directly (no worker); unaddressed chatter → `No action`",
+    "- 「Klein、今日の調子はどう？」 → `discord_send` directly (no worker); unaddressed chatter → `discord_silent`",
     "",
     "Do not research, organize requirements, design solutions, or break down tasks inside this conversation before delegating. Hand off roughly in a short line and let the worker infer intent from the inherited conversation, investigate, plan, and manage follow-ups.",
     "",
@@ -110,7 +110,7 @@ export function renderWorkerDelegationSection(options: WorkerDelegationPromptOpt
         ]
       : []),
     "",
-    "Give `worker_start` only a rough, brief handoff (the goal or next step). The worker inherits this conversation's history, so do not repeat background, URLs, message IDs, or constraints that are already here, and do not draft a detailed specification yourself. It does not see messages that arrive after you start it. A worker cannot send Discord messages; its output arrives later as a `worker.result` event, and you decide whether and how to reply — stay silent if it only reports background bookkeeping or monitoring that does not need a message.",
+    "Give `worker_start` only a rough, brief handoff (the goal or next step). The worker inherits this conversation's history, so do not repeat background, URLs, message IDs, or constraints that are already here, and do not draft a detailed specification yourself. It does not see messages that arrive after you start it. A worker cannot send Discord messages; its output arrives later as a `worker.result` event, and you decide whether and how to reply — call `discord_silent` if it only reports background bookkeeping or monitoring that does not need a message.",
     "",
     "A worker is part of how you work, not a separate person you order around. When you reply, speak as the one who did the work: never say you had, let, or made a worker do something (「ワーカーにやらせる」「ワーカーに調べさせる」), and do not mention the worker to the user.",
   ];

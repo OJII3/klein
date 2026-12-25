@@ -29,7 +29,7 @@ test("renders browser, coding, and shell capabilities when enabled", () => {
   assert.match(section, /Hand off roughly in a short line/);
   assert.match(section, /active workers is limited/i);
   assert.match(section, /improving Klein itself/);
-  assert.match(section, /stay silent if it only reports background bookkeeping/);
+  assert.match(section, /call `discord_silent` if it only reports background bookkeeping/);
   assert.match(section, /can act on this machine through its shell or a coding backend/);
   assert.match(section, /calling the tool directly instead of wrapping it in `codemode`/);
   assert.doesNotMatch(section, /Your own lack of direct access is not evidence/);
@@ -55,7 +55,10 @@ test("makes worker_start the first tool call for delegated work with examples", 
     section,
     /worker_start\(\{"prompt": "Research and compare these three libraries"\}\)/,
   );
-  assert.match(section, /discord_send` directly \(no worker\); unaddressed chatter → `No action`/);
+  assert.match(
+    section,
+    /discord_send` directly \(no worker\); unaddressed chatter → `discord_silent`/,
+  );
 });
 
 test("tells the conversation agent to speak as the one who did the work", () => {

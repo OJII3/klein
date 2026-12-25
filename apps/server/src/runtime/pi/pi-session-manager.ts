@@ -8,6 +8,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 
 import type { AgentRole } from "@agents/core/agent-role";
+import { CONVERSATION_TURN_PROTOCOL_CUSTOM_TYPE } from "@shared/contracts/session-custom-types";
 import type { SessionMode } from "@shared/contracts/session-mode";
 import { isRecord } from "@shared/kernel/type-guards";
 
@@ -63,10 +64,15 @@ export function createInheritedPiSessionManager(
   if (!lastUserEntry) {
     throw new Error(`Cannot inherit context without a user message: ${sourceSessionFile}`);
   }
-  const projectedMessages = convertToLlm(
-    buildSessionProjection(source.getEntries(), lastUserEntry.id).messages,
+  const projectedMessages = buildSessionProjection(
+    source.getEntries(),
+    lastUserEntry.id,
+  ).messages.filter(
+    (message) =>
+      !(message.role === "custom" && message.customType === CONVERSATION_TURN_PROTOCOL_CUSTOM_TYPE),
   );
-  const inheritedMessages = sanitizeInheritedMessages(projectedMessages);
+  // Protocol: The turn-protocol recovery message becomes a user message after conversion; drop it so the worker never sees conversation tool names.
+  const inheritedMessages = sanitizeInheritedMessages(convertToLlm(projectedMessages));
 
   const sessionDir = resolvePiSessionDirectory(agentDir, sessionKey, role);
   const sessionManager = SessionManager.create(cwd, sessionDir, {
@@ -78,14 +84,6 @@ export function createInheritedPiSessionManager(
   sessionManager.appendCustomEntry(WORKER_CONTEXT_CUSTOM_TYPE, { sourceSessionFile });
   return sessionManager;
 }
-
-const SURFACE_OUTCOME_MARKERS = new Set([
-  "Sent a message to Discord.",
-  "Spoke in the Discord voice channel.",
-  "Asked a question in Discord.",
-  "Sent an image to Discord.",
-  "Sent a voice message to Discord.",
-]);
 
 function extractSurfaceToolText(name: string, args: unknown): string | undefined {
   if (!isRecord(args)) return undefined;
@@ -112,14 +110,7 @@ function sanitizeInheritedMessages(
     const textParts: string[] = [];
     for (const block of message.content) {
       if (block.type === "text") {
-        const trimmed = block.text.trim();
-        if (
-          trimmed &&
-          !SURFACE_OUTCOME_MARKERS.has(trimmed) &&
-          !/^I didn't use \w+, so I stayed silent\.$/u.test(trimmed)
-        ) {
-          textParts.push(block.text);
-        }
+        if (block.text.trim()) textParts.push(block.text);
       } else if (block.type === "toolCall") {
         const spoken = extractSurfaceToolText(block.name, block.arguments);
         if (spoken?.trim()) textParts.push(spoken);

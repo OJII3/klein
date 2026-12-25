@@ -8,10 +8,7 @@ export {
 export { createInheritedPiSessionManager, createPiSessionManager } from "./pi-session-manager";
 export { loadKleinMcpConfig } from "./pi-mcp-config";
 export { DEFAULT_SKILLS_DIRECTORIES, createResourceLoader } from "./pi-resource-loader";
-export {
-  createAssistantTextContextExtension,
-  normalizeCompletedAssistantText,
-} from "./pi-assistant-text-normalizer";
+export { createConversationTurnProtocolExtension } from "./pi-conversation-turn-protocol";
 export { PiAgentRuntime, type PiRuntimeSession } from "./pi-runtime-session";
 export {
   createPiAgentFactory,

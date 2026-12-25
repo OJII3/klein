@@ -257,11 +257,7 @@ test("inspects turns and raw context from a persisted session JSONL in turn-star
     assert.ok(req.systemPrompt.length > 0);
     assert.ok(req.tools.some((tool) => tool.name === "discord_send"));
     assert.ok(req.providerPayload !== undefined);
-    assert.ok(
-      req.contextWithSystem.some(
-        (m) => m.role === "assistant" && m.text === "Sent a message to Discord.",
-      ),
-    );
+    assert.ok(req.contextWithSystem.some((m) => m.role === "assistant" && m.text === "turn 1 ok"));
     assert.ok(
       req.contextWithSystem.some(
         (m) => m.customType === "klein-turn-context" && m.text.includes("簡潔に答える"),

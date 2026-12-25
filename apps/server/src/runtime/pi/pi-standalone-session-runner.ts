@@ -16,7 +16,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { Logger } from "pino";
 
-import { assertSurfaceToolsAllowed } from "@agents/core/agent-role";
+import { assertSilentToolsAllowed, assertSurfaceToolsAllowed } from "@agents/core/agent-role";
 import { withOpenCodeSessionHeader } from "./pi-model-runtime";
 import { readLastAssistantText } from "./pi-assistant-text";
 import { createDefaultPiResourceLoader } from "./pi-resource-loader";
@@ -83,6 +83,7 @@ export class PiStandaloneSessionRunner {
   async createSession(options: PiSessionOptions): Promise<PiSession> {
     const role = { kind: "standalone" } as const;
     assertSurfaceToolsAllowed(role, options.tools);
+    assertSilentToolsAllowed(role, options.tools);
 
     const sessionDir =
       options.sessionDir ?? standaloneSessionDir(this.options.agentDir, options.sessionId);

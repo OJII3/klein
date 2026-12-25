@@ -72,6 +72,26 @@ test("standalone sessions reject surface tools", async () => {
   );
 });
 
+test("standalone sessions reject silent tools", async () => {
+  const runner = new PiStandaloneSessionRunner({
+    agentDir: "/tmp/klein-agent",
+    logger,
+    modelRuntime: await createTestModelRuntime(),
+  });
+
+  await assert.rejects(
+    runner.createSession({
+      cwd: "/tmp",
+      model: resolveConfiguredModel("opencode-go", "deepseek-v4.1-flash"),
+      sessionId: "user-memory-2",
+      systemPrompt: "system",
+      toolNames: [],
+      tools: [{ ...createStubToolDefinition({ name: "discord_silent" }), silent: true }],
+    }),
+    /standalone agent role may not use the silent tool discord_silent/,
+  );
+});
+
 test("advertises the given skill directories and drops the excluded skills", async () => {
   await using temp = await createTempDir("klein-pi-skills-");
   const skillsDirectory = join(temp.path, "skills");

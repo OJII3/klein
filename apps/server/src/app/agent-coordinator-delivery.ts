@@ -235,8 +235,8 @@ function createInitiativeResultEvent(
     ? `Your own goal "${result.goal.title}" failed to run.`
     : `Your own goal "${result.goal.title}" has a result.`;
   const guidance = result.failed
-    ? "Mention this failure briefly in your own voice only if the user is waiting on it; otherwise stay silent."
-    : "If this gives the user something useful or timely, share the key point briefly in your own voice; stay silent only if it is redundant or trivial.";
+    ? "Mention this failure briefly in your own voice only if the user is waiting on it; otherwise call `discord_silent`."
+    : "If this gives the user something useful or timely, share the key point briefly in your own voice; call `discord_silent` only if it is redundant or trivial.";
   const elapsedHours =
     (Date.parse(result.goal.updatedAt) - Date.parse(result.goal.createdAt)) / HOUR_MS;
   return {

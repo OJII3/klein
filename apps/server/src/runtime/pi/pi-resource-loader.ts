@@ -18,7 +18,7 @@ import { createWebToolsExtension } from "@klein/pi-web";
 import type { AgentTool } from "@agents/core/agent-tool";
 import type { SurfaceTextRewriter } from "@agents/core/surface-text-rewriter";
 import { createHandoffSummarizer, HANDOFF_COMPACTION_INSTRUCTIONS } from "./handoff-summary";
-import { createAssistantTextContextExtension } from "./pi-assistant-text-normalizer";
+import { createConversationTurnProtocolExtension } from "./pi-conversation-turn-protocol";
 import { loadKleinMcpConfig } from "./pi-mcp-config";
 import { setEmbeddedQuickJSWasmPath } from "./pi-internals";
 import { createTurnContextExtension } from "./pi-turn-context";
@@ -84,8 +84,8 @@ export function createResourceLoader(
   authorization?: ToolAuthorization,
   options?: {
     readonly characterName?: string;
-    readonly normalizeAssistantText?: boolean;
     readonly surfaceTools?: readonly AgentTool[];
+    readonly silentToolName?: string;
     readonly surfaceTextRewriter?: SurfaceTextRewriter;
     readonly surfaceTextRewriteMode?: SurfaceTextRewriteMode;
     readonly backgroundCompactionLeadTokens?: number;
@@ -112,9 +112,14 @@ export function createResourceLoader(
     extensionFactories: [
       wrap(createCodemodeExtension({ mode: "on", models: false })),
       wrap(createWebToolsExtension()),
-      ...(options?.normalizeAssistantText === false
-        ? []
-        : [createAssistantTextContextExtension(options?.surfaceTools)]),
+      ...(options?.silentToolName
+        ? [
+            createConversationTurnProtocolExtension(
+              options.surfaceTools ?? [],
+              options.silentToolName,
+            ),
+          ]
+        : []),
       createTurnContextExtension(),
       wrap(createToolSearchExtension()),
       wrap(

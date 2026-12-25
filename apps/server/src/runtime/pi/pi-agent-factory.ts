@@ -17,7 +17,11 @@ import type {
   AgentToolsFactory,
 } from "@agents/core/agent-factory";
 import type { AgentRuntime } from "@agents/core/agent-runtime";
-import { assertSurfaceToolsAllowed, resolveAgentPolicy } from "@agents/core/agent-role";
+import {
+  assertSilentToolsAllowed,
+  assertSurfaceToolsAllowed,
+  resolveAgentPolicy,
+} from "@agents/core/agent-role";
 import type { SurfaceTextRewritePrefilter } from "@agents/core/surface-text-rewrite-prefilter";
 import {
   renderWorkerSecretsSection,
@@ -335,8 +339,13 @@ export function createPiAgentFactory({
         : undefined;
       const customTools = withWatchToolDeclarations(allowedTools, watchToolSection);
       assertSurfaceToolsAllowed(options.role, customTools);
+      assertSilentToolsAllowed(options.role, customTools);
       const policy = resolveAgentPolicy(options.role);
       const surfaceTools = customTools.filter((tool) => tool.surface === true);
+      const silentToolName =
+        options.role.kind === "conversation"
+          ? customTools.find((tool) => tool.silent === true)?.name
+          : undefined;
       const hasWatchAdd = customTools.some((tool) => tool.name === "watch_add");
       const hasWorkerStart = customTools.some((tool) => tool.name === "worker_start");
       const hasSecretRequest = customTools.some((tool) => tool.name === "secret_request");
@@ -409,8 +418,8 @@ export function createPiAgentFactory({
             authorization,
             {
               characterName: resolvedCharacterName,
-              normalizeAssistantText: policy.assistantText === "none",
               surfaceTools,
+              silentToolName,
               surfaceTextRewriter,
               surfaceTextRewriteMode,
               backgroundCompactionLeadTokens: llm.compaction?.backgroundTokens,

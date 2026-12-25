@@ -123,7 +123,10 @@ export async function createOfflineContextCapture(options: {
         providerPayload,
       });
 
-      const stopMessage = fauxAssistantMessage("(inspection complete)");
+      // Why: Offline capture returns a single response; an aborted outcome keeps the conversation turn protocol from recovering and making a second request.
+      const stopMessage = fauxAssistantMessage("(inspection complete)", {
+        stopReason: "aborted",
+      });
       outer.push({ type: "done", reason: "stop", message: stopMessage });
       outer.end(stopMessage);
     })();

@@ -13,7 +13,6 @@ export function defineSurfaceTool<TParams extends TSchema, TDetails = unknown>(
   tool: ToolDefinition<TParams, TDetails>,
   options?: {
     readonly primary?: boolean;
-    readonly outcome?: string;
     readonly rewriteText?: SurfaceTextAdapter;
   },
 ) {
@@ -21,7 +20,6 @@ export function defineSurfaceTool<TParams extends TSchema, TDetails = unknown>(
     ...defineTool(tool),
     surface: true as const,
     ...(options?.primary ? { primarySurface: true as const } : {}),
-    ...(options?.outcome ? { surfaceOutcome: options.outcome } : {}),
     ...(options?.rewriteText ? { rewriteText: options.rewriteText } : {}),
   };
 }

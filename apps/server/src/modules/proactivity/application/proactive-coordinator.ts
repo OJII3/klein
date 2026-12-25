@@ -49,7 +49,7 @@ const MAX_PENDING_SIGNALS = 5;
 const SIGNAL_EVIDENCE_LIMIT = 2_000;
 const SIGNAL_LIFETIME_MS = 7 * 24 * 60 * 60 * 1_000;
 const DIGEST_INSTRUCTION =
-  "There are collected signals you may report together. Share the 1 or 2 most relevant items briefly in your own character's voice rather than listing them all. Stay silent only if none is worth mentioning.";
+  "There are collected signals you may report together. Share the 1 or 2 most relevant items briefly in your own character's voice rather than listing them all. Call `discord_silent` only if none is worth mentioning.";
 const PENDING_SIGNALS_INSTRUCTION =
   "These topics were collected for you in earlier work. When replying, weave in a relevant item naturally—or add one brief follow-up note if helpful—without dumping them all at once.";
 
