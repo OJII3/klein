@@ -159,6 +159,7 @@ test("resolves prompt capabilities from access scope and enabled features", () =
   assert.deepEqual(
     resolveConversationPromptCapabilities({
       ownerFeaturesAllowed: true,
+      ownerUserId: "123",
       accessScope: "owner:123",
       proactivityEnabled: true,
       initiativeAvailable: true,
@@ -170,6 +171,7 @@ test("resolves prompt capabilities from access scope and enabled features", () =
   assert.deepEqual(
     resolveConversationPromptCapabilities({
       ownerFeaturesAllowed: false,
+      ownerUserId: "123",
       accessScope: "user:456",
       proactivityEnabled: true,
       initiativeAvailable: true,
@@ -181,6 +183,7 @@ test("resolves prompt capabilities from access scope and enabled features", () =
   assert.deepEqual(
     resolveConversationPromptCapabilities({
       ownerFeaturesAllowed: false,
+      ownerUserId: "123",
       accessScope: "public",
       proactivityEnabled: true,
       initiativeAvailable: true,
@@ -192,6 +195,7 @@ test("resolves prompt capabilities from access scope and enabled features", () =
   assert.deepEqual(
     resolveConversationPromptCapabilities({
       ownerFeaturesAllowed: false,
+      ownerUserId: "123",
       accessScope: "owner:123",
       proactivityEnabled: true,
       initiativeAvailable: true,
@@ -203,12 +207,25 @@ test("resolves prompt capabilities from access scope and enabled features", () =
   assert.deepEqual(
     resolveConversationPromptCapabilities({
       ownerFeaturesAllowed: true,
+      ownerUserId: "123",
       accessScope: "owner:123",
       proactivityEnabled: false,
       initiativeAvailable: true,
       selfDirectedCheckInsEnabled: true,
     }),
     { owner: true, initiative: false, selfDirected: false },
+  );
+
+  assert.deepEqual(
+    resolveConversationPromptCapabilities({
+      ownerFeaturesAllowed: true,
+      ownerUserId: undefined,
+      accessScope: "owner:123",
+      proactivityEnabled: true,
+      initiativeAvailable: true,
+      selfDirectedCheckInsEnabled: true,
+    }),
+    { owner: false, initiative: false, selfDirected: false },
   );
 });
 
@@ -243,6 +260,7 @@ test("gates owner and proactivity sections in the bundled klein prompts", async 
     sources,
     resolveConversationPromptCapabilities({
       ownerFeaturesAllowed: false,
+      ownerUserId: "123",
       accessScope: "user:456",
       proactivityEnabled: true,
       initiativeAvailable: true,

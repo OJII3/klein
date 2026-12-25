@@ -11,7 +11,12 @@ import type { TextToSpeech } from "@modules/tts/ports/text-to-speech";
 import type { UserMemoryStore } from "@modules/user-memory/ports/user-memory-store";
 import type { LocationReader } from "@modules/location/ports/location-store";
 import type { RouteMapService } from "@modules/map/ports/map-sources";
-import { ownerAccessScope, PUBLIC_ACCESS_SCOPE, type AccessScope } from "@shared/kernel/access";
+import {
+  ownerAccessScope,
+  PUBLIC_ACCESS_SCOPE,
+  resolveConversationPrincipal,
+  type AccessScope,
+} from "@shared/kernel/access";
 import { createReminderTools } from "../tools/reminder";
 import type { ProactiveToolOperations } from "@modules/proactivity/ports/proactive-operations";
 import { createProactiveTools } from "../tools/proactive";
@@ -73,13 +78,19 @@ export interface DiscordAgentToolsOptions {
 export function createDiscordAgentTools(
   options: DiscordAgentToolsOptions,
 ): readonly ToolDefinition[] {
-  const ownerFeaturesAllowed = options.ownerFeaturesAllowed && options.ownerUserId !== undefined;
-  const ownerUserId = ownerFeaturesAllowed ? options.ownerUserId : undefined;
+  const principal = resolveConversationPrincipal({
+    accessScope: options.accessScope,
+    ownerUserId: options.ownerUserId,
+    ownerFeaturesAllowed: options.ownerFeaturesAllowed,
+  });
+  const { ownerFeaturesAllowed, ownerUserId, ownerScopeWithoutFeatures } = principal;
+  /**
+   * Why: ownerScopeWithoutFeatures is derived from the input accessScope before the fallback
+   * below, so a future change to the fallback condition must not silently diverge from it.
+   */
   const accessScope =
-    options.accessScope ??
+    principal.accessScope ??
     (ownerUserId !== undefined ? ownerAccessScope(ownerUserId) : PUBLIC_ACCESS_SCOPE);
-  // Security: Bystanders share the owner access scope but must not receive owner-only tools.
-  const ownerScopeWithoutFeatures = accessScope.startsWith("owner:") && !ownerFeaturesAllowed;
   const proactive = options.proactive;
   const promiseGuard =
     proactive && options.promiseGuard && !ownerScopeWithoutFeatures

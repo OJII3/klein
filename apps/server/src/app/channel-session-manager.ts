@@ -3,7 +3,12 @@ import type { Logger } from "pino";
 import type { ConversationAgent } from "@agents/core/conversation-agent";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type { DiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
-import { ownerAccessScope, parseAccessScope, PUBLIC_ACCESS_SCOPE } from "@shared/kernel/access";
+import {
+  ownerAccessScope,
+  parseAccessScope,
+  PUBLIC_ACCESS_SCOPE,
+  resolveConversationPrincipal,
+} from "@shared/kernel/access";
 import type {
   ChannelSessionState,
   ChannelSessionStateStore,
@@ -86,10 +91,13 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
           if (!this.dependencies.accessPolicy.allowsAccessScope(location, accessScope)) continue;
         } else {
           if (!this.dependencies.accessPolicy.canReceive(target)) continue;
+          const principal = resolveConversationPrincipal({
+            ownerUserId: this.dependencies.ownerUserId,
+            ownerFeaturesAllowed: this.dependencies.accessPolicy.canUseOwnerFeatures(target),
+          });
           const currentScope =
-            this.dependencies.accessPolicy.canUseOwnerFeatures(target) &&
-            this.dependencies.ownerUserId
-              ? ownerAccessScope(this.dependencies.ownerUserId)
+            principal.ownerUserId !== undefined
+              ? ownerAccessScope(principal.ownerUserId)
               : PUBLIC_ACCESS_SCOPE;
           if (state.accessScope !== currentScope) continue;
         }

@@ -776,7 +776,7 @@ test("exposes watch tools in every session with the session scope", async () => 
   assert.equal(store.created.at(-1)?.accessScope, "public");
 });
 
-test("hides owner-only tools from a bystander in the shared owner scope", () => {
+function createOwnerToolsOptions(ownerFeaturesAllowed: boolean, ownerUserId?: string) {
   const workerControl: WorkerControl = {
     async start() {
       return "worker-1";
@@ -822,49 +822,69 @@ test("hides owner-only tools from a bystander in the shared owner scope", () => 
       return false;
     },
   };
-  const build = (ownerFeaturesAllowed: boolean) =>
-    createDiscordAgentTools({
-      analyzeImage: async () => "",
-      channelApi: createStubDiscordChannelApi(),
-      channelId: "channel-123",
-      accessScope: ownerAccessScope("owner-1"),
-      initiative,
-      ownerFeaturesAllowed,
-      ownerUserId: "owner-1",
-      proactive,
-      scheduledTaskStore: new InMemoryScheduledTaskStore(),
-      watchCheckRunner: silentWatchCheckRunner,
-      workers: workerControl,
-    });
-  const ownerToolNames = [
-    "reminder_add",
-    "reminder_list",
-    "reminder_delete",
-    "watch_add",
-    "watch_update",
-    "watch_list",
-    "watch_get",
-    "watch_delete",
-    "follow_up_create",
-    "follow_up_list",
-    "follow_up_close",
-    "proactive_signal_list",
-    "proactive_signal_dismiss",
-    "goal_create",
-    "goal_list",
-    "goal_dismiss",
-  ];
+  return {
+    analyzeImage: async () => "",
+    channelApi: createStubDiscordChannelApi(),
+    channelId: "channel-123",
+    accessScope: ownerAccessScope("owner-1"),
+    initiative,
+    ownerFeaturesAllowed,
+    ownerUserId,
+    proactive,
+    scheduledTaskStore: new InMemoryScheduledTaskStore(),
+    watchCheckRunner: silentWatchCheckRunner,
+    workers: workerControl,
+  };
+}
+
+const OWNER_ONLY_TOOL_NAMES = [
+  "reminder_add",
+  "reminder_list",
+  "reminder_delete",
+  "watch_add",
+  "watch_update",
+  "watch_list",
+  "watch_get",
+  "watch_delete",
+  "follow_up_create",
+  "follow_up_list",
+  "follow_up_close",
+  "proactive_signal_list",
+  "proactive_signal_dismiss",
+  "goal_create",
+  "goal_list",
+  "goal_dismiss",
+] as const;
+
+function buildOwnerTools(ownerFeaturesAllowed: boolean) {
+  return createDiscordAgentTools(createOwnerToolsOptions(ownerFeaturesAllowed, "owner-1"));
+}
+
+test("hides owner-only tools from a bystander in the shared owner scope", () => {
   const workerToolNames = ["worker_start", "worker_send", "worker_close", "worker_list"];
 
-  const bystanderTools = new Set(build(false).map((tool) => tool.name));
-  const ownerTools = new Set(build(true).map((tool) => tool.name));
+  const bystanderTools = new Set(buildOwnerTools(false).map((tool) => tool.name));
+  const ownerTools = new Set(buildOwnerTools(true).map((tool) => tool.name));
 
-  for (const name of ownerToolNames) {
+  for (const name of OWNER_ONLY_TOOL_NAMES) {
     assert.equal(bystanderTools.has(name), false, `bystander should not get ${name}`);
     assert.equal(ownerTools.has(name), true, `owner should get ${name}`);
   }
   for (const name of workerToolNames) {
     assert.equal(bystanderTools.has(name), true, `bystander should keep ${name}`);
     assert.equal(ownerTools.has(name), true, `owner should get ${name}`);
+  }
+});
+
+test("exposes no owner-only tools when owner features lack an owner id", () => {
+  const tools = createDiscordAgentTools(createOwnerToolsOptions(true, undefined));
+  const toolNames = new Set(tools.map((tool) => tool.name));
+
+  for (const name of OWNER_ONLY_TOOL_NAMES) {
+    assert.equal(
+      toolNames.has(name),
+      false,
+      `owner features without an owner id should not get ${name}`,
+    );
   }
 });

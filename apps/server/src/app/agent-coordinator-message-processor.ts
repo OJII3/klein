@@ -26,6 +26,7 @@ import type { DiscordChannelRuleStore } from "@modules/discord/ports/discord-cha
 import {
   ownerAccessScope,
   PUBLIC_ACCESS_SCOPE,
+  resolveConversationPrincipal,
   userAccessScope,
   type AccessScope,
 } from "@shared/kernel/access";
@@ -80,18 +81,25 @@ export class DiscordMessageTurnProcessor {
 
     const bystander = admission === "bystander";
     const directMessage = admission === "dm";
-    const ownerFeaturesAllowed = this.deps.accessPolicy?.canUseOwnerFeatures(target) ?? false;
+    const admittedOwnerFeaturesAllowed =
+      this.deps.accessPolicy?.canUseOwnerFeatures(target) ?? false;
     const linkedUser =
-      ownerFeaturesAllowed || bystander || directMessage
+      admittedOwnerFeaturesAllowed || bystander || directMessage
         ? undefined
         : this.deps.accessPolicy?.resolveLinkedUser(target);
     const accessScope = directMessage
       ? userAccessScope(message.author.id)
-      : (ownerFeaturesAllowed || bystander) && this.deps.ownerUserId
+      : (admittedOwnerFeaturesAllowed || bystander) && this.deps.ownerUserId
         ? ownerAccessScope(this.deps.ownerUserId)
         : linkedUser
           ? userAccessScope(linkedUser)
           : PUBLIC_ACCESS_SCOPE;
+    const principal = resolveConversationPrincipal({
+      accessScope,
+      ownerUserId: this.deps.ownerUserId,
+      ownerFeaturesAllowed: admittedOwnerFeaturesAllowed,
+    });
+    const ownerFeaturesAllowed = principal.ownerFeaturesAllowed;
 
     const logger = this.deps.logger.child({
       channelId: message.channelId,
@@ -159,7 +167,7 @@ export class DiscordMessageTurnProcessor {
               : this.resolveFirstSpeakerMemory(
                   message,
                   state.sessionKey,
-                  accessScope !== PUBLIC_ACCESS_SCOPE,
+                  principal.hasPrivateScope,
                 ),
             message.guildId
               ? this.deps.channelRuleStore?.get(message.guildId, message.channelId)
