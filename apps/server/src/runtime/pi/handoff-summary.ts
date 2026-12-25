@@ -1,3 +1,7 @@
+import { uuidv7 } from "@earendil-works/pi-ai";
+import { convertToLlm, serializeConversation } from "@earendil-works/pi-coding-agent";
+import type { BackgroundCompactionSummarizer } from "@klein/pi-background-compaction";
+
 function requireHandoffCharacterName(characterName: string): string {
   const trimmed = characterName.trim();
   if (!trimmed) {
@@ -84,6 +88,36 @@ export function extractHandoffSummaryResponse(
   if (!summaryBody) throw new Error("Handoff summarization returned an empty summary");
 
   return formatHandoffSummary(summaryBody, characterName);
+}
+
+export function createHandoffSummarizer(characterName: string): BackgroundCompactionSummarizer {
+  return async (preparation, context, signal) => {
+    const model = context.model;
+    if (!model) throw new Error("Cannot summarize handoff without a configured model");
+
+    const userMessages = context.sessionManager
+      .buildSessionProjection()
+      .messages.filter((message) => "role" in message && message.role === "user");
+    const userMessagesText = serializeConversation(convertToLlm(userMessages));
+    const response = await context.modelRegistry.complete(
+      model,
+      buildHandoffSummaryRequest(characterName, userMessagesText, preparation.previousSummary),
+      {
+        maxTokens: HANDOFF_SUMMARY_MAX_TOKENS,
+        signal,
+        cacheRetention: "none",
+        sessionId: uuidv7(),
+      },
+    );
+    if (signal.aborted) return undefined;
+
+    return {
+      summary: extractHandoffSummaryResponse(response, characterName),
+      firstKeptEntryId: preparation.firstKeptEntryId,
+      tokensBefore: preparation.tokensBefore,
+      usage: response.usage,
+    };
+  };
 }
 
 export function extractTextContent(content: readonly unknown[]): string {

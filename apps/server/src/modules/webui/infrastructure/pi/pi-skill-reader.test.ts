@@ -183,6 +183,7 @@ test("returns undefined for unknown skills and missing files", async () => {
   await withSkillsDirectory(async (_directory, reader) => {
     assert.equal(await reader.readFile("missing-skill", "SKILL.md"), undefined);
     assert.equal(await reader.readFile("shared", "missing.md"), undefined);
+    assert.equal(await reader.readFile("shared", "@SKILL.md"), undefined);
   });
 });
 
@@ -205,7 +206,7 @@ test("rejects paths outside the skill directory", async () => {
 
 test("rejects binary files", async () => {
   await withSkillsDirectory(async (_directory, reader) => {
-    await assert.rejects(reader.readFile("shared", "binary.bin"), /not text/u);
+    await assert.rejects(reader.readFile("shared", "binary.bin"), /Skill file is not text/u);
   });
 });
 

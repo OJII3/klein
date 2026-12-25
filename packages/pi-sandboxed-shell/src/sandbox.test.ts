@@ -6,12 +6,8 @@ import { join } from "node:path";
 import test from "node:test";
 
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
-import {
-  ShellCommandOutputLimitError,
-  ShellCommandTimeoutError,
-} from "@shared/kernel/shell-command-error";
-import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/io/user-environment";
-import { createTempDir } from "../../testing/temp-dir";
+
+import { ShellCommandOutputLimitError, ShellCommandTimeoutError } from "./shell-command-error";
 import {
   buildBubblewrapArguments,
   buildPastaArguments,
@@ -22,7 +18,9 @@ import {
   resolvePastaBinary,
   runSandboxedCommand,
   sandboxPathEntries,
-} from "./user-shell-sandbox";
+} from "./sandbox";
+import { createSandboxEnvironment, ensureSandboxEnvironment } from "./testing/sandbox-environment";
+import { createTempDir } from "./testing/temp-dir";
 
 const sandboxSkip =
   resolveBubblewrapBinary() === undefined
@@ -43,7 +41,7 @@ test("keeps only PATH entries that are visible inside the sandbox", () => {
 
 test("builds a sandbox that mounts only the user's writable directories", async () => {
   await using temp = await createTempDir("klein-user-shell-args-");
-  const environment = ensureUserEnvironment(resolveUserEnvironment(temp.path, "123"));
+  const environment = ensureSandboxEnvironment(createSandboxEnvironment(temp.path, "123"));
   const resolvConf = join(environment.credentialsDirectory, "resolv.conf");
   await writeFile(resolvConf, "nameserver 192.0.2.1\n");
   const args = buildBubblewrapArguments(environment, "echo ok");
@@ -80,7 +78,7 @@ test("builds a sandbox that mounts only the user's writable directories", async 
 });
 
 test("builds pasta networking without host port forwarding", () => {
-  const environment = resolveUserEnvironment("/tmp/agent", "123");
+  const environment = createSandboxEnvironment("/tmp/agent", "123");
   const args = buildPastaArguments("/usr/bin/bwrap", environment, "echo ok", {
     forward: "192.0.2.1",
     hosts: ["192.0.2.2"],
@@ -118,8 +116,8 @@ test("drops loopback nameservers and reads the default gateway", () => {
 
 test("runs commands inside the user's environment", { skip: sandboxSkip }, async () => {
   await using temp = await createTempDir("klein-user-shell-");
-  const environment = ensureUserEnvironment(resolveUserEnvironment(temp.path, "123"));
-  const otherEnvironment = ensureUserEnvironment(resolveUserEnvironment(temp.path, "456"));
+  const environment = ensureSandboxEnvironment(createSandboxEnvironment(temp.path, "123"));
+  const otherEnvironment = ensureSandboxEnvironment(createSandboxEnvironment(temp.path, "456"));
   await writeFile(join(temp.path, "host-secret.txt"), "host secret");
   await writeFile(join(environment.credentialsDirectory, "credential.txt"), "credential");
   await writeFile(join(otherEnvironment.workspaceDirectory, "other.txt"), "other user");
@@ -171,8 +169,10 @@ test("runs commands inside the user's environment", { skip: sandboxSkip }, async
 });
 
 test("mounts a secret file read-only and sources it before the command", () => {
-  const environment = resolveUserEnvironment("/tmp/agent", "123");
-  const args = buildBubblewrapArguments(environment, "echo ok", "/tmp/secret-file.env");
+  const environment = createSandboxEnvironment("/tmp/agent", "123");
+  const args = buildBubblewrapArguments(environment, "echo ok", {
+    secretEnvironmentFile: "/tmp/secret-file.env",
+  });
 
   assert.ok(args.includes("/tmp/secret-file.env"));
   assert.ok(args.includes("/run/klein/secrets.env"));
@@ -180,12 +180,31 @@ test("mounts a secret file read-only and sources it before the command", () => {
   assert.ok(!args.some((argument) => argument.includes("secret-value")));
 });
 
+test("uses the configured sandbox user name and secret mount path", () => {
+  const environment = createSandboxEnvironment("/tmp/agent", "123");
+  const args = buildBubblewrapArguments(environment, "echo ok", {
+    userName: "discord-123",
+    secretEnvironmentFile: "/tmp/secret-file.env",
+    secretMountPath: "/run/custom/secrets.env",
+  });
+
+  const userIndex = args.findIndex(
+    (argument, index) => argument === "--setenv" && args[index + 1] === "USER",
+  );
+  assert.ok(userIndex >= 0);
+  assert.equal(args[userIndex + 2], "discord-123");
+  assert.ok(args.includes("/run/custom/secrets.env"));
+  assert.ok(args.includes("--dir"));
+  assert.ok(args.includes("/run/custom"));
+  assert.match(args.at(-1) ?? "", /\. \/run\/custom\/secrets\.env/u);
+});
+
 test(
   "injects secret variables only into the command and removes the file",
   { skip: sandboxSkip },
   async () => {
     await using temp = await createTempDir("klein-user-shell-secret-");
-    const environment = ensureUserEnvironment(resolveUserEnvironment(temp.path, "123"));
+    const environment = ensureSandboxEnvironment(createSandboxEnvironment(temp.path, "123"));
     const value = "secret'value\nsecond-line";
 
     const result = await runSandboxedCommand(
@@ -202,7 +221,7 @@ test(
 
 test("stops a command when the timeout expires", { skip: sandboxSkip }, async () => {
   await using temp = await createTempDir("klein-user-shell-timeout-");
-  const environment = ensureUserEnvironment(resolveUserEnvironment(temp.path, "123"));
+  const environment = ensureSandboxEnvironment(createSandboxEnvironment(temp.path, "123"));
   const operations = createBubblewrapBashOperations(environment);
 
   await assert.rejects(
@@ -221,9 +240,9 @@ test("stops a command when the timeout expires", { skip: sandboxSkip }, async ()
 
 test("applies the default timeout", { skip: sandboxSkip }, async () => {
   await using temp = await createTempDir("klein-user-shell-default-timeout-");
-  const environment = ensureUserEnvironment(resolveUserEnvironment(temp.path, "123"));
+  const environment = ensureSandboxEnvironment(createSandboxEnvironment(temp.path, "123"));
   const operations = createBubblewrapBashOperations(environment, {
-    defaultTimeoutSeconds: 0.2,
+    limits: { defaultTimeoutSeconds: 0.2 },
   });
 
   await assert.rejects(
@@ -239,8 +258,10 @@ test("applies the default timeout", { skip: sandboxSkip }, async () => {
 
 test("stops a command that exceeds the output limit", { skip: sandboxSkip }, async () => {
   await using temp = await createTempDir("klein-user-shell-output-");
-  const environment = ensureUserEnvironment(resolveUserEnvironment(temp.path, "123"));
-  const operations = createBubblewrapBashOperations(environment, { maxOutputBytes: 4_096 });
+  const environment = ensureSandboxEnvironment(createSandboxEnvironment(temp.path, "123"));
+  const operations = createBubblewrapBashOperations(environment, {
+    limits: { maxOutputBytes: 4_096 },
+  });
 
   await assert.rejects(
     operations.exec("yes x", environment.workspaceDirectory, { onData() {} }),

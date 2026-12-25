@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 import pino from "pino";
 import { Type } from "typebox";
 
-import { defineTool, ModelRuntime, type AgentSession } from "@earendil-works/pi-coding-agent";
+import {
+  defineTool,
+  ModelRuntime,
+  type AgentSession,
+  type ExtensionFactory,
+} from "@earendil-works/pi-coding-agent";
 import {
   fauxAssistantMessage,
   fauxProvider,
@@ -20,6 +27,7 @@ import {
   makeCodingSessionStart,
   makeSurfaceTool,
 } from "./pi-agent-runtime-test-helpers";
+import { createStubExtensionToolContext } from "./pi-test-helpers";
 import { createTempDir } from "../../testing/temp-dir";
 import { createPiAgentFactory } from "./pi-agent-runtime";
 
@@ -123,6 +131,213 @@ test("runs linked-user workers in the sandbox workspace and owner workers in the
     !sessionTools
       .find((session) => session.sessionKey === "public-worker")
       ?.toolNames.includes("bash"),
+  );
+});
+
+test("wires the eval feedback extension only into Discord conversation sessions", async () => {
+  await using temp = await createTempDir("klein-eval-wiring-");
+  const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+  const provider = fauxProvider({ tokensPerSecond: 100_000 });
+  const model = provider.getModel();
+  const modelRuntime = await ModelRuntime.create({
+    credentials: new InMemoryCredentialStore(),
+    modelsPath: null,
+    refreshOnCreate: false,
+  });
+  modelRuntime.registerNativeProvider(provider.provider);
+  const sessions = new Map<string, AgentSession>();
+  const observed: { sessionKey: string; ownerFeaturesAllowed?: boolean }[] = [];
+  const evalFeedbackObserver = {
+    createExtension(context: {
+      sessionKey: string;
+      ownerFeaturesAllowed?: boolean;
+    }): ExtensionFactory {
+      observed.push(context);
+      return (pi) => {
+        pi.registerTool(
+          defineTool({
+            name: "eval_feedback_marker",
+            label: "Eval Feedback Marker",
+            description: "Marker tool for the eval feedback extension test",
+            parameters: Type.Object({}),
+            async execute() {
+              return { content: [{ type: "text", text: "ok" }], details: {} };
+            },
+          }),
+        );
+      };
+    },
+  };
+  const factory = createPiAgentFactory({
+    agentDir: temp.path,
+    characterName: "クライン",
+    llm: { provider: model.provider, model: model.id },
+    logger: pino({ level: "silent" }),
+    modelRuntime,
+    sessionMode: "new",
+    evalFeedbackObserver,
+    resolveBrowserDisplay: async () => ({ display: ":0" }),
+    onSessionCreated(session, options) {
+      sessions.set(options.sessionKey, session);
+    },
+  });
+
+  try {
+    const conversation = await factory.create({ systemPrompt: "Conversation." }, () => [], {
+      role: { kind: "conversation" },
+      sessionKey: "discord-channel:ch-1",
+      ownerFeaturesAllowed: true,
+      accessScope: "owner:owner-user",
+    });
+    conversation.dispose();
+
+    const voice = await factory.create({ systemPrompt: "Voice." }, () => [], {
+      role: { kind: "conversation" },
+      sessionKey: "discord-voice:guild:channel:voice-1",
+    });
+    voice.dispose();
+
+    const worker = await factory.create({ systemPrompt: "Worker." }, () => [], {
+      role: { kind: "worker", workerId: "worker-1" },
+      sessionKey: "worker-1",
+    });
+    worker.dispose();
+  } finally {
+    if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+  }
+
+  const conversationSession = sessions.get("discord-channel:ch-1");
+  const voiceSession = sessions.get("discord-voice:guild:channel:voice-1");
+  const workerSession = sessions.get("worker-1");
+  assert.ok(conversationSession);
+  assert.ok(voiceSession);
+  assert.ok(workerSession);
+  assert.ok(conversationSession.getActiveToolNames().includes("eval_feedback_marker"));
+  assert.equal(voiceSession.getActiveToolNames().includes("eval_feedback_marker"), false);
+  assert.equal(workerSession.getActiveToolNames().includes("eval_feedback_marker"), false);
+  assert.deepEqual(observed, [{ sessionKey: "discord-channel:ch-1", ownerFeaturesAllowed: true }]);
+});
+
+test("overrides read with the restricted skills reader and keeps it authorized", async () => {
+  await using temp = await createTempDir("klein-restricted-read-");
+  const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+  const provider = fauxProvider({ tokensPerSecond: 100_000 });
+  const model = provider.getModel();
+  const modelRuntime = await ModelRuntime.create({
+    credentials: new InMemoryCredentialStore(),
+    modelsPath: null,
+    refreshOnCreate: false,
+  });
+  modelRuntime.registerNativeProvider(provider.provider);
+  const skillsDirectory = join(temp.path, "skills");
+  const outsideFile = join(temp.path, "outside.md");
+  await mkdir(join(skillsDirectory, "demo"), { recursive: true });
+  await writeFile(join(skillsDirectory, "demo", "SKILL.md"), "line 1\nline 2", "utf8");
+  await writeFile(outsideFile, "secret", "utf8");
+
+  let session: AgentSession | undefined;
+  const factory = createPiAgentFactory({
+    agentDir: temp.path,
+    characterName: "クライン",
+    llm: { provider: model.provider, model: model.id },
+    logger: pino({ level: "silent" }),
+    modelRuntime,
+    permissions: { tools: { overrides: { read: "deny" } } },
+    sessionMode: "new",
+    skillsDirectories: [skillsDirectory],
+    resolveBrowserDisplay: async () => ({ display: ":0" }),
+    onSessionCreated(created) {
+      session = created;
+    },
+  });
+
+  try {
+    const runtime = await factory.create({ systemPrompt: "Base prompt." }, () => [], {
+      role: { kind: "conversation" },
+      sessionKey: "restricted-read",
+      ownerFeaturesAllowed: true,
+      accessScope: "owner:owner-user",
+    });
+    runtime.dispose();
+  } finally {
+    if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+  }
+
+  assert.ok(session);
+  assert.ok(session.getActiveToolNames().includes("read"));
+  const read = session.getToolDefinition("read");
+  assert.ok(read);
+  assert.match(read.description, /configured skills directories/u);
+  assert.match(read.promptSnippet ?? "", /skill's SKILL\.md and references/u);
+  assert.deepEqual(read.promptGuidelines, [
+    "Use read only for files under the configured skills directories.",
+  ]);
+  const ctx = createStubExtensionToolContext();
+  const result = await read.execute("call", { path: "demo/SKILL.md" }, undefined, undefined, ctx);
+  const text = result.content[0]?.type === "text" ? result.content[0].text : "";
+  assert.equal(text, "line 1\nline 2");
+  await assert.rejects(
+    read.execute("call", { path: outsideFile }, undefined, undefined, ctx),
+    /Skill file is not readable/u,
+  );
+});
+
+test("hides and blocks the worker bash tool when permissions deny bash", async () => {
+  await using temp = await createTempDir("klein-worker-bash-deny-");
+  const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+  const provider = fauxProvider({ tokensPerSecond: 100_000 });
+  const model = provider.getModel();
+  const modelRuntime = await ModelRuntime.create({
+    credentials: new InMemoryCredentialStore(),
+    modelsPath: null,
+    refreshOnCreate: false,
+  });
+  modelRuntime.registerNativeProvider(provider.provider);
+
+  let session: AgentSession | undefined;
+  const factory = createPiAgentFactory({
+    agentDir: temp.path,
+    characterName: "クライン",
+    llm: { provider: model.provider, model: model.id },
+    logger: pino({ level: "silent" }),
+    modelRuntime,
+    permissions: { tools: { overrides: { bash: "deny" } } },
+    sessionMode: "new",
+    resolveBrowserDisplay: async () => ({ display: ":0" }),
+    onSessionCreated(created) {
+      session = created;
+    },
+  });
+
+  try {
+    const runtime = await factory.create({ systemPrompt: "Worker prompt." }, () => [], {
+      role: { kind: "worker", workerId: "denied-bash-worker" },
+      sessionKey: "denied-bash-worker",
+      ownerFeaturesAllowed: true,
+      accessScope: "owner:owner-user",
+    });
+    runtime.dispose();
+  } finally {
+    if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+  }
+
+  assert.ok(session);
+  assert.equal(session.getActiveToolNames().includes("bash"), false);
+  const bash = session.getToolDefinition("bash");
+  assert.ok(bash);
+  await assert.rejects(
+    async () =>
+      bash.execute(
+        "call",
+        { command: "echo blocked" },
+        undefined,
+        undefined,
+        createStubExtensionToolContext(),
+      ),
+    /not permitted/u,
   );
 });
 

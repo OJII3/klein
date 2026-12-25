@@ -5,21 +5,23 @@ import { join } from "node:path";
 
 import {
   parseSessionEntries,
-  type AgentSessionEventListener,
+  SessionManager,
   type FileEntry,
-  type SessionEntry,
 } from "@earendil-works/pi-coding-agent";
 
 import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import { createTempDir } from "../../testing/temp-dir";
-import { createStubTurnEndEvent } from "./pi-test-helpers";
+import {
+  createStubExtensionContext,
+  createStubTurnEndEvent,
+  loadTestExtension,
+} from "./pi-test-helpers";
 import { TURN_CONTEXT_CUSTOM_TYPE } from "./pi-turn-context";
 import {
   buildLinearBranchBeforeEntry,
   createDiscordReactionFeedbackHandler,
   createEvalFeedbackObserver,
   findTurnBoundsForAssistantEntry,
-  type ObservableEvalSession,
   SentMessageSessionIndex,
   serializeSessionEntriesToJsonl,
   SessionEvalCaseStore,
@@ -414,7 +416,15 @@ test("createDiscordReactionFeedbackHandler enforces accessPolicy, uses runTask, 
   assert.equal(taskInvocations, 2);
 });
 
-test("createEvalFeedbackObserver observes turn_end discord_send calls, flushes index, and records reaction snapshots", async () => {
+function sampleMessage(entries: readonly FileEntry[], id: string) {
+  const entry = entries.find((candidate) => candidate.id === id);
+  if (!entry || entry.type !== "message" || entry.message.role !== "assistant") {
+    throw new Error(`Expected assistant message entry ${id}`);
+  }
+  return entry.message;
+}
+
+test("eval feedback extension records turn_end discord_send calls, flushes index, and records reaction snapshots", async () => {
   await using temp = await createTempDir("klein-eval-observer-");
   const agentDir = temp.path;
   const sessionDir = join(
@@ -434,42 +444,22 @@ test("createEvalFeedbackObserver observes turn_end discord_send calls, flushes i
     ownerUserId: "owner-1",
   });
 
-  const branchEntries = entries.filter((entry): entry is SessionEntry => entry.type !== "session");
-  const toolResultEntry = branchEntries.at(-1);
-  if (
-    !toolResultEntry ||
-    toolResultEntry.type !== "message" ||
-    toolResultEntry.message.role !== "toolResult"
-  ) {
-    throw new Error("Expected final entry to be a toolResult message");
-  }
-
-  let subscriber: AgentSessionEventListener | undefined;
-  let unsubscribed = false;
-  const fakeSession: ObservableEvalSession = {
-    subscribe(listener) {
-      subscriber = listener;
-      return () => {
-        unsubscribed = true;
-        subscriber = undefined;
-      };
-    },
-    sessionManager: {
-      getBranch: () => branchEntries,
-      getSessionId: () => "sess-1",
-      getSessionFile: () => sessionFilePath,
-    },
-  };
-
-  const cleanup = observer.observeSession(fakeSession, {
-    sessionKey: "discord-channel:ch-1",
-    ownerFeaturesAllowed: true,
-  });
-
-  subscriber?.(
-    createStubTurnEndEvent({
-      toolResults: [toolResultEntry.message],
+  const extension = await loadTestExtension(
+    observer.createExtension({
+      sessionKey: "discord-channel:ch-1",
+      ownerFeaturesAllowed: true,
     }),
+  );
+  const turnEnd = extension.handlers.get("turn_end")?.[0];
+  assert.ok(turnEnd);
+
+  await turnEnd(
+    createStubTurnEndEvent({
+      message: sampleMessage(entries, "a2"),
+      messageEntryId: "a2",
+      toolResultEntryIds: ["tr2"],
+    }),
+    createStubExtensionContext({ sessionManager: SessionManager.open(sessionFilePath) }),
   );
   await observer.flush();
 
@@ -478,6 +468,9 @@ test("createEvalFeedbackObserver observes turn_end discord_send calls, flushes i
   assert.equal(indexed.ownerFeaturesAllowed, true);
   assert.equal(indexed.content, "問題の返信メッセージ");
   assert.equal(indexed.originalContent, "問題の返信メッセージ（原文）");
+  assert.equal(indexed.assistantEntryId, "a2");
+  assert.equal(indexed.toolResultEntryId, "tr2");
+  assert.equal(indexed.sentAt, "2026-11-01T00:00:08.000Z");
 
   await observer.handleReaction({
     emoji: "👎",
@@ -491,7 +484,63 @@ test("createEvalFeedbackObserver observes turn_end discord_send calls, flushes i
   const cases = await observer.store.listCases();
   assert.equal(cases.length, 1);
   assert.equal(cases[0]?.sourceSession.ownerFeaturesAllowed, true);
+});
 
-  cleanup();
-  assert.equal(unsubscribed, true);
+test("eval feedback extension skips discord_send results not called from the turn message", async () => {
+  await using temp = await createTempDir("klein-eval-nested-");
+  const entries = createSampleEntries();
+  const observer = createEvalFeedbackObserver({ agentDir: temp.path });
+  const extension = await loadTestExtension(
+    observer.createExtension({
+      sessionKey: "discord-channel:ch-1",
+      ownerFeaturesAllowed: true,
+    }),
+  );
+  const turnEnd = extension.handlers.get("turn_end")?.[0];
+  assert.ok(turnEnd);
+
+  await turnEnd(
+    createStubTurnEndEvent({
+      message: sampleMessage(entries, "a1"),
+      messageEntryId: "a1",
+      toolResultEntryIds: ["tr2"],
+    }),
+    createStubExtensionContext({
+      sessionManager: SessionManager.inMemory(undefined, undefined, entries),
+    }),
+  );
+  await observer.flush();
+
+  assert.equal(await observer.index.findByDiscordMessageId("discord-msg-999"), undefined);
+});
+
+test("eval feedback extension omits sessionFile when the session is not persisted", async () => {
+  await using temp = await createTempDir("klein-eval-memory-");
+  const entries = createSampleEntries();
+  const observer = createEvalFeedbackObserver({ agentDir: temp.path });
+  const extension = await loadTestExtension(
+    observer.createExtension({
+      sessionKey: "discord-channel:ch-1",
+      ownerFeaturesAllowed: false,
+    }),
+  );
+  const turnEnd = extension.handlers.get("turn_end")?.[0];
+  assert.ok(turnEnd);
+
+  await turnEnd(
+    createStubTurnEndEvent({
+      message: sampleMessage(entries, "a2"),
+      messageEntryId: "a2",
+      toolResultEntryIds: ["tr2"],
+    }),
+    createStubExtensionContext({
+      sessionManager: SessionManager.inMemory(undefined, undefined, entries),
+    }),
+  );
+  await observer.flush();
+
+  const indexed = await observer.index.findByDiscordMessageId("discord-msg-999");
+  assert.ok(indexed);
+  assert.equal(indexed.sessionFile, undefined);
+  assert.equal(indexed.ownerFeaturesAllowed, false);
 });

@@ -19,6 +19,13 @@
         "@earendil-works/pi-codemode": "1.10.0",
         "@earendil-works/pi-coding-agent": "^1.10.0",
         "@elysia/static": "^1.4.12",
+        "@klein/pi-agent-browser-mcp": "workspace:*",
+        "@klein/pi-background-compaction": "workspace:*",
+        "@klein/pi-fxtwitter": "workspace:*",
+        "@klein/pi-restricted-read": "workspace:*",
+        "@klein/pi-runtime-trace": "workspace:*",
+        "@klein/pi-sandboxed-shell": "workspace:*",
+        "@klein/pi-tool-gate": "workspace:*",
         "@klein/webui-api": "workspace:*",
         "@resvg/resvg-js": "2.6.2",
         "@snazzah/davey": "^0.1.12",
@@ -60,6 +67,73 @@
       "name": "@klein/cdp",
       "bin": {
         "klein-cdp": "./src/cli.ts",
+      },
+    },
+    "packages/pi-agent-browser-mcp": {
+      "name": "@klein/pi-agent-browser-mcp",
+      "devDependencies": {
+        "@types/node": "^26.6.12",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-coding-agent": "*",
+      },
+    },
+    "packages/pi-background-compaction": {
+      "name": "@klein/pi-background-compaction",
+      "devDependencies": {
+        "@types/node": "^26.6.12",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-ai": "*",
+        "@earendil-works/pi-coding-agent": "*",
+      },
+    },
+    "packages/pi-fxtwitter": {
+      "name": "@klein/pi-fxtwitter",
+      "devDependencies": {
+        "@types/node": "^26.6.12",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-coding-agent": "*",
+      },
+    },
+    "packages/pi-restricted-read": {
+      "name": "@klein/pi-restricted-read",
+      "devDependencies": {
+        "@types/node": "^26.6.12",
+        "typebox": "^1.4.9",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-coding-agent": "*",
+        "typebox": "*",
+      },
+    },
+    "packages/pi-runtime-trace": {
+      "name": "@klein/pi-runtime-trace",
+      "devDependencies": {
+        "@types/node": "^26.6.12",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-coding-agent": "*",
+      },
+    },
+    "packages/pi-sandboxed-shell": {
+      "name": "@klein/pi-sandboxed-shell",
+      "devDependencies": {
+        "@types/node": "^26.6.12",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-coding-agent": "*",
+      },
+    },
+    "packages/pi-tool-gate": {
+      "name": "@klein/pi-tool-gate",
+      "devDependencies": {
+        "@types/node": "^26.6.12",
+        "typebox": "^1.4.9",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-coding-agent": "*",
       },
     },
     "packages/webui-api": {
@@ -216,6 +290,20 @@
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
     "@klein/cdp": ["@klein/cdp@workspace:packages/cdp"],
+
+    "@klein/pi-agent-browser-mcp": ["@klein/pi-agent-browser-mcp@workspace:packages/pi-agent-browser-mcp"],
+
+    "@klein/pi-background-compaction": ["@klein/pi-background-compaction@workspace:packages/pi-background-compaction"],
+
+    "@klein/pi-fxtwitter": ["@klein/pi-fxtwitter@workspace:packages/pi-fxtwitter"],
+
+    "@klein/pi-restricted-read": ["@klein/pi-restricted-read@workspace:packages/pi-restricted-read"],
+
+    "@klein/pi-runtime-trace": ["@klein/pi-runtime-trace@workspace:packages/pi-runtime-trace"],
+
+    "@klein/pi-sandboxed-shell": ["@klein/pi-sandboxed-shell@workspace:packages/pi-sandboxed-shell"],
+
+    "@klein/pi-tool-gate": ["@klein/pi-tool-gate@workspace:packages/pi-tool-gate"],
 
     "@klein/server": ["@klein/server@workspace:apps/server"],
 

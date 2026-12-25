@@ -42,7 +42,7 @@ import {
 } from "./index";
 import { createPiAgentFactory } from "../../src/runtime/pi/pi-agent-runtime";
 import {
-  observeSessionSentMessages,
+  createEvalFeedbackExtension,
   SentMessageSessionIndex,
   SessionEvalCaseStore,
 } from "../../src/runtime/pi/session-eval-store";
@@ -407,8 +407,10 @@ test("records a 👎 feedback case, inspects original trace + raw context, and r
     logger: SILENT_LOGGER,
     modelRuntime: initialRuntime,
     sessionMode: "new",
-    onSessionCreated: (session, context) =>
-      observeSessionSentMessages(sentMessageIndex, session, context),
+    evalFeedbackObserver: {
+      createExtension: (context) =>
+        createEvalFeedbackExtension(sentMessageIndex, context, SILENT_LOGGER),
+    },
   });
 
   const agent = await DiscordAgent.create(

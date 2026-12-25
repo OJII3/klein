@@ -10,6 +10,7 @@ import {
   type SessionManager,
   type SettingsManager,
 } from "@earendil-works/pi-coding-agent";
+import type { PiRuntimeTrace } from "@klein/pi-runtime-trace";
 
 import {
   TURN_MARKER_CUSTOM_TYPE,
@@ -43,7 +44,6 @@ import {
 } from "./pi-image-analysis-message";
 import type { ImageAnalyzer } from "./pi-image-analyzer";
 import { toApiModel } from "./pi-model-runtime";
-import type { PiRuntimeTrace } from "./pi-runtime-trace";
 import { renderTurnContext, TURN_CONTEXT_CUSTOM_TYPE } from "./pi-turn-context";
 
 interface TurnMarker {

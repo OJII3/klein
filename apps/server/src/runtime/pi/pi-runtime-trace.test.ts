@@ -13,13 +13,13 @@ import {
   type AgentSessionEvent,
   type AgentSessionEventListener,
 } from "@earendil-works/pi-coding-agent";
+import { PiRuntimeTrace } from "@klein/pi-runtime-trace";
 
 import { createDiscordSpeakTool } from "@agents/discord/tools/discord-speak";
 import { createLogger } from "@app/logger";
 import { isRecord, parseJson } from "@shared/kernel/type-guards";
 import { createTempDir } from "../../testing/temp-dir";
 import { createPiAgentFactory } from "./pi-agent-runtime";
-import { PiRuntimeTrace } from "./pi-runtime-trace";
 import {
   createStubAssistantMessage,
   createStubExtensionContext,

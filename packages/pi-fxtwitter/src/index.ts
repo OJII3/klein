@@ -1,6 +1,7 @@
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 
 const FXTWITTER_API_BASE_URL = "https://api.fxtwitter.com/2/status";
+const DEFAULT_TOOL_NAME = "fetch_content";
 const X_HOSTNAMES = new Set([
   "x.com",
   "www.x.com",
@@ -10,6 +11,10 @@ const X_HOSTNAMES = new Set([
   "mobile.twitter.com",
 ]);
 const STATUS_PATH_PATTERN = /^\/(?:[^/]+\/)?status\/(\d{2,20})(?:\/(?:photo|video)\/\d+)?\/?$/i;
+
+export interface FxtwitterFetchOptions {
+  readonly toolName?: string;
+}
 
 export function toFxTwitterApiUrl(value: string): string | undefined {
   let url: URL;
@@ -40,12 +45,17 @@ export function rewriteFxtwitterFetchInput(input: Record<string, unknown>): void
   }
 }
 
-export function createFxtwitterFetchExtension(): ExtensionFactory {
+export function createFxtwitterFetchExtension(
+  options: FxtwitterFetchOptions = {},
+): ExtensionFactory {
+  const toolName = options.toolName ?? DEFAULT_TOOL_NAME;
   return (pi) => {
     pi.on("tool_call", (event) => {
-      if (event.toolName !== "fetch_content") return;
+      if (event.toolName !== toolName) return;
 
       rewriteFxtwitterFetchInput(event.input);
     });
   };
 }
+
+export default createFxtwitterFetchExtension;

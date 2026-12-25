@@ -9,10 +9,10 @@ import {
   type SessionManager,
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
+import { PiRuntimeTrace } from "@klein/pi-runtime-trace";
 import type { Logger } from "pino";
 
 import { withOpenCodeSessionHeader } from "./pi-model-runtime";
-import { PiRuntimeTrace } from "./pi-runtime-trace";
 
 type ThinkingLevel = NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
 
@@ -61,7 +61,10 @@ export async function bootstrapPiSession(
   options: PiSessionBootstrapOptions,
 ): Promise<PiSessionBootstrapResult> {
   const settingsManager = createPiSettingsManager(options.cwd, options.agentDir);
-  const trace = new PiRuntimeTrace(options.logger.child(options.traceFields));
+  const trace = new PiRuntimeTrace(options.logger.child(options.traceFields), {
+    blockedSessionEntryType: "klein-provider-http-400",
+    shouldBlockSession: (status) => status === 400,
+  });
   const resourceLoader = options.createResourceLoader({
     cwd: options.cwd,
     agentDir: options.agentDir,

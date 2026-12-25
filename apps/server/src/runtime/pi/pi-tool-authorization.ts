@@ -1,5 +1,6 @@
 import type { AgentRole } from "@agents/core/agent-role";
-import { AGENT_BROWSER_MCP_SERVER_NAME, enablesAgentBrowser } from "./agent-browser-mcp";
+import { AGENT_BROWSER_MCP_SERVER_NAME } from "@klein/pi-agent-browser-mcp";
+import { enablesAgentBrowser } from "./agent-browser-mcp";
 import type { PiTool } from "./pi-tool";
 import type { ToolAuthorization } from "./tool-permissions";
 
