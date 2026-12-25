@@ -17,6 +17,11 @@ import type { AppConfig } from "./config-schema";
 import type { CliOptions } from "./cli-options";
 import type { LoadedProfile } from "./profile";
 import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
+import {
+  getModelProviderDescriptor,
+  type ModelProviderDescriptor,
+  type ModelProviderRuntimeAuthTiming,
+} from "@shared/contracts/model-provider-registry";
 import type { WatchToolCatalog } from "@modules/scheduling/ports/watch-tool";
 import type { SharedMemoryConfig } from "@modules/shared-memory/application/shared-memory-config";
 import type { ResolvedInitiativeConfig } from "@modules/initiative/application/initiative-config";
@@ -27,6 +32,22 @@ import { whenEnabled } from "./feature-wiring";
 
 export type PiModelRuntime = Awaited<ReturnType<typeof createPiModelRuntime>>;
 export type PiAgentFactory = ReturnType<typeof createPiAgentFactory>;
+
+function missingCredentialsMessage(providerId: string): string {
+  return `Configured Pi provider "${providerId}" is missing credentials. Set "apiKey" (for example, "unused" for a local OpenAI-compatible server) in models.json or configure auth.json.`;
+}
+
+export async function assertRuntimeProviderCredentials(
+  descriptors: readonly ModelProviderDescriptor[],
+  timing: ModelProviderRuntimeAuthTiming,
+  checkAuth: (providerId: string) => Promise<unknown>,
+): Promise<void> {
+  for (const descriptor of descriptors) {
+    if (descriptor.auth.kind !== "runtime" || descriptor.auth.timing !== timing) continue;
+    if (await checkAuth(descriptor.id)) continue;
+    throw new Error(descriptor.auth.missingMessage ?? missingCredentialsMessage(descriptor.id));
+  }
+}
 
 export interface ModelRuntimeDependencies {
   readonly agentDir: string;
@@ -71,25 +92,16 @@ export async function createModelRuntime(dependencies: ModelRuntimeDependencies)
 
   const modelRuntime = await createPiModelRuntime(agentDir);
   const providersInUse = new Set(modelsInUse.map((model) => model.provider));
-  if (providersInUse.has("google") && !(await modelRuntime.checkAuth("google"))) {
-    throw new Error("GEMINI_API_KEY is required");
-  }
+  const descriptorsInUse = [...providersInUse].map((provider) =>
+    getModelProviderDescriptor(provider),
+  );
+  await assertRuntimeProviderCredentials(descriptorsInUse, "before-model-resolution", (provider) =>
+    modelRuntime.checkAuth(provider),
+  );
   await ensureConfiguredModels(modelRuntime, modelsInUse);
-  for (const provider of providersInUse) {
-    if (
-      provider === "opencode-go" ||
-      provider === "openkodo" ||
-      provider === "fireworks-nexus" ||
-      provider === "google"
-    ) {
-      continue;
-    }
-    if (!(await modelRuntime.checkAuth(provider))) {
-      throw new Error(
-        `Configured Pi provider "${provider}" is missing credentials. Set "apiKey" (for example, "unused" for a local OpenAI-compatible server) in models.json or configure auth.json.`,
-      );
-    }
-  }
+  await assertRuntimeProviderCredentials(descriptorsInUse, "after-model-resolution", (provider) =>
+    modelRuntime.checkAuth(provider),
+  );
   const workerResultTranslateConfig = llm.workerResultTranslate;
   const workerResultTranslator = workerResultTranslateConfig
     ? new PiWorkerResultTranslator(

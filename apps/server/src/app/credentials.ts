@@ -1,9 +1,9 @@
+import { listModelProviderDescriptors } from "@shared/contracts/model-provider-registry";
 import type { ConfiguredModel } from "./model-configuration";
 
 export interface EnvironmentCredentials {
   readonly discordBotToken: string;
-  readonly openCodeGoApiKey?: string;
-  readonly openKodoApiKey?: string;
+  readonly providerApiKeys: ReadonlyMap<string, string>;
   readonly tunnelToken?: string;
 }
 
@@ -19,6 +19,37 @@ function optionalValue(
   return environment[name] || undefined;
 }
 
+function readEnvironmentCredential(
+  environment: Readonly<Record<string, string | undefined>>,
+  names: readonly string[],
+): string | undefined {
+  for (const name of names) {
+    const value = optionalValue(environment, name);
+    if (value !== undefined) return value;
+  }
+  return undefined;
+}
+
+function resolveProviderApiKeys(
+  modelsInUse: readonly ConfiguredModel[],
+  environment: Readonly<Record<string, string | undefined>>,
+): ReadonlyMap<string, string> {
+  const providersInUse = new Set(modelsInUse.map((model) => model.provider));
+  const providerApiKeys = new Map<string, string>();
+  for (const descriptor of listModelProviderDescriptors()) {
+    if (descriptor.auth.kind !== "environment") continue;
+    const apiKey = readEnvironmentCredential(environment, descriptor.auth.environmentVariables);
+    if (apiKey !== undefined) {
+      providerApiKeys.set(descriptor.id, apiKey);
+      continue;
+    }
+    if (providersInUse.has(descriptor.id)) {
+      throw new Error(descriptor.auth.missingMessage);
+    }
+  }
+  return providerApiKeys;
+}
+
 export function resolveCredentials({
   modelsInUse,
   environment,
@@ -28,30 +59,12 @@ export function resolveCredentials({
     throw new Error("DISCORD_BOT_TOKEN is required");
   }
 
-  const openCodeGoApiKey = optionalValue(environment, "OPENCODE_API_KEY");
-  if (!openCodeGoApiKey && modelsInUse.some((model) => model.provider === "opencode-go")) {
-    throw new Error("OPENCODE_API_KEY is required");
-  }
-
-  const openKodoApiKey =
-    optionalValue(environment, "OPENKODO_API_KEY") ?? optionalValue(environment, "OPENKODO_KEY");
-  if (!openKodoApiKey && modelsInUse.some((model) => model.provider === "openkodo")) {
-    throw new Error("OPENKODO_API_KEY is required");
-  }
-
-  const fireworksNexusApiKey =
-    optionalValue(environment, "FIREWORKS_NEXUS_API_KEY") ??
-    optionalValue(environment, "FIREWORKS_API_KEY");
-  if (!fireworksNexusApiKey && modelsInUse.some((model) => model.provider === "fireworks-nexus")) {
-    throw new Error("FIREWORKS_NEXUS_API_KEY or FIREWORKS_API_KEY is required");
-  }
-
+  const providerApiKeys = resolveProviderApiKeys(modelsInUse, environment);
   const tunnelToken = optionalValue(environment, "TUNNEL_TOKEN");
 
   return {
     discordBotToken,
-    ...(openCodeGoApiKey ? { openCodeGoApiKey } : {}),
-    ...(openKodoApiKey ? { openKodoApiKey } : {}),
+    providerApiKeys,
     ...(tunnelToken ? { tunnelToken } : {}),
   };
 }

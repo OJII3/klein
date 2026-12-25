@@ -16,8 +16,8 @@ test("reads the Discord bot token and the optional credentials", () => {
 
   assert.equal(credentials.discordBotToken, BOT_TOKEN);
   assert.equal(credentials.tunnelToken, "tunnel-token");
-  assert.equal(credentials.openCodeGoApiKey, undefined);
-  assert.equal(credentials.openKodoApiKey, undefined);
+  assert.equal(credentials.providerApiKeys.get("opencode-go"), undefined);
+  assert.equal(credentials.providerApiKeys.get("openkodo"), undefined);
 });
 
 test("requires the Discord bot token", () => {
@@ -66,7 +66,7 @@ test("requires the OpenKodo API key only when an OpenKodo model is in use", () =
     modelsInUse: [{ provider: "openkodo", model: "deepseek-v4.1-flash-1214" }],
     environment: { DISCORD_BOT_TOKEN: BOT_TOKEN, OPENKODO_API_KEY: "openkodo-key" },
   });
-  assert.equal(credentials.openKodoApiKey, "openkodo-key");
+  assert.equal(credentials.providerApiKeys.get("openkodo"), "openkodo-key");
 });
 
 test("requires the Fireworks Nexus API key only when a Fireworks Nexus model is in use", () => {
@@ -149,4 +149,20 @@ test("treats empty values as missing", () => {
   });
 
   assert.equal(credentials.tunnelToken, undefined);
+});
+
+test("reads provider API keys from the configured environment variables", () => {
+  const credentials = resolveCredentials({
+    modelsInUse: [],
+    environment: {
+      DISCORD_BOT_TOKEN: BOT_TOKEN,
+      OPENCODE_API_KEY: "opencode-key",
+      OPENKODO_KEY: "openkodo-key",
+      FIREWORKS_API_KEY: "fireworks-key",
+    },
+  });
+
+  assert.equal(credentials.providerApiKeys.get("opencode-go"), "opencode-key");
+  assert.equal(credentials.providerApiKeys.get("openkodo"), "openkodo-key");
+  assert.equal(credentials.providerApiKeys.get("fireworks-nexus"), "fireworks-key");
 });

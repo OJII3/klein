@@ -296,8 +296,7 @@ async function runApplication(
   const { updateDiscordUsageStatus } = createDiscordUsageRuntime({
     agentDirectory: agentDir,
     provider: config.llm.provider,
-    openCodeGoApiKey: credentials.openCodeGoApiKey,
-    openKodoApiKey: credentials.openKodoApiKey,
+    providerApiKeys: credentials.providerApiKeys,
     activity: discordService,
     logger,
   });

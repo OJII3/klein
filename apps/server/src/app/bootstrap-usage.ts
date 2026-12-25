@@ -11,8 +11,7 @@ import { resolveUsageProvider } from "@modules/usage/infrastructure/resolve-usag
 export interface DiscordUsageRuntimeDependencies {
   readonly agentDirectory: string;
   readonly provider: AppConfig["llm"]["provider"];
-  readonly openCodeGoApiKey: string | undefined;
-  readonly openKodoApiKey: string | undefined;
+  readonly providerApiKeys: ReadonlyMap<string, string>;
   readonly activity: DiscordActivityPort;
   readonly logger: Logger;
 }
@@ -21,12 +20,7 @@ export function createDiscordUsageRuntime(dependencies: DiscordUsageRuntimeDepen
   const usageProvider = resolveUsageProvider({
     agentDirectory: dependencies.agentDirectory,
     provider: dependencies.provider,
-    ...(dependencies.openCodeGoApiKey !== undefined
-      ? { openCodeGoApiKey: dependencies.openCodeGoApiKey }
-      : {}),
-    ...(dependencies.openKodoApiKey !== undefined
-      ? { openKodoApiKey: dependencies.openKodoApiKey }
-      : {}),
+    providerApiKeys: dependencies.providerApiKeys,
   });
   const getMonthlyUsageLimit = usageProvider
     ? createGetMonthlyUsageLimit(usageProvider)
