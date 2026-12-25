@@ -40,6 +40,7 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
   private readonly sessions: ConversationSessionRunner<TAgent>;
   private readonly inMemoryChannelStates = new Map<string, ChannelSessionState>();
   private readonly latestInboundAt = new Map<string, number>();
+  private readonly rotationFailed = new Set<string>();
   private rotationCheckRunning = false;
 
   constructor(private readonly dependencies: ChannelSessionManagerDependencies<TAgent>) {
@@ -47,7 +48,9 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
   }
 
   recordInbound(conversationKey: DiscordConversationKey): void {
-    this.latestInboundAt.set(serializeDiscordConversationKey(conversationKey), Date.now());
+    const key = serializeDiscordConversationKey(conversationKey);
+    this.latestInboundAt.set(key, Date.now());
+    this.rotationFailed.delete(key);
   }
 
   async initialize(): Promise<void> {
@@ -182,6 +185,7 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
     if (existing && scopeMatches) return existing;
 
     await this.sessions.evictConversation(key);
+    this.rotationFailed.delete(key);
 
     const created: ChannelSessionState = {
       conversationKey,
@@ -262,15 +266,21 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
     now: number,
   ): Promise<ChannelSessionState> {
     if (!isChannelRotationDue(state, now)) return state;
+    const key = serializeDiscordConversationKey(conversationKey);
+    if (this.rotationFailed.has(key)) return state;
 
     const agent = await this.getAgent(conversationKey, state);
     const compaction = agent.compactForHandoff();
-    if (!compaction) return state;
+    if (!compaction) {
+      this.rotationFailed.add(key);
+      return state;
+    }
 
     let handoffContext: string;
     try {
       handoffContext = (await compaction).trim();
     } catch (error) {
+      this.rotationFailed.add(key);
       this.dependencies.logger.warn(
         { conversationKey, err: error, event: "channel_context_compaction_failed" },
         "Failed to compact the conversation context",
@@ -279,6 +289,7 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
     }
 
     if (!handoffContext) {
+      this.rotationFailed.add(key);
       this.dependencies.logger.warn(
         { conversationKey, event: "channel_context_compaction_empty" },
         "Compaction produced an empty conversation handoff summary",
@@ -299,6 +310,7 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
       }),
     };
     await this.saveConversationState(nextState);
+    this.rotationFailed.delete(key);
     this.sessions.evictAgent(serializeDiscordConversationKey(conversationKey), agent);
     this.dependencies.logger.info(
       { conversationKey, event: "channel_context_rotated", rotationBucket },

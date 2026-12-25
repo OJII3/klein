@@ -21,6 +21,7 @@ function createHarness(
     readonly blockedFirstAgent?: boolean;
     readonly accessPolicy?: DiscordAccessPolicy;
     readonly directMessage?: boolean;
+    readonly compactFailures?: number;
   } = {},
 ) {
   const events: string[] = [];
@@ -29,6 +30,7 @@ function createHarness(
   let storedState = initialState;
   let turnCompleted = false;
   let agentCount = 0;
+  let compactAttempts = 0;
   const stateStore: ChannelSessionStateStore = {
     async getOrCreate() {
       events.push("resolve");
@@ -100,7 +102,11 @@ function createHarness(
         async promptEvent() {},
         async steer() {},
         compactForHandoff() {
+          compactAttempts += 1;
           events.push(`compact:${label}`);
+          if (compactAttempts <= (options.compactFailures ?? 0)) {
+            return Promise.reject(new Error("compaction failed"));
+          }
           return label === "old" ? Promise.resolve("handoff summary") : undefined;
         },
         isSessionBlocked() {
@@ -118,6 +124,7 @@ function createHarness(
   });
 
   return {
+    compactAttempts: () => compactAttempts,
     createdScopes,
     events,
     manager,
@@ -313,6 +320,43 @@ test("runTurn saves state after a failed turn", async () => {
     assert.equal(harness.savedStates.length, 2);
     assert.equal(harness.savedStates[1]?.hasActivitySinceRotation, true);
     assert.ok(harness.savedStates[1]?.lastActivityAt);
+  } finally {
+    await harness.manager.dispose();
+  }
+});
+
+test("rotateConversationIfDue stops retrying a failed compaction until new inbound activity", async () => {
+  const now = Date.now();
+  const conversationKey: DiscordConversationKey = { kind: "discord", channelId: "channel-a" };
+  const state = createState({
+    lastActivityAt: now - 2 * 60 * 60 * 1_000,
+    lastRotationDate: "2000-01-01",
+    hasActivitySinceRotation: true,
+  });
+  const harness = createHarness(state, { compactFailures: 1 });
+
+  try {
+    const failed = await harness.manager.rotateConversationIfDue(conversationKey, state, now);
+    assert.equal(failed, state);
+    assert.equal(harness.compactAttempts(), 1);
+
+    const afterFailure = await harness.manager.rotateConversationIfDue(
+      conversationKey,
+      state,
+      now + 60 * 60 * 1_000,
+    );
+    assert.equal(afterFailure, state);
+    assert.equal(harness.compactAttempts(), 1);
+
+    harness.manager.recordInbound(conversationKey);
+    const rotated = await harness.manager.rotateConversationIfDue(
+      conversationKey,
+      state,
+      now + 60 * 60 * 1_000,
+    );
+    assert.notEqual(rotated, state);
+    assert.equal(rotated.handoffContext, "handoff summary");
+    assert.equal(harness.compactAttempts(), 2);
   } finally {
     await harness.manager.dispose();
   }
