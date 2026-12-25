@@ -84,6 +84,10 @@ export function createDiscordAgentTools(
     ownerFeaturesAllowed: options.ownerFeaturesAllowed,
   });
   const { ownerFeaturesAllowed, ownerUserId, ownerScopeWithoutFeatures } = principal;
+  /**
+   * Why: ownerScopeWithoutFeatures is derived from the input accessScope before the fallback
+   * below, so a future change to the fallback condition must not silently diverge from it.
+   */
   const accessScope =
     principal.accessScope ??
     (ownerUserId !== undefined ? ownerAccessScope(ownerUserId) : PUBLIC_ACCESS_SCOPE);
