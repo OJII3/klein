@@ -4,7 +4,14 @@ import test from "node:test";
 import { getModelProviderDescriptor } from "@shared/contracts/model-provider-registry";
 import { assertRuntimeProviderCredentials } from "./bootstrap-model-runtime";
 
-const PROVIDERS = ["google", "opencode-go", "openkodo", "fireworks-nexus", "anthropic"] as const;
+const PROVIDERS = [
+  "google",
+  "opencode",
+  "opencode-go",
+  "openkodo",
+  "fireworks-nexus",
+  "anthropic",
+] as const;
 
 test("checks only runtime-auth providers scheduled before model resolution", async () => {
   const checked: string[] = [];
@@ -33,7 +40,7 @@ test("checks only runtime-auth providers scheduled after model resolution", asyn
     },
   );
 
-  assert.deepEqual(checked, ["anthropic"]);
+  assert.deepEqual(checked, ["opencode", "anthropic"]);
 });
 
 test("skips providers whose credentials are validated from the environment", async () => {

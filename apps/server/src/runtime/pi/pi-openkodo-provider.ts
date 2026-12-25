@@ -17,7 +17,6 @@ import {
 import { isRecord } from "@shared/kernel/type-guards";
 
 export { OPENKODO_PROVIDER_ID };
-export const OPENKODO_API_KEY_ENV = OPENKODO_ENVIRONMENT_VARIABLES[0];
 export const OPENKODO_BASE_URL = "https://api.openkodo.ai/v1";
 
 const OPENKODO_PUBLIC_MODELS_URL = "https://api.openkodo.ai/api/public/models";

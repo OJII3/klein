@@ -74,3 +74,18 @@ test("falls back to runtime credentials and no usage for unknown providers", () 
     usage: { kind: "none" },
   });
 });
+
+test("keeps registry metadata immutable at runtime", () => {
+  const descriptors = listModelProviderDescriptors();
+
+  assert.equal(Object.isFrozen(descriptors), true);
+  for (const descriptor of descriptors) {
+    assert.equal(Object.isFrozen(descriptor), true);
+    assert.equal(Object.isFrozen(descriptor.auth), true);
+    assert.equal(Object.isFrozen(descriptor.usage), true);
+    if (descriptor.auth.kind === "environment") {
+      assert.equal(Object.isFrozen(descriptor.auth.environmentVariables), true);
+    }
+  }
+  assert.equal(Object.isFrozen(getModelProviderDescriptor("local-qwen")), true);
+});
