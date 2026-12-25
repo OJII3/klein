@@ -11,6 +11,8 @@ export interface ProactiveSignal {
   readonly id: string;
   readonly channelId: string;
   readonly accessScope: AccessScope;
+  /** Security: Persisted creator owner capability; older signals without it are treated as false. */
+  readonly ownerFeaturesAllowed?: boolean;
   readonly audience: "owner" | "public";
   readonly source: { kind: "watch" | "worker" | "memory" | "connector" | "goal"; ref?: string };
   readonly topic: string;

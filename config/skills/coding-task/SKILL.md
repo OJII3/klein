@@ -44,7 +44,8 @@ Load the relevant principle file on demand with `read` (`coding-task/principles/
 
 ## Coding Session Mechanics
 
-- **Projects**: Pass a repository path or path inside it in `project` (`pi` resolves to the git root). When unclear, locate repositories via `ghq root` / `ghq list -p`.
+- **Projects**: Pass a git repository path or a path inside it in `project` (`pi` resolves to the git root). Only git repositories under an allowed root are accepted; the error lists the allowed roots. When unclear, locate repositories via `ghq root` / `ghq list -p`.
+- **Sandboxed sessions**: Coding sessions run shell commands in a sandbox without host credentials. They can edit and commit locally, but cannot push or run authenticated `gh` commands. Push the branch and open the PR from your own shell, or ask the user.
 - **Backend limits (`pi`)**: The default `pi` backend does not support `worktree` or `branch` parameters on `coding_session_start` — omit them.
 - **Parallel vs. serial**:
   - **Serialize** sessions that modify the same repository working tree.

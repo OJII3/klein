@@ -88,6 +88,11 @@ test("registers a worker watch with the worker id", async () => {
     "worker-1",
     store,
     runner,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    true,
   );
   const addTool = tools.find((tool) => tool.name === "watch_add");
   assert.ok(addTool);
@@ -107,6 +112,7 @@ test("registers a worker watch with the worker id", async () => {
 
   const watch = store.created[0];
   assert.equal(watch?.kind === "watch" ? watch.ownerWorkerId : undefined, "worker-1");
+  assert.equal(watch?.kind === "watch" ? watch.ownerFeaturesAllowed : undefined, true);
 });
 
 test("adds coding tools only when a backend registry is supplied", () => {

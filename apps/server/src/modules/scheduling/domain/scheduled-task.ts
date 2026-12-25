@@ -11,6 +11,12 @@ interface ScheduledTaskBase {
   readonly id: string;
   readonly channelId: string;
   readonly accessScope: ScheduledTaskAccessScope;
+  /**
+   * Security: Persisted when the task is created so delivery uses the creator's
+   * owner capability instead of re-deriving it from the shared access scope.
+   * Older records without it are treated as false.
+   */
+  readonly ownerFeaturesAllowed?: boolean;
   readonly createdAt: string;
   readonly schedule: StoredSchedule;
   readonly nextRunAt: string;
@@ -71,17 +77,12 @@ export class ScheduledTaskError extends Error {
 export type ScheduledTask = ReminderTask | WatchTask;
 
 export function parseScheduledTask(value: unknown): ScheduledTask {
-  if (
-    !isRecord(value) ||
-    "dueAt" in value ||
-    "repeat" in value ||
-    "sessionKey" in value ||
-    "ownerFeaturesAllowed" in value
-  ) {
+  if (!isRecord(value) || "dueAt" in value || "repeat" in value || "sessionKey" in value) {
     throw new ScheduledTaskError("invalid_stored_task_format");
   }
 
   const { id, channelId, createdAt, nextRunAt, kind } = value;
+  const { ownerFeaturesAllowed } = value;
   const accessScope = parseAccessScope(value.accessScope);
   if (
     typeof id !== "string" ||
@@ -90,6 +91,7 @@ export function parseScheduledTask(value: unknown): ScheduledTask {
     channelId.length === 0 ||
     accessScope === undefined ||
     (accessScope !== "public" && !/^(?:owner|user):\d+$/u.test(accessScope)) ||
+    (ownerFeaturesAllowed !== undefined && typeof ownerFeaturesAllowed !== "boolean") ||
     typeof createdAt !== "string" ||
     !Number.isFinite(Date.parse(createdAt)) ||
     typeof nextRunAt !== "string" ||
@@ -117,6 +119,7 @@ export function parseScheduledTask(value: unknown): ScheduledTask {
       id,
       channelId,
       accessScope,
+      ...(ownerFeaturesAllowed !== undefined ? { ownerFeaturesAllowed } : {}),
       createdAt,
       schedule,
       nextRunAt,
@@ -191,6 +194,7 @@ export function parseScheduledTask(value: unknown): ScheduledTask {
       id,
       channelId,
       accessScope,
+      ...(ownerFeaturesAllowed !== undefined ? { ownerFeaturesAllowed } : {}),
       createdAt,
       schedule,
       nextRunAt,

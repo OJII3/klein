@@ -60,10 +60,19 @@ test("stores, finds, lists, updates, and deletes follow-ups", async () => {
     assert.deepEqual(await store.listByWatcher("worker", "worker-1"), [second]);
     assert.deepEqual(await store.listByWatcher("watch", "worker-1"), []);
 
-    const updated = { ...first, status: "done" as const, updatedAt: "2026-11-20T02:00:00.000Z" };
-    await store.update(updated);
+    const updated = await store.mutate(first.id, (current) => ({
+      ...current,
+      status: "done",
+      updatedAt: "2026-11-20T02:00:00.000Z",
+    }));
+    assert.deepEqual(updated, {
+      ...first,
+      status: "done",
+      updatedAt: "2026-11-20T02:00:00.000Z",
+    });
     assert.deepEqual(await store.get(first.id), updated);
     assert.deepEqual(await store.listForScope("channel-a", "owner:123"), [updated]);
+    assert.deepEqual(await store.mutate("missing", () => first), undefined);
 
     assert.equal(await store.delete(first.id), true);
     assert.equal(await store.delete(first.id), false);
@@ -85,6 +94,31 @@ test("sorts scoped follow-ups by creation time", async () => {
       (await store.listForScope("channel-a", "owner:123")).map((followUp) => followUp.id),
       ["earlier", "later"],
     );
+  });
+});
+
+test("keeps fields written by concurrent mutations", async () => {
+  await withTempDir(async (directory) => {
+    const firstStore = new FileFollowUpStore(directory);
+    const secondStore = new FileFollowUpStore(directory);
+    await firstStore.create(first);
+
+    await Promise.all([
+      firstStore.mutate(first.id, (current) => ({
+        ...current,
+        status: "done",
+        updatedAt: "2026-11-20T02:00:00.000Z",
+      })),
+      secondStore.mutate(first.id, (current) => ({
+        ...current,
+        lastNotifiedAt: "2026-11-20T01:00:00.000Z",
+      })),
+    ]);
+
+    const stored = await firstStore.get(first.id);
+    assert.equal(stored?.status, "done");
+    assert.equal(stored?.updatedAt, "2026-11-20T02:00:00.000Z");
+    assert.equal(stored?.lastNotifiedAt, "2026-11-20T01:00:00.000Z");
   });
 });
 

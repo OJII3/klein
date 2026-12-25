@@ -8,7 +8,10 @@ import type {
 import {
   SECRET_ENVIRONMENT_ALIAS_PATTERN,
   SECRET_FIELD_KEY_PATTERN,
+  SECRET_ALLOWED_COMMAND_MAX_LENGTH,
+  SECRET_MAX_ALLOWED_COMMANDS,
   SECRET_SERVICE_PATTERN,
+  matchAllowedSecretCommand,
   secretEnvironmentVariableName,
   type SecretSummary,
 } from "@modules/secrets/domain/secret";
@@ -53,6 +56,7 @@ export function createSecretTools(dependencies: SecretToolDependencies): readonl
       label: "Request Secrets",
       description:
         "Ask the linked Discord user for secrets by direct message. The user gets a Components v2 request with a button and a modal; the values are encrypted and saved without entering this conversation. " +
+        "Pass allowedCommands to name the command prefixes that may use the secret with secret_run; the user sees that list in the request and approves it by submitting the secret. " +
         "Use this only for a service the task genuinely needs. The request expires after 15 minutes unless expiresInMinutes is set (maximum 60). " +
         "When the user submits or cancels, you receive a new message. Never ask for a password, token, or other secret in your result.",
       parameters: Type.Object({
@@ -84,6 +88,22 @@ export function createSecretTools(dependencies: SecretToolDependencies): readonl
           ),
           { minItems: 1, maxItems: 5 },
         ),
+        allowedCommands: Type.Optional(
+          Type.Array(
+            Type.String({
+              minLength: 1,
+              maxLength: SECRET_ALLOWED_COMMAND_MAX_LENGTH,
+            }),
+            {
+              minItems: 1,
+              maxItems: SECRET_MAX_ALLOWED_COMMANDS,
+              description:
+                "Command prefixes allowed to use this secret with secret_run (for example `gh auth`). " +
+                "Klein refuses commands that do not start with one of them or that use shell operators. " +
+                "The user sees and approves this list before saving. Required for shell secrets; omit only for site_login fields.",
+            },
+          ),
+        ),
         expiresInMinutes: Type.Optional(Type.Integer({ minimum: 1, maximum: 60 })),
       }),
       exposure: "deferred",
@@ -103,6 +123,7 @@ export function createSecretTools(dependencies: SecretToolDependencies): readonl
           label: params.label,
           reason: params.reason,
           fields: params.fields,
+          allowedCommands: params.allowedCommands ?? [],
           ...(params.expiresInMinutes !== undefined
             ? { expiresInMinutes: params.expiresInMinutes }
             : {}),
@@ -115,6 +136,7 @@ export function createSecretTools(dependencies: SecretToolDependencies): readonl
                   type: "text",
                   text:
                     `Sent a secret request for ${params.service} to the linked user by direct message. ` +
+                    "The user sees the allowed commands and approves them by submitting the secret. " +
                     "You will receive a new message when the user submits or cancels. Do not ask again or wait in this turn.",
                 },
               ],
@@ -154,7 +176,7 @@ export function createSecretTools(dependencies: SecretToolDependencies): readonl
       name: "secret_list",
       label: "List Secrets",
       description:
-        "List the linked user's saved secrets with their service, label, field names, and update time. Values are never shown; use secret_run to use a secret.",
+        "List the linked user's saved secrets with their service, label, field names, environment variable names, allowed commands, and update time. Values are never shown; use secret_run to use a secret.",
       parameters: Type.Object({}),
       exposure: "deferred",
       async execute() {
@@ -178,7 +200,9 @@ export function createSecretTools(dependencies: SecretToolDependencies): readonl
       label: "Run with Secrets",
       description:
         "Run a command with a saved secret injected as environment variables named KLEIN_SECRET_<SERVICE>_<FIELD> (uppercase). " +
-        "The values never appear in the tool result; printed secrets are redacted. Use secret_list first to see which services exist and the exact variable names. " +
+        "Only commands that start with a command prefix the user approved for that secret are run; shell operators are refused. " +
+        "If a command is refused, use secret_request to ask the user to approve a new command scope; do not try to work around it. " +
+        "Redaction only hides printed values and is not a security boundary. Use secret_list first to see which services exist, their allowed commands, and the exact variable names. " +
         "This is for API tokens and already-issued access tokens. Do not use it to create long-lived OAuth state in the shell; OAuth config folders written there are readable by the worker. " +
         "The command runs with the same shell and timeout rules as bash, and its output is limited to 32 KiB.",
       parameters: Type.Object({
@@ -196,6 +220,17 @@ export function createSecretTools(dependencies: SecretToolDependencies): readonl
         if (!secret) {
           throw new Error(
             `No secrets are saved for ${params.service}. Use secret_list to see saved services or secret_request to ask the user.`,
+          );
+        }
+        if (secret.allowedCommands.length === 0) {
+          throw new Error(
+            `No command is approved for ${params.service}. Use secret_request to ask the user to save it again with allowedCommands.`,
+          );
+        }
+        if (!matchAllowedSecretCommand(params.command, secret.allowedCommands)) {
+          throw new Error(
+            `The command is not allowed for ${params.service}. Approved command prefixes: ${secret.allowedCommands.join(", ")}. ` +
+              "Use secret_request to ask the user to approve a new command scope.",
           );
         }
 
@@ -290,7 +325,11 @@ function formatSecretLine(secret: SecretSummary): string {
       return `${field.key} (${field.label}) -> ${canonical}${alias}`;
     })
     .join(", ");
-  return `- ${secret.service}: ${secret.label}; fields: ${fields}; updated: ${secret.updatedAt}`;
+  const allowedCommands =
+    secret.allowedCommands.length === 0
+      ? "none"
+      : secret.allowedCommands.map((command) => `\`${command}\``).join(", ");
+  return `- ${secret.service}: ${secret.label}; fields: ${fields}; allowed commands: ${allowedCommands}; updated: ${secret.updatedAt}`;
 }
 
 /** Security: Defense against a command that prints an injected value. */

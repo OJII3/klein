@@ -357,6 +357,14 @@ function createRequestMessage(request: SecretRequest): DiscordContainerMessage {
       (field) => `- ${field.label}${field.env ? `（環境変数: ${field.env}）` : ""}`,
     ),
     "",
+    ...(request.allowedCommands.length === 0
+      ? []
+      : [
+          "このシークレットを使えるコマンド:",
+          ...request.allowedCommands.map((command) => `- \`${command}\``),
+          "入力すると、上記のコマンドでのみこのシークレットを使うことを承認したことになります。",
+          "",
+        ]),
     "入力された内容は暗号化して保存され、会話には表示されません。",
     "心当たりのないリクエストには入力せず、キャンセルしてください。",
     "不要な場合はキャンセルしてください。",

@@ -29,12 +29,15 @@ test("serves client-side routes without enumerating views on the server", async 
     assert.equal(response.status, 200);
     assert.match(await response.text(), /Klein/);
     assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.match(response.headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/u);
+    assert.equal(response.headers.get("x-frame-options"), "DENY");
   }
 
   const asset = await app.handle(new Request("http://localhost/assets/app.js"));
   assert.equal(asset.status, 200);
   assert.equal(await asset.text(), "console.log('app')");
   assert.match(asset.headers.get("cache-control") ?? "", /immutable/);
+  assert.match(asset.headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/u);
 
   await writeFile(join(staticDirectory, "assets", "late.js"), "console.log('late')");
   const lateAsset = await app.handle(new Request("http://localhost/assets/late.js"));

@@ -197,7 +197,14 @@ test("serves local HTTP when cloudflared is disabled and releases the listener w
       await webUi.stop();
     }
     await assert.rejects(
-      startWebUi({ ...options, cloudflaredEnabled: true }),
+      startWebUi({
+        ...options,
+        cloudflaredEnabled: true,
+        ownerEmail: "owner@example.com",
+        allowedHosts: ["klein.example.com"],
+        cloudflareTeamDomain: "klein.cloudflareaccess.com",
+        cloudflareAudience: "aud-tag-123",
+      }),
       /Failed to start cloudflared/,
     );
     socket.listen(address.port, "127.0.0.1");

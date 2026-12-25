@@ -1,7 +1,7 @@
 import { Elysia } from "elysia";
 
 import type { WebUiAppOptions, WebUiDependencies } from "../dependencies";
-import { WebUiHttpError, WebUiUnauthorizedError } from "./errors";
+import { WebUiForbiddenError, WebUiHttpError, WebUiUnauthorizedError } from "./errors";
 import type { ErrorResponse } from "./schemas";
 import { createDiscoveryRoutes } from "./routes/discovery";
 import { createHealthRoutes } from "./routes/health";
@@ -15,16 +15,54 @@ import { createToolRoutes } from "./routes/tools";
 
 export type WebUiApp = ReturnType<typeof createWebUiApp>;
 
+const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1"]);
+const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+/**
+ * Security: The Web UI ships an inline bootstrap script and loads Google Fonts,
+ * so the policy allows those exact sources while forbidding embedding and
+ * cross-site connections.
+ */
+const SECURITY_HEADERS = {
+  "content-security-policy": [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+  ].join("; "),
+  "x-frame-options": "DENY",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "permissions-policy": "camera=(), microphone=(), geolocation=(self)",
+} as const;
+
 export function createWebUiApp(dependencies: WebUiDependencies, options: WebUiAppOptions = {}) {
+  const allowedHosts = new Set((options.allowedHosts ?? []).map((host) => normalizeHostname(host)));
   return new Elysia({ name: "klein-webui" })
     .onRequest(async ({ request }) => {
-      if (!options.authorizeRequest) return;
-      const { pathname } = new URL(request.url);
-      if (!pathname.startsWith("/api/")) return;
-      if (await options.authorizeRequest(request)) return;
-      throw new WebUiUnauthorizedError();
+      const url = new URL(request.url);
+      if (!url.pathname.startsWith("/api/")) return;
+      if (options.authorizeRequest && !(await options.authorizeRequest(request))) {
+        throw new WebUiUnauthorizedError();
+      }
+      const hostname = requestHostname(request, url);
+      if (!isAllowedHostname(hostname, allowedHosts)) {
+        throw new WebUiForbiddenError("Host is not allowed");
+      }
+      if (UNSAFE_METHODS.has(request.method.toUpperCase())) {
+        assertSameOrigin(request, url, allowedHosts);
+      }
+    })
+    .onAfterHandle(({ set }) => {
+      Object.assign(set.headers, SECURITY_HEADERS);
     })
     .onError(({ code, error, request, set }): ErrorResponse => {
+      Object.assign(set.headers, SECURITY_HEADERS);
       if (error instanceof WebUiHttpError) {
         set.status = error.status;
         return { status: error.status, code: error.code, message: error.message };
@@ -104,5 +142,61 @@ function requestPath(request: Request): string {
     return new URL(request.url).pathname;
   } catch {
     return request.url;
+  }
+}
+
+function normalizeHostname(hostname: string): string {
+  return hostname
+    .trim()
+    .toLowerCase()
+    .replaceAll(/^\[|\]$/gu, "")
+    .replace(/\.$/u, "");
+}
+
+function requestHostname(request: Request, url: URL): string {
+  const hostHeader = request.headers.get("host");
+  const hostname = hostHeader === null ? undefined : hostnameFromHostHeader(hostHeader);
+  return normalizeHostname(hostname ?? url.hostname);
+}
+
+function hostnameFromHostHeader(header: string): string | undefined {
+  const value = header.trim().toLowerCase();
+  if (value.length === 0) return undefined;
+  if (value.startsWith("[")) {
+    const end = value.indexOf("]");
+    return end < 0 ? undefined : value.slice(0, end + 1);
+  }
+  const colon = value.indexOf(":");
+  if (colon < 0 || value.indexOf(":", colon + 1) >= 0) return value;
+  return value.slice(0, colon);
+}
+
+function isAllowedHostname(hostname: string, allowedHosts: ReadonlySet<string>): boolean {
+  return LOOPBACK_HOSTNAMES.has(hostname) || allowedHosts.has(hostname);
+}
+
+function assertSameOrigin(request: Request, url: URL, allowedHosts: ReadonlySet<string>): void {
+  const origin = request.headers.get("origin");
+  if (origin === null || origin === "null") {
+    throw new WebUiForbiddenError("Origin is required for state-changing requests");
+  }
+  let originUrl: URL;
+  try {
+    originUrl = new URL(origin);
+  } catch {
+    throw new WebUiForbiddenError("Origin is not allowed");
+  }
+  if (originUrl.protocol !== "http:" && originUrl.protocol !== "https:") {
+    throw new WebUiForbiddenError("Origin is not allowed");
+  }
+  const originHostname = normalizeHostname(originUrl.hostname);
+  if (!isAllowedHostname(originHostname, allowedHosts)) {
+    throw new WebUiForbiddenError("Origin is not allowed");
+  }
+  const sameHost = originUrl.host.toLowerCase() === url.host.toLowerCase();
+  const proxiedFromAllowedHost =
+    LOOPBACK_HOSTNAMES.has(normalizeHostname(url.hostname)) && allowedHosts.has(originHostname);
+  if (!sameHost && !proxiedFromAllowedHost) {
+    throw new WebUiForbiddenError("Origin is not allowed");
   }
 }

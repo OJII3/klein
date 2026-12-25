@@ -43,9 +43,8 @@ export class LocationCoordinator implements LocationStore {
     const operation = async (): Promise<LocationFix> => {
       const now = this.now();
       const fix: LocationFix = { ...parsed, receivedAt: new Date(now).toISOString() };
-      const next = this.trim([...this.trail, fix], now);
-      await this.repository.save(next);
-      this.trail = next;
+      const next = await this.repository.update((current) => this.trim([...current, fix], now));
+      this.trail = [...next];
       return fix;
     };
     const result = this.writeChain.then(operation, operation);

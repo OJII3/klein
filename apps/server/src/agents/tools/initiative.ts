@@ -16,6 +16,7 @@ export function createInitiativeTools(
   coordinator: InitiativeGoalTools,
   channelId: string,
   accessScope: AccessScope,
+  ownerFeaturesAllowed = false,
 ) {
   return [
     defineTool({
@@ -39,6 +40,7 @@ export function createInitiativeTools(
         const goal = await coordinator.createGoalFromConversation({
           channelId,
           accessScope,
+          ownerFeaturesAllowed,
           title: params.title,
           rationale: params.rationale,
           plan: params.plan,

@@ -3,20 +3,22 @@ import { join, resolve } from "node:path";
 
 import type { Logger } from "pino";
 
-import {
-  buildWorkerSystemPrompt,
-  WorkerAgentCoordinator,
-  type ClosedWorker,
-  type WorkerDelivery,
-} from "./worker-agent-coordinator";
+import { buildWorkerSystemPrompt, WorkerAgentCoordinator } from "./worker-agent-coordinator";
 import { FileWorkerStore } from "./worker-store";
-import { createLateRef } from "./bootstrap-late-ref";
+import {
+  createDeferredValue,
+  type DiscordToolPort,
+  type WorkerOutcomePort,
+} from "./application-ports";
 import { createWorkerTools } from "@agents/discord/tools/worker";
 import { createAuthRequestTools } from "@agents/tools/auth-requests";
 import { createSecretTools } from "@agents/tools/secrets";
 import { createSiteLoginTools } from "@agents/tools/site-login";
 import { createAgentBrowserEnvironment } from "@klein/pi-agent-browser-mcp";
-import { createPiCodingBackend } from "@modules/coding/infrastructure/pi/pi-coding-backend";
+import {
+  createPiCodingBackend,
+  resolveCodingProjectRoots,
+} from "@modules/coding/infrastructure/pi/pi-coding-backend";
 import { CodingBackendRegistry } from "@modules/coding/application/coding-backend-registry";
 import {
   SiteLoginService,
@@ -37,6 +39,7 @@ import {
   type ShellCommandResult,
 } from "@klein/pi-sandboxed-shell";
 import {
+  createWorkerShellBashExtension,
   hostHomeDirectory,
   resolveWorkerShell,
   workerSandboxCommandOptions,
@@ -45,12 +48,16 @@ import { resolveConfiguredModel } from "@runtime/pi/pi-agent-runtime";
 import { deletePiSessionDirectory } from "@runtime/pi/pi-session-manager";
 import type { AppConfig } from "./config-schema";
 import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
-import { accessScopeUserId, isOwnerAccessScope, parseAccessScope } from "@shared/kernel/access";
+import {
+  isOwnerAccessScope,
+  parseAccessScope,
+  resolveAccessScopeUserId,
+  type AccessScope,
+} from "@shared/kernel/access";
 import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/io/user-environment";
-import { DiscordJsService } from "@modules/discord/infrastructure/discord-js-service";
-import type { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
-import type { FileScheduledTaskStore } from "@modules/scheduling/infrastructure/file-scheduled-task-store";
-import type { QuickJsWatchCheckRunner } from "@modules/scheduling/infrastructure/quickjs-watch-check-runner";
+import type { DiscordUserResolver } from "@modules/discord/ports/discord-user-resolver";
+import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
+import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
 import {
   hasOwnedWatch,
   releaseWatchesOwnedByWorker,
@@ -84,16 +91,15 @@ export interface WorkerRuntimeDependencies {
   readonly sessionRunner: PiStandaloneSessionRunner;
   readonly taskCoordinator: TaskCoordinator;
   readonly maxWorkers?: number;
-  readonly scheduledTaskStore: FileScheduledTaskStore;
-  readonly watchCheckRunner: QuickJsWatchCheckRunner;
-  readonly discordUserDirectory: DiscordUserDirectory;
+  readonly scheduledTaskStore: ScheduledTaskStore;
+  readonly watchCheckRunner: WatchCheckRunner;
+  readonly discordUserDirectory: DiscordUserResolver;
   readonly ownerUserId: string | undefined;
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly browserDisplay: BrowserDisplay | undefined;
   readonly workerResultTranslateConfig: AppConfig["llm"]["workerResultTranslate"];
-  readonly getDiscordService: () => DiscordJsService;
-  readonly onWorkerResult: (delivery: WorkerDelivery) => Promise<void>;
-  readonly releaseWorkerSchedules: (worker: ClosedWorker) => Promise<void>;
+  readonly discordService: DiscordToolPort;
+  readonly outcomes: WorkerOutcomePort;
 }
 
 export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencies) {
@@ -113,14 +119,16 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
     environment,
     browserDisplay,
     workerResultTranslateConfig,
-    getDiscordService,
-    onWorkerResult,
-    releaseWorkerSchedules,
+    discordService,
+    outcomes,
   } = dependencies;
 
   const codingLlm = llm.worker ?? llm;
   const codingSessionRulesPath = await resolveCodingSessionRulesPath(
     dependencies.skillsDirectories,
+  );
+  const codingSandboxBase = ensureUserEnvironment(
+    resolveUserEnvironment(agentDir, ownerUserId ?? "coding"),
   );
   const codingBackends = new CodingBackendRegistry([
     createPiCodingBackend({
@@ -128,21 +136,71 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
       logger,
       runner: sessionRunner,
       model: resolveConfiguredModel(codingLlm.provider, codingLlm.model, modelRuntime),
+      allowedProjectRoots: await resolveCodingProjectRoots({ environment }),
+      createBashExtension: (project) =>
+        createWorkerShellBashExtension(
+          {
+            kind: "sandbox",
+            environment: { ...codingSandboxBase, workspaceDirectory: project },
+          },
+          { hostEnvironment: environment },
+        ),
       ...(codingLlm.thinkingLevel ? { thinkingLevel: codingLlm.thinkingLevel } : {}),
       ...(codingSessionRulesPath ? { sessionRulesPath: codingSessionRulesPath } : {}),
     }),
   ]);
-  const workerAgentCoordinatorRef = createLateRef<WorkerAgentCoordinator>("workerAgentCoordinator");
+  const workerAgentCoordinatorReady = createDeferredValue<WorkerAgentCoordinator>();
   // Why: verification runs after the request record is gone, so the worker's runner is remembered here.
   const workerCommandRunners = new Map<string, WorkerCommandRunner>();
   const secretCipher = new SecretCipher(secretKeyPath(agentDir));
   const siteLoginStore = new FileSiteLoginStore(agentDir, secretCipher);
 
+  const createWorkerExecution = (
+    workerId: string,
+    accessScope: AccessScope,
+    ownerFeaturesAllowed: boolean,
+  ) => {
+    const workerUserId = resolveAccessScopeUserId(accessScope, ownerFeaturesAllowed);
+    if (!workerUserId) return undefined;
+    const workerEnvironment = ensureUserEnvironment(resolveUserEnvironment(agentDir, workerUserId));
+    const workerShell = resolveWorkerShell({
+      role: { kind: "worker", workerId },
+      ownerFeaturesAllowed,
+      environment: workerEnvironment,
+      homeDirectory: hostHomeDirectory(),
+    });
+    const runCommand: WorkerCommandRunner = (command, options) =>
+      workerShell?.kind === "host"
+        ? runHostCommand(workerShell.homeDirectory, command, options, environment)
+        : runSandboxedCommand(
+            workerEnvironment,
+            command,
+            workerSandboxCommandOptions(workerEnvironment, options),
+            environment,
+          );
+    return { workerUserId, workerEnvironment, runCommand };
+  };
+  // Why: a worker restored after a restart has no runtime yet, so its scope comes from the coordinator and its runner is rebuilt on demand.
+  const getWorkerCommandRunner = (workerId: string): WorkerCommandRunner | undefined => {
+    const cached = workerCommandRunners.get(workerId);
+    if (cached) return cached;
+    const scope = workerAgentCoordinatorReady.peek()?.scopeOf(workerId);
+    if (!scope) return undefined;
+    const execution = createWorkerExecution(
+      workerId,
+      scope.accessScope,
+      scope.ownerFeaturesAllowed,
+    );
+    if (!execution) return undefined;
+    workerCommandRunners.set(workerId, execution.runCommand);
+    return execution.runCommand;
+  };
+
   const secretService = new SecretService({
     secrets: new FileSecretStore(agentDir, secretCipher, logger),
     requests: new FileSecretRequestStore(resolve(stateDir, "secret-requests.json")),
     siteLogin: {
-      claims: (request) => isSiteLoginSecretFields(request.fields),
+      claims: (fields) => isSiteLoginSecretFields(fields),
       save: (request, values, updatedAt) =>
         saveSiteLoginFromSecret(
           siteLoginStore,
@@ -154,16 +212,22 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
         ),
     },
     onResolved: async (request, outcome) => {
-      const scope = parseAccessScope(request.accessScope);
-      if (!scope) return;
-      const sent = await workerAgentCoordinatorRef.get().send(
-        {
-          conversationKey: { kind: "discord", channelId: request.channelId },
-          accessScope: scope,
-        },
-        request.workerId,
-        formatSecretResolutionMessage(request, outcome, isSiteLoginSecretFields(request.fields)),
-      );
+      const workers = await workerAgentCoordinatorReady.promise;
+      const scope = workers.scopeOf(request.workerId);
+      const sent =
+        scope !== undefined &&
+        scope.accessScope === request.accessScope &&
+        scope.conversationKey.channelId === request.channelId
+          ? await workers.send(
+              scope,
+              request.workerId,
+              formatSecretResolutionMessage(
+                request,
+                outcome,
+                isSiteLoginSecretFields(request.fields),
+              ),
+            )
+          : false;
       if (!sent) {
         logger.info(
           {
@@ -182,20 +246,22 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
   const authRequestService = new AuthRequestService({
     requests: new FileAuthRequestStore(resolve(stateDir, "auth-requests.json")),
     verify: createAuthRequestVerifier({
-      getWorkerCommandRunner: (workerId) => workerCommandRunners.get(workerId),
+      getWorkerCommandRunner,
       logger,
     }),
     onResolved: async (request, resolution) => {
-      const scope = parseAccessScope(request.accessScope);
-      if (!scope) return;
-      const sent = await workerAgentCoordinatorRef.get().send(
-        {
-          conversationKey: { kind: "discord", channelId: request.channelId },
-          accessScope: scope,
-        },
-        request.workerId,
-        formatAuthResolutionMessage(request, resolution),
-      );
+      const workers = await workerAgentCoordinatorReady.promise;
+      const scope = workers.scopeOf(request.workerId);
+      const sent =
+        scope !== undefined &&
+        scope.accessScope === request.accessScope &&
+        scope.conversationKey.channelId === request.channelId
+          ? await workers.send(
+              scope,
+              request.workerId,
+              formatAuthResolutionMessage(request, resolution),
+            )
+          : false;
       if (!sent) {
         logger.info(
           {
@@ -231,10 +297,9 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
         id,
       );
     },
-    createTools: (conversationKey, accessScope, workerId, toolContext) => {
-      const discordService = getDiscordService();
+    createTools: (conversationKey, accessScope, ownerFeaturesAllowed, workerId, toolContext) => {
       const ownerRequester =
-        ownerUserId && isOwnerAccessScope(accessScope, ownerUserId)
+        ownerUserId && ownerFeaturesAllowed && isOwnerAccessScope(accessScope, ownerUserId)
           ? { userId: ownerUserId }
           : undefined;
       const workerTools = createWorkerTools(
@@ -248,27 +313,12 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
         toolContext.analyzeImage,
         ownerRequester ? codingBackends : undefined,
         { users: discordUserDirectory, profiles: discordService },
+        ownerFeaturesAllowed,
       );
-      const workerUserId = accessScopeUserId(accessScope);
-      if (!workerUserId) return workerTools;
-      const workerEnvironment = ensureUserEnvironment(
-        resolveUserEnvironment(agentDir, workerUserId),
-      );
-      const workerShell = resolveWorkerShell({
-        role: { kind: "worker", workerId },
-        ownerFeaturesAllowed: ownerRequester !== undefined,
-        environment: workerEnvironment,
-        homeDirectory: hostHomeDirectory(),
-      });
-      const runCommand: WorkerCommandRunner = (command, options) =>
-        workerShell?.kind === "host"
-          ? runHostCommand(workerShell.homeDirectory, command, options, environment)
-          : runSandboxedCommand(
-              workerEnvironment,
-              command,
-              workerSandboxCommandOptions(workerEnvironment, options),
-              environment,
-            );
+      const execution = createWorkerExecution(workerId, accessScope, ownerFeaturesAllowed);
+      if (!execution) return workerTools;
+      const { workerUserId, workerEnvironment, runCommand } = execution;
+      // Why: login and verification must see the same environment (owner workers run on the host, others in the sandbox); the user sees the exact command in the DM and approves it before it runs.
       workerCommandRunners.set(workerId, runCommand);
       const siteLoginService = new SiteLoginService({
         logins: siteLoginStore,
@@ -304,10 +354,16 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
         ...createSiteLoginTools({ logins: siteLoginService, userId: workerUserId }),
       ];
     },
-    onResult: (delivery) => onWorkerResult(delivery),
-    onWorkerClosed: async ({ id, conversationKey, accessScope }) => {
+    onResult: (delivery) =>
+      outcomes.deliverWorkerResult(delivery.conversationKey, delivery.accessScope, delivery.result),
+    onWorkerClosed: async ({ id, conversationKey, accessScope, ownerFeaturesAllowed }) => {
       workerCommandRunners.delete(id);
-      await releaseWorkerSchedules({ id, conversationKey, accessScope });
+      await outcomes.releaseWorkerSchedules({
+        id,
+        conversationKey,
+        accessScope,
+        ownerFeaturesAllowed,
+      });
       const scope = parseAccessScope(accessScope);
       if (!scope) return;
       await releaseWatchesOwnedByWorker(
@@ -317,7 +373,7 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
       );
     },
   });
-  workerAgentCoordinatorRef.set(workerAgentCoordinator);
+  workerAgentCoordinatorReady.resolve(workerAgentCoordinator);
 
   return { secretService, authRequestService, workerAgentCoordinator };
 }

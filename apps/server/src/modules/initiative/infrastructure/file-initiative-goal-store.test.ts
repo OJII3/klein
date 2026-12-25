@@ -4,7 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { createTempDir } from "../../../testing/temp-dir";
-import type { InitiativeGoal } from "../domain/initiative-goal";
+import { markGoalExpired, markGoalReady, type InitiativeGoal } from "../domain/initiative-goal";
 import { FileInitiativeGoalStore } from "./file-initiative-goal-store";
 
 test("stores goals as one JSON file per goal and filters by scope", async () => {
@@ -33,11 +33,55 @@ test("updates a goal and finds it by worker id", async () => {
   const goal = makeGoal({ id: "goal-1" });
   await store.create(goal);
 
-  const updated = { ...goal, status: "running" as const, workerId: "worker-1" };
-  await store.update(updated);
+  const updated = await store.mutate(goal.id, (current) => ({
+    ...current,
+    status: "running",
+    workerId: "worker-1",
+  }));
+  assert.deepEqual(updated, { ...goal, status: "running", workerId: "worker-1" });
 
   assert.deepEqual(await store.findByWorkerId("worker-1"), updated);
   assert.equal(await store.findByWorkerId("worker-2"), undefined);
+  assert.deepEqual(await store.mutate("missing", () => goal), undefined);
+});
+
+test("keeps fields written by concurrent mutations", async () => {
+  await using temp = await createTempDir("klein-initiative-goals-");
+  const directory = join(temp.path, "goals");
+  const firstStore = new FileInitiativeGoalStore(directory);
+  const secondStore = new FileInitiativeGoalStore(directory);
+  const goal = makeGoal({ id: "goal-1" });
+  await firstStore.create(goal);
+  const now = Date.parse("2026-11-21T13:00:00+09:00");
+
+  await Promise.all([
+    firstStore.mutate(goal.id, (current) => markGoalReady(current, "signal-1", now)),
+    secondStore.mutate(goal.id, (current) => ({ ...current, lastError: "concurrent error" })),
+  ]);
+
+  const stored = await firstStore.get(goal.id);
+  assert.equal(stored?.status, "ready");
+  assert.equal(stored?.signalId, "signal-1");
+  assert.equal(stored?.lastError, "concurrent error");
+});
+
+test("keeps concurrent fields when a goal expires", async () => {
+  await using temp = await createTempDir("klein-initiative-goals-");
+  const directory = join(temp.path, "goals");
+  const firstStore = new FileInitiativeGoalStore(directory);
+  const secondStore = new FileInitiativeGoalStore(directory);
+  const goal = makeGoal({ id: "goal-1" });
+  await firstStore.create(goal);
+  const now = Date.parse("2026-11-23T12:00:00+09:00");
+
+  await Promise.all([
+    firstStore.mutate(goal.id, (current) => markGoalExpired(current, now)),
+    secondStore.mutate(goal.id, (current) => ({ ...current, workerId: "concurrent-worker" })),
+  ]);
+
+  const stored = await firstStore.get(goal.id);
+  assert.equal(stored?.status, "expired");
+  assert.equal(stored?.workerId, "concurrent-worker");
 });
 
 test("quarantines a corrupt sibling and keeps reading valid goals", async () => {

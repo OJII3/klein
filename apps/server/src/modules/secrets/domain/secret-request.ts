@@ -12,6 +12,7 @@ export interface SecretRequest {
   readonly label: string;
   readonly reason: string;
   readonly fields: readonly SecretField[];
+  readonly allowedCommands: readonly string[];
   readonly createdAt: string;
   readonly expiresAt: string;
   /** Why: Set after the direct message is sent, so later outcomes can edit it. */
@@ -28,6 +29,7 @@ export interface SecretRequestDraft {
   readonly label: string;
   readonly reason: string;
   readonly fields: readonly SecretField[];
+  readonly allowedCommands: readonly string[];
   readonly expiresInMinutes?: number;
 }
 

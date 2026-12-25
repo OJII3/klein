@@ -2,7 +2,7 @@ import type { AccessScope } from "@shared/kernel/access";
 import { JsonRecordStore } from "@shared/io/json-file-store";
 
 import { parseFollowUp, type FollowUp, type FollowUpWatcher } from "../domain/follow-up";
-import type { FollowUpStore } from "../ports/follow-up-store";
+import type { FollowUpMutation, FollowUpStore } from "../ports/follow-up-store";
 
 export class FileFollowUpStore implements FollowUpStore {
   private readonly records: JsonRecordStore<FollowUp>;
@@ -19,8 +19,11 @@ export class FileFollowUpStore implements FollowUpStore {
     await this.records.save(followUp);
   }
 
-  async update(followUp: FollowUp): Promise<void> {
-    await this.records.save(followUp);
+  async mutate(id: string, mutate: FollowUpMutation): Promise<FollowUp | undefined> {
+    const result = await this.records.update(id, (current) =>
+      current === undefined ? undefined : mutate(current),
+    );
+    return result.changed ? result.record : undefined;
   }
 
   async delete(id: string): Promise<boolean> {

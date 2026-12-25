@@ -7,6 +7,7 @@ import { test } from "bun:test";
 
 import {
   markSignalDismissed,
+  markSignalExpired,
   markSignalSurfaced,
   type ProactiveSignal,
 } from "../domain/proactive-signal";
@@ -49,11 +50,52 @@ test("stores and updates signals", async () => {
     assert.deepEqual(await store.get(base.id), base);
     assert.deepEqual(await store.get("missing"), undefined);
 
-    const surfaced = markSignalSurfaced(base, "attach", Date.parse("2026-11-20T01:00:00.000Z"), [
-      "message-1",
-    ]);
-    await store.update(surfaced);
+    const surfaced = await store.mutate(base.id, (current) =>
+      markSignalSurfaced(current, "attach", Date.parse("2026-11-20T01:00:00.000Z"), ["message-1"]),
+    );
+    assert.deepEqual(
+      surfaced,
+      markSignalSurfaced(base, "attach", Date.parse("2026-11-20T01:00:00.000Z"), ["message-1"]),
+    );
     assert.deepEqual(await store.get(base.id), surfaced);
+    assert.deepEqual(await store.mutate("missing", () => base), undefined);
+  });
+});
+
+test("keeps fields written by concurrent mutations", async () => {
+  await withTempDir(async (directory) => {
+    const firstStore = new FileProactiveSignalStore(directory);
+    const secondStore = new FileProactiveSignalStore(directory);
+    const surfaced = makeSignal("surfacing");
+    const expiring = makeSignal("expiring");
+    await firstStore.create(surfaced);
+    await firstStore.create(expiring);
+
+    await Promise.all([
+      firstStore.mutate(surfaced.id, (current) =>
+        markSignalSurfaced(current, "attach", Date.parse("2026-11-20T01:00:00.000Z")),
+      ),
+      secondStore.mutate(surfaced.id, (current) => ({
+        ...current,
+        title: "同時更新のタイトル",
+      })),
+      firstStore.mutate(expiring.id, (current) =>
+        markSignalExpired(current, Date.parse("2026-11-20T01:00:00.000Z")),
+      ),
+      secondStore.mutate(expiring.id, (current) => ({ ...current, requestedMode: "digest" })),
+    ]);
+
+    const storedSurfaced = await firstStore.get(surfaced.id);
+    assert.equal(storedSurfaced?.status, "surfaced");
+    assert.equal(storedSurfaced?.title, "同時更新のタイトル");
+    assert.deepEqual(storedSurfaced?.delivery, {
+      mode: "attach",
+      surfacedAt: "2026-11-20T01:00:00.000Z",
+    });
+
+    const storedExpiring = await firstStore.get(expiring.id);
+    assert.equal(storedExpiring?.status, "expired");
+    assert.equal(storedExpiring?.requestedMode, "digest");
   });
 });
 

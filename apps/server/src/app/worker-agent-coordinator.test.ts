@@ -22,11 +22,17 @@ import {
 } from "./worker-agent-coordinator";
 import type { WorkerStore, StoredWorker } from "./worker-store";
 import { TaskCoordinator } from "@shared/contracts/task-coordinator";
+import { TerminalInboxEventError } from "./conversation-inbox";
 
-function scope(channelId: string, accessScope: AccessScope = "public"): WorkerScope {
+function scope(
+  channelId: string,
+  accessScope: AccessScope = "public",
+  ownerFeaturesAllowed = false,
+): WorkerScope {
   return {
     conversationKey: { kind: "discord", channelId },
     accessScope,
+    ownerFeaturesAllowed,
   };
 }
 
@@ -78,6 +84,7 @@ interface Harness {
   readonly resumeSessions: (boolean | undefined)[];
   readonly inheritedContextFiles: (string | undefined)[];
   readonly toolWorkerIds: string[];
+  readonly toolOwnerFeaturesAllowed: boolean[];
   readonly receivedToolContexts: AgentToolContext[];
   readonly store: MemoryWorkerStore;
   readonly taskCoordinator: TaskCoordinator;
@@ -105,6 +112,7 @@ function createHarness(
   const resumeSessions: (boolean | undefined)[] = [];
   const inheritedContextFiles: (string | undefined)[] = [];
   const toolWorkerIds: string[] = [];
+  const toolOwnerFeaturesAllowed: boolean[] = [];
   const receivedToolContexts: AgentToolContext[] = [];
   const taskCoordinator = new TaskCoordinator();
   const factory: AgentFactory = {
@@ -142,8 +150,9 @@ function createHarness(
       await options?.deleteWorkerSession?.(workerId);
     },
     ...(options?.hasOwnedWatches ? { hasOwnedWatches: options.hasOwnedWatches } : {}),
-    createTools: (_conversationKey, _accessScope, workerId, toolContext) => {
+    createTools: (_conversationKey, _accessScope, ownerFeaturesAllowed, workerId, toolContext) => {
       toolWorkerIds.push(workerId);
+      toolOwnerFeaturesAllowed.push(ownerFeaturesAllowed);
       receivedToolContexts.push(toolContext);
       return [];
     },
@@ -167,6 +176,7 @@ function createHarness(
     resumeSessions,
     inheritedContextFiles,
     toolWorkerIds,
+    toolOwnerFeaturesAllowed,
     receivedToolContexts,
     store,
     taskCoordinator,
@@ -222,6 +232,35 @@ test("passes the worker id to its tools", async () => {
   await waitFor(() => harness.deliveries.length === 1);
 
   assert.deepEqual(harness.toolWorkerIds, [workerId]);
+});
+
+test("forwards ownerFeaturesAllowed to worker tools for started and restored workers", async () => {
+  const store = new MemoryWorkerStore();
+  await store.save({
+    id: "worker-bystander",
+    conversationKey: { kind: "discord", channelId: "channel-1" },
+    accessScope: "owner:123",
+    ownerFeaturesAllowed: false,
+    prompt: "bystander work",
+    status: "idle",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    closeAfterResult: false,
+  });
+  const harness = createHarness(undefined, store);
+  await harness.coordinator.load();
+
+  await harness.coordinator.start(
+    startInput("channel-1", "owner work", {
+      accessScope: "owner:123",
+      ownerFeaturesAllowed: true,
+    }),
+  );
+  await harness.coordinator.send(scope("channel-1", "owner:123"), "worker-bystander", "next");
+  await waitFor(() => harness.deliveries.length === 2);
+  await harness.taskCoordinator.waitForCompletion();
+
+  assert.deepEqual(harness.toolOwnerFeaturesAllowed, [true, false]);
 });
 
 test("starts a worker from the conversation session it was given", async () => {
@@ -460,6 +499,7 @@ test("keeps a leftover closeAfterResult worker on load and resumes it on resumeP
       id: "worker-1",
       conversationKey: { kind: "discord", channelId: "channel-1" },
       accessScope: "public",
+      ownerFeaturesAllowed: false,
     },
   ]);
 });
@@ -692,6 +732,34 @@ test("retries an undelivered result on closeIdleWorkers instead of deleting the 
   assert.deepEqual(harness.coordinator.list(scope("channel-1")), []);
 });
 
+test("closes a worker instead of retrying a terminally failed result delivery", async () => {
+  let deliveryAttempts = 0;
+  const harness = createHarness(undefined, new MemoryWorkerStore(), {
+    onResult: async () => {
+      deliveryAttempts += 1;
+      throw new TerminalInboxEventError("Exceeded 3 attempts without completing the turn");
+    },
+  });
+
+  const workerId = await harness.coordinator.start(startInput("channel-1", "investigate"));
+  await waitFor(() => harness.closedWorkers.length === 1);
+  await harness.taskCoordinator.waitForCompletion();
+
+  assert.equal(deliveryAttempts, 1);
+  assert.equal(harness.store.workers.has(workerId), false);
+  assert.deepEqual(
+    harness.closedWorkers.map((worker) => worker.id),
+    [workerId],
+  );
+  assert.deepEqual(harness.coordinator.list(scope("channel-1")), []);
+
+  assert.equal(
+    await harness.coordinator.closeIdleWorkers(Date.now() + WORKER_IDLE_CLOSE_MS + 1_000),
+    0,
+  );
+  assert.equal(deliveryAttempts, 1);
+});
+
 test("aborts a running worker on close, runs onWorkerClosed, and prevents stale persistence", async () => {
   let promptStarted = false;
   let aborted = false;
@@ -729,6 +797,7 @@ test("aborts a running worker on close, runs onWorkerClosed, and prevents stale 
       id: workerId,
       conversationKey: { kind: "discord", channelId: "channel-1" },
       accessScope: "public",
+      ownerFeaturesAllowed: false,
     },
   ]);
 });
@@ -802,7 +871,7 @@ test("closeIdleWorkers closes idle workers past the timeout unless they own watc
     0,
   );
   assert.equal(harness.coordinator.list(scope("channel-1", "public")).length, 1);
-  assert.equal(harness.coordinator.list(scope("channel-1", "owner:123")).length, 1);
+  assert.equal(harness.coordinator.list(scope("channel-1", "owner:123", true)).length, 1);
 
   assert.equal(
     await harness.coordinator.closeIdleWorkers(updatedAtMs + WORKER_IDLE_CLOSE_MS + 1_000),
@@ -813,11 +882,13 @@ test("closeIdleWorkers closes idle workers past the timeout unless they own watc
       id: idleWorkerId,
       conversationKey: { kind: "discord", channelId: "channel-1" },
       accessScope: "public",
+      ownerFeaturesAllowed: false,
     },
     {
       id: watchedWorkerId,
       conversationKey: { kind: "discord", channelId: "channel-1" },
       accessScope: "owner:123",
+      ownerFeaturesAllowed: true,
     },
   ]);
   assert.deepEqual(harness.disposed, [idleWorkerId]);
@@ -827,11 +898,12 @@ test("closeIdleWorkers closes idle workers past the timeout unless they own watc
       id: idleWorkerId,
       conversationKey: { kind: "discord", channelId: "channel-1" },
       accessScope: "public",
+      ownerFeaturesAllowed: false,
     },
   ]);
   assert.deepEqual(harness.coordinator.list(scope("channel-1", "public")), []);
   assert.deepEqual(
-    harness.coordinator.list(scope("channel-1", "owner:123")).map((worker) => worker.id),
+    harness.coordinator.list(scope("channel-1", "owner:123", true)).map((worker) => worker.id),
     [watchedWorkerId],
   );
 });
@@ -998,7 +1070,7 @@ test("isolates send, close, and list across channels and accessScopes", async ()
   await waitFor(() => harness.deliveries.length === 2);
 
   assert.deepEqual(
-    harness.coordinator.list(scope("channel-1", "owner:123")).map((worker) => worker.id),
+    harness.coordinator.list(scope("channel-1", "owner:123", true)).map((worker) => worker.id),
     [ownerWorkerId],
   );
   assert.deepEqual(
@@ -1007,11 +1079,15 @@ test("isolates send, close, and list across channels and accessScopes", async ()
   );
 
   assert.equal(
-    await harness.coordinator.send(scope("channel-2", "owner:123"), ownerWorkerId, "cross-channel"),
+    await harness.coordinator.send(
+      scope("channel-2", "owner:123", true),
+      ownerWorkerId,
+      "cross-channel",
+    ),
     false,
   );
   assert.equal(
-    await harness.coordinator.close(scope("channel-2", "owner:123"), ownerWorkerId),
+    await harness.coordinator.close(scope("channel-2", "owner:123", true), ownerWorkerId),
     false,
   );
 
@@ -1027,7 +1103,7 @@ test("isolates send, close, and list across channels and accessScopes", async ()
 
   assert.equal(
     await harness.coordinator.send(
-      scope("channel-1", "owner:123"),
+      scope("channel-1", "owner:123", true),
       ownerWorkerId,
       "owner follow-up",
     ),
@@ -1036,7 +1112,7 @@ test("isolates send, close, and list across channels and accessScopes", async ()
   await waitFor(() => harness.deliveries.length === 3);
   assert.equal(harness.prompts[2], "owner follow-up");
   assert.equal(
-    await harness.coordinator.close(scope("channel-1", "owner:123"), ownerWorkerId),
+    await harness.coordinator.close(scope("channel-1", "owner:123", true), ownerWorkerId),
     true,
   );
   assert.deepEqual(harness.disposed, [ownerWorkerId]);
@@ -1060,23 +1136,119 @@ test("enforces conversationKey and accessScope boundaries for restored workers",
   await harness.coordinator.load();
 
   assert.deepEqual(harness.coordinator.list(scope("channel-1", "public")), []);
+  assert.deepEqual(harness.coordinator.list(scope("channel-1", "owner:123", false)), []);
   assert.equal(
     await harness.coordinator.send(scope("channel-1", "public"), "worker-owner", "hijack"),
     false,
   );
   assert.equal(
-    await harness.coordinator.close(scope("channel-2", "owner:123"), "worker-owner"),
+    await harness.coordinator.send(
+      scope("channel-1", "owner:123", false),
+      "worker-owner",
+      "hijack",
+    ),
     false,
   );
   assert.equal(
-    harness.coordinator.list(scope("channel-1", "owner:123")).map((worker) => worker.id).length,
+    await harness.coordinator.close(scope("channel-1", "owner:123", false), "worker-owner"),
+    false,
+  );
+  assert.equal(
+    await harness.coordinator.close(scope("channel-2", "owner:123", true), "worker-owner"),
+    false,
+  );
+  assert.equal(
+    harness.coordinator.list(scope("channel-1", "owner:123", true)).map((worker) => worker.id)
+      .length,
     1,
   );
   assert.equal(
-    await harness.coordinator.close(scope("channel-1", "owner:123"), "worker-owner"),
+    await harness.coordinator.close(scope("channel-1", "owner:123", true), "worker-owner"),
     true,
   );
   assert.equal(store.workers.has("worker-owner"), false);
+});
+
+test("separates owner and bystander workers that share an owner access scope", async () => {
+  const harness = createHarness();
+  const ownerWorkerId = await harness.coordinator.start(
+    startInput("channel-1", "owner work", {
+      accessScope: "owner:123",
+      ownerFeaturesAllowed: true,
+    }),
+  );
+  const bystanderWorkerId = await harness.coordinator.start(
+    startInput("channel-1", "bystander work", {
+      accessScope: "owner:123",
+      ownerFeaturesAllowed: false,
+    }),
+  );
+  await waitFor(() => harness.deliveries.length === 2);
+
+  const ownerDelivery = harness.deliveries.find(
+    (delivery) => delivery.result.workerId === ownerWorkerId,
+  );
+  const bystanderDelivery = harness.deliveries.find(
+    (delivery) => delivery.result.workerId === bystanderWorkerId,
+  );
+  assert.equal(ownerDelivery?.result.ownerFeaturesAllowed, true);
+  assert.equal(bystanderDelivery?.result.ownerFeaturesAllowed, false);
+
+  assert.deepEqual(
+    harness.coordinator.list(scope("channel-1", "owner:123", true)).map((worker) => worker.id),
+    [ownerWorkerId],
+  );
+  assert.deepEqual(
+    harness.coordinator.list(scope("channel-1", "owner:123", false)).map((worker) => worker.id),
+    [bystanderWorkerId],
+  );
+
+  assert.equal(
+    await harness.coordinator.send(scope("channel-1", "owner:123", false), ownerWorkerId, "hijack"),
+    false,
+  );
+  assert.equal(
+    await harness.coordinator.close(scope("channel-1", "owner:123", false), ownerWorkerId),
+    false,
+  );
+  assert.equal(
+    await harness.coordinator.send(
+      scope("channel-1", "owner:123", true),
+      bystanderWorkerId,
+      "hijack",
+    ),
+    false,
+  );
+  assert.equal(
+    await harness.coordinator.close(scope("channel-1", "owner:123", true), bystanderWorkerId),
+    false,
+  );
+
+  assert.equal(
+    await harness.coordinator.send(
+      scope("channel-1", "owner:123", true),
+      ownerWorkerId,
+      "owner follow-up",
+    ),
+    true,
+  );
+  assert.equal(
+    await harness.coordinator.send(
+      scope("channel-1", "owner:123", false),
+      bystanderWorkerId,
+      "bystander follow-up",
+    ),
+    true,
+  );
+  await waitFor(() => harness.deliveries.length === 4);
+  assert.equal(
+    await harness.coordinator.close(scope("channel-1", "owner:123", true), ownerWorkerId),
+    true,
+  );
+  assert.equal(
+    await harness.coordinator.close(scope("channel-1", "owner:123", false), bystanderWorkerId),
+    true,
+  );
 });
 
 test("buildWorkerSystemPrompt appends English result guidance only when enabled", () => {

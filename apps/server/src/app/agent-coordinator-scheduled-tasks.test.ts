@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type { AgentEvent } from "@shared/contracts/agent-event";
+import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
 import {
   createDiscordAccessPolicy,
   type DiscordAccess,
 } from "@modules/discord/domain/discord-access-policy";
+import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import type {
   ReminderTask,
   ScheduledTask,
@@ -13,6 +16,9 @@ import type {
 } from "@modules/scheduling/domain/scheduled-task";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
+import { ProactiveCheckInCoordinator } from "@modules/proactivity/application/proactive-check-in-coordinator";
+import type { ProactiveCheckInState } from "@modules/proactivity/domain/proactive-check-in-state";
+import type { ProactiveCheckInStateStore } from "@modules/proactivity/ports/proactive-check-in-state-store";
 
 import {
   createHarness,
@@ -24,7 +30,9 @@ import {
   FileChannelSessionStateStore,
   getChannelRotationBucket,
 } from "./channel-session-state-store";
+import { MAX_INBOX_ATTEMPTS } from "./conversation-inbox";
 import { createTempDir } from "../testing/temp-dir";
+import { MemoryInbox } from "../testing/memory-inbox";
 
 function createScheduledTaskStore(initial: ScheduledTask) {
   let stored: ScheduledTask | undefined = initial;
@@ -275,7 +283,11 @@ for (const { scope, access, owner, delivered } of [
   delivered: boolean;
 }>) {
   test(`rechecks reminder scope ${scope} against ${access} with owner ${owner}`, async () => {
-    const reminder = { ...dueReminder, accessScope: scope };
+    const reminder = {
+      ...dueReminder,
+      accessScope: scope,
+      ownerFeaturesAllowed: scope.startsWith("owner:"),
+    };
     const reminders = createScheduledTaskStore(reminder);
     const harness = createHarness({
       scheduledTaskStore: reminders.store,
@@ -419,6 +431,7 @@ test("releases a reminder when its worker closes without a result", async () => 
       id: workerId,
       conversationKey: { kind: "discord", channelId: dueReminder.channelId },
       accessScope: dueReminder.accessScope,
+      ownerFeaturesAllowed: false,
     });
 
     const stored = reminders.getStored();
@@ -478,7 +491,11 @@ test("resumes the worker that registered a watch instead of the conversation", a
       return { output: "changed", decision: "wake", exitCode: 0, durationMs: 1, state: {} };
     },
   };
-  const watches = createScheduledTaskStore({ ...dueWatch, ownerWorkerId: "worker-1" });
+  const watches = createScheduledTaskStore({
+    ...dueWatch,
+    ownerWorkerId: "worker-1",
+    ownerFeaturesAllowed: true,
+  });
   const harness = createHarness({
     scheduledTaskStore: watches.store,
     accessPolicy: createDiscordAccessPolicy({ default: "owner", directMessages: "deny" }, "123"),
@@ -495,6 +512,7 @@ test("resumes the worker that registered a watch instead of the conversation", a
           scope: {
             conversationKey: { kind: "discord", channelId: "test-channel" },
             accessScope: "owner:123",
+            ownerFeaturesAllowed: true,
           },
           workerId: "worker-1",
         },
@@ -702,6 +720,267 @@ test("delivers watch check failures to the agent as events", async () => {
     assert.equal(turns.length, 1);
     assert.equal(turns[0]?.event.type, "watch.failed");
     assert.match(eventText(turns[0]?.event), /check failed/u);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("runs a watch wake with the saved owner feature flag", async () => {
+  for (const ownerFeaturesAllowed of [false, true]) {
+    const runner: WatchCheckRunner = {
+      async run() {
+        return { output: "changed", decision: "wake", exitCode: 0, durationMs: 1, state: {} };
+      },
+    };
+    const watches = createScheduledTaskStore({
+      ...dueWatch,
+      accessScope: "owner:123",
+      ...(ownerFeaturesAllowed ? { ownerFeaturesAllowed: true } : {}),
+    });
+    const harness = createHarness({
+      scheduledTaskStore: watches.store,
+      accessPolicy: createDiscordAccessPolicy({ default: "owner", directMessages: "deny" }, "123"),
+      ownerUserId: "123",
+      watchCheckRunner: runner,
+    });
+    try {
+      await harness.agentCoordinator.deliverDueTasks(Date.parse("2026-10-14T00:05:00.000Z"));
+      await harness.taskCoordinator.waitForCompletion();
+      assert.deepEqual(harness.ownerFeaturesAllowed, [ownerFeaturesAllowed]);
+      const inboxItem = harness.inbox.list().find((item) => item.kind === "agent.event");
+      assert.equal(inboxItem?.ownerFeaturesAllowed, ownerFeaturesAllowed);
+    } finally {
+      await harness.agentCoordinator.dispose();
+    }
+  }
+});
+
+test("does not grant owner features to a legacy owner-scope reminder without the saved flag", async () => {
+  const reminder: ReminderTask = { ...dueReminder, accessScope: "owner:123" };
+  const reminders = createScheduledTaskStore(reminder);
+  const harness = createHarness({
+    scheduledTaskStore: reminders.store,
+    ownerUserId: "123",
+    accessPolicy: createDiscordAccessPolicy({ default: "owner", directMessages: "deny" }, "123"),
+  });
+  try {
+    await harness.agentCoordinator.deliverDueTasks(Date.parse("2026-10-14T00:02:00.000Z"));
+    assert.equal(harness.workerStarts[0]?.ownerFeaturesAllowed, false);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+async function seedTerminalInboxFailure(
+  inbox: MemoryInbox,
+  conversationKey: DiscordConversationKey,
+  eventId: string,
+): Promise<void> {
+  const event: AgentEvent = {
+    id: eventId,
+    occurredAt: "2026-10-14T00:00:00.000Z",
+    type: "watch.triggered",
+    source: "watch",
+    content: [{ type: "text", text: "stale event" }],
+  };
+  for (let attempt = 0; attempt < MAX_INBOX_ATTEMPTS; attempt += 1) {
+    const enqueued = await inbox.enqueue({
+      kind: "agent.event",
+      id: eventId,
+      conversationKey,
+      accessScope: "public",
+      enqueuedAt: new Date().toISOString(),
+      event,
+    });
+    assert.equal(enqueued, true);
+    const claimed = await inbox.claimNext(conversationKey);
+    assert.ok(claimed);
+    await inbox.finish(claimed, "failed", "turn failed");
+  }
+}
+
+test("does not write back a silent watch check after its script changed during the check", async () => {
+  const watches = createScheduledTaskStore({ ...dueWatch });
+  const runner: WatchCheckRunner = {
+    async run() {
+      const current = watches.getStored();
+      if (!current || current.kind !== "watch") throw new Error("expected a stored watch");
+      await watches.store.update({
+        ...current,
+        script: "text('updated'); silent();",
+        args: ["new-arg"],
+      });
+      return { output: "", decision: "silent", exitCode: 0, durationMs: 1, state: { runs: 1 } };
+    },
+  };
+  const harness = createHarness({
+    scheduledTaskStore: watches.store,
+    accessPolicy: createDiscordAccessPolicy({ default: "owner", directMessages: "deny" }, "123"),
+    ownerUserId: "123",
+    watchCheckRunner: runner,
+  });
+  try {
+    await harness.agentCoordinator.deliverDueTasks(Date.parse("2026-10-14T00:05:00.000Z"));
+    const stored = watches.getStored();
+    assert.ok(stored?.kind === "watch");
+    assert.equal(stored.script, "text('updated'); silent();");
+    assert.deepEqual(stored.args, ["new-arg"]);
+    assert.equal(stored.state, undefined);
+    assert.equal(stored.nextRunAt, dueWatch.nextRunAt);
+    assert.equal(stored.lastCheckedAt, undefined);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("does not complete a triggered watch after its script changed during the check", async () => {
+  const watches = createScheduledTaskStore({ ...dueWatch });
+  const runner: WatchCheckRunner = {
+    async run() {
+      const current = watches.getStored();
+      if (!current || current.kind !== "watch") throw new Error("expected a stored watch");
+      await watches.store.update({ ...current, script: "text('updated'); wake();" });
+      return {
+        output: "changed",
+        decision: "wake",
+        exitCode: 0,
+        durationMs: 1,
+        state: { runs: 1 },
+      };
+    },
+  };
+  const harness = createHarness({
+    scheduledTaskStore: watches.store,
+    accessPolicy: createDiscordAccessPolicy({ default: "owner", directMessages: "deny" }, "123"),
+    ownerUserId: "123",
+    watchCheckRunner: runner,
+  });
+  try {
+    await harness.agentCoordinator.deliverDueTasks(Date.parse("2026-10-14T00:05:00.000Z"));
+    await harness.taskCoordinator.waitForCompletion();
+    const stored = watches.getStored();
+    assert.ok(stored?.kind === "watch");
+    assert.equal(stored.script, "text('updated'); wake();");
+    assert.equal(stored.state, undefined);
+    assert.equal(stored.nextRunAt, dueWatch.nextRunAt);
+    assert.equal(stored.lastTriggeredAt, undefined);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("does not record a watch check failure after its script changed during the check", async () => {
+  const watches = createScheduledTaskStore({ ...dueWatch });
+  const runner: WatchCheckRunner = {
+    async run() {
+      const current = watches.getStored();
+      if (!current || current.kind !== "watch") throw new Error("expected a stored watch");
+      await watches.store.update({ ...current, script: "text('updated'); silent();" });
+      throw new Error("check failed");
+    },
+  };
+  const harness = createHarness({
+    scheduledTaskStore: watches.store,
+    accessPolicy: createDiscordAccessPolicy({ default: "owner", directMessages: "deny" }, "123"),
+    ownerUserId: "123",
+    watchCheckRunner: runner,
+  });
+  try {
+    await harness.agentCoordinator.deliverDueTasks(Date.parse("2026-10-14T00:05:00.000Z"));
+    await harness.taskCoordinator.waitForCompletion();
+    const stored = watches.getStored();
+    assert.ok(stored?.kind === "watch");
+    assert.equal(stored.script, "text('updated'); silent();");
+    assert.equal(stored.consecutiveFailures, 0);
+    assert.equal(stored.lastStatus, undefined);
+    assert.equal(stored.nextRunAt, dueWatch.nextRunAt);
+    assert.equal(harness.prompts.size, 0);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("does not advance a watch whose event collided with a terminal failed inbox item", async () => {
+  const inbox = new MemoryInbox();
+  const conversationKey = { kind: "discord", channelId: "test-channel" } as const;
+  const watches = createScheduledTaskStore({ ...dueWatch });
+  await seedTerminalInboxFailure(
+    inbox,
+    conversationKey,
+    `watch:${dueWatch.id}:${dueWatch.nextRunAt}`,
+  );
+  const runner: WatchCheckRunner = {
+    async run() {
+      return {
+        output: "changed",
+        decision: "wake",
+        exitCode: 0,
+        durationMs: 1,
+        state: { runs: 1 },
+      };
+    },
+  };
+  const harness = createHarness({
+    inbox,
+    scheduledTaskStore: watches.store,
+    accessPolicy: createDiscordAccessPolicy({ default: "owner", directMessages: "deny" }, "123"),
+    ownerUserId: "123",
+    watchCheckRunner: runner,
+  });
+  try {
+    await harness.agentCoordinator.deliverDueTasks(Date.parse("2026-10-14T00:05:00.000Z"));
+    await harness.taskCoordinator.waitForCompletion();
+    const stored = watches.getStored();
+    assert.ok(stored?.kind === "watch");
+    assert.equal(stored.nextRunAt, dueWatch.nextRunAt);
+    assert.equal(stored.lastTriggeredAt, undefined);
+    assert.equal(stored.state, undefined);
+    assert.equal(stored.lastDeliveryStatus, "error");
+    assert.match(stored.lastDeliveryError ?? "", /turn failed/u);
+    assert.equal(harness.prompts.size, 0);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("does not mark a proactive check-in delivered when its event hit a terminal inbox failure", async () => {
+  const inbox = new MemoryInbox();
+  const conversationKey = { kind: "discord", channelId: "dm-channel" } as const;
+  await seedTerminalInboxFailure(inbox, conversationKey, "proactive:checkin:2026-11-20:08:30");
+  let state: ProactiveCheckInState = { version: 1, days: {} };
+  const stateStore: ProactiveCheckInStateStore = {
+    async load() {
+      return state;
+    },
+    async save(next) {
+      state = next;
+    },
+  };
+  const harness = createHarness({ inbox, ownerUserId: "owner-1" });
+  const coordinator = new ProactiveCheckInCoordinator({
+    config: {
+      enabled: true,
+      times: ["08:30"],
+      quietHours: { start: "23:00", end: "07:00" },
+      maxPerDay: 2,
+    },
+    stateStore,
+    operatingState: new DiscordOperatingState(),
+    channelApi: {
+      async getOrCreateDirectMessageChannel() {
+        return "dm-channel";
+      },
+      async readMessages() {
+        return [];
+      },
+    },
+    ownerUserId: "owner-1",
+    promptEvent: (input) => harness.agentCoordinator.promptEvent(input),
+    now: () => Date.parse("2026-11-19T23:30:00Z"),
+  });
+  try {
+    await coordinator.tick(Date.parse("2026-11-19T23:30:00Z"));
+    assert.deepEqual(state.days, {});
   } finally {
     await harness.agentCoordinator.dispose();
   }

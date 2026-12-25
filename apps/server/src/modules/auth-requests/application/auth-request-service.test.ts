@@ -109,18 +109,23 @@ test("confirms a request and notifies the worker", async () => {
 const verifications: AuthVerification[] = [
   { kind: "verified", output: "Logged in to github.com account octocat" },
   { kind: "failed", output: "You are not logged into any GitHub hosts." },
+  { kind: "declined" },
   { kind: "not-configured" },
   { kind: "unavailable", reason: "the worker is gone" },
 ];
 
 for (const verification of verifications) {
-  test(`hands a ${verification.kind} verification to the worker on confirm`, async () => {
+  test(`hands a ${verification.kind} verification to the worker after explicit approval`, async () => {
     const { service, resolved } = createHarness({ verify: async () => verification });
     const created = await service.createPending({ ...draft, verify: "gh auth status" });
     assert.equal(created.kind, "requested");
     if (created.kind !== "requested") return;
 
-    const outcome = await service.decide(created.request.requestId, "123", "confirmed");
+    const confirmed = await service.decide(created.request.requestId, "123", "confirmed");
+    assert.equal(confirmed.kind, "verification-required");
+    assert.equal(resolved.length, 0);
+
+    const outcome = await service.decideVerification(created.request.requestId, "123", "run");
 
     assert.deepEqual(outcome, { kind: "confirmed", verification });
     assert.deepEqual(
@@ -144,8 +149,66 @@ test("trims the verify command before running it", async () => {
   assert.equal(created.request.verify, "gh auth status");
 
   await service.decide(created.request.requestId, "123", "confirmed");
+  await service.decideVerification(created.request.requestId, "123", "run");
 
   assert.deepEqual(seen, ["gh auth status"]);
+});
+
+test("records the browser step without running verify until the user approves", async () => {
+  let calls = 0;
+  const { service, saved, resolved } = createHarness({
+    verify: async () => {
+      calls += 1;
+      return { kind: "verified", output: "ok" };
+    },
+  });
+  const created = await service.createPending({ ...draft, verify: "gh auth status" });
+  assert.equal(created.kind, "requested");
+  if (created.kind !== "requested") return;
+
+  const outcome = await service.decide(created.request.requestId, "123", "confirmed");
+
+  assert.equal(outcome.kind, "verification-required");
+  assert.equal(calls, 0);
+  assert.equal(saved.get(created.request.requestId)?.awaitingVerificationApproval, true);
+  assert.deepEqual(resolved, []);
+});
+
+test("records a declined verification without running it", async () => {
+  let calls = 0;
+  const { service, saved, resolved } = createHarness({
+    verify: async () => {
+      calls += 1;
+      return { kind: "verified", output: "ok" };
+    },
+  });
+  const created = await service.createPending({ ...draft, verify: "gh auth status" });
+  assert.equal(created.kind, "requested");
+  if (created.kind !== "requested") return;
+  await service.decide(created.request.requestId, "123", "confirmed");
+
+  const outcome = await service.decideVerification(created.request.requestId, "123", "skip");
+
+  assert.deepEqual(outcome, { kind: "confirmed", verification: { kind: "declined" } });
+  assert.equal(calls, 0);
+  assert.equal(saved.size, 0);
+  assert.deepEqual(
+    resolved.map((entry) => entry.resolution),
+    [{ kind: "confirmed", verification: { kind: "declined" } }],
+  );
+});
+
+test("refuses verification approval before the browser step is done", async () => {
+  const { service } = createHarness({
+    verify: async () => ({ kind: "verified", output: "ok" }),
+  });
+  const created = await service.createPending({ ...draft, verify: "gh auth status" });
+  assert.equal(created.kind, "requested");
+  if (created.kind !== "requested") return;
+
+  assert.deepEqual(await service.decideVerification(created.request.requestId, "123", "run"), {
+    kind: "missing",
+  });
 });
 
 test("does not run verification when the request has no verify command", async () => {
@@ -180,7 +243,8 @@ test("records the confirmation when verification itself throws", async () => {
   assert.equal(created.kind, "requested");
   if (created.kind !== "requested") return;
 
-  const outcome = await service.decide(created.request.requestId, "123", "confirmed");
+  await service.decide(created.request.requestId, "123", "confirmed");
+  const outcome = await service.decideVerification(created.request.requestId, "123", "run");
 
   assert.equal(outcome.kind, "confirmed");
   if (outcome.kind !== "confirmed") return;

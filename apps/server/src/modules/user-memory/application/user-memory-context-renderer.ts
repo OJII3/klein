@@ -19,6 +19,10 @@ export interface UserMemoryContextRenderOptions {
   readonly maxChars?: number;
 }
 
+export interface FirstSpeakerUserMemoryRenderOptions {
+  readonly fullReadHint?: boolean;
+}
+
 export function renderUserMemoryForContext(
   memory: UserMemory,
   options: UserMemoryContextRenderOptions,
@@ -59,6 +63,7 @@ export function renderUserMemoryForContext(
 export function renderFirstSpeakerUserMemory(
   identity: UserMemoryIdentity,
   memory: UserMemory | undefined,
+  options: FirstSpeakerUserMemoryRenderOptions = {},
 ): string {
   const person =
     identity.displayName === identity.username
@@ -72,7 +77,10 @@ export function renderFirstSpeakerUserMemory(
   const prefix = `This is the first message from ${person} in this conversation. Their memory from past conversations follows.\n\n`;
   const wrapperLength = "<user-memory>\n".length + "\n</user-memory>".length;
   const maxChars = Math.max(0, FIRST_SPEAKER_CONTEXT_MAX_CHARS - prefix.length - wrapperLength);
-  const rendered = renderUserMemoryForContext(memory, { fullReadHint: true, maxChars });
+  const rendered = renderUserMemoryForContext(memory, {
+    fullReadHint: options.fullReadHint ?? true,
+    maxChars,
+  });
   return `${prefix}${rendered.trim()}`;
 }
 

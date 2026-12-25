@@ -1,15 +1,22 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { join, resolve as resolvePath } from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import type { AssistantMessage } from "@earendil-works/pi-ai";
-import { SessionManager, type CreateAgentSessionOptions } from "@earendil-works/pi-coding-agent";
+import {
+  SessionManager,
+  type CreateAgentSessionOptions,
+  type ExtensionFactory,
+} from "@earendil-works/pi-coding-agent";
 import pino from "pino";
 
 import { resolveConfiguredModel } from "@runtime/pi/pi-model-runtime";
+import { createStubExtensionContext, loadTestExtension } from "@runtime/pi/pi-test-helpers";
+import { isRecord } from "@shared/kernel/type-guards";
 import type {
   PiSession,
   PiSessionOptions,
@@ -19,6 +26,7 @@ import { createTempDir } from "../../../../testing/temp-dir";
 import {
   createPiCodingBackend,
   resolveCodingProject,
+  resolveCodingProjectRoots,
   resolveCodingProjectSkillPaths,
 } from "./pi-coding-backend";
 
@@ -30,6 +38,7 @@ interface FakePrompt {
 }
 
 type FakeResponder = (prompt: FakePrompt) => Promise<string | undefined> | string | undefined;
+const noopExtension: ExtensionFactory = () => undefined;
 
 function createFakeRunner(respond: FakeResponder) {
   const created: PiSessionOptions[] = [];
@@ -91,6 +100,7 @@ function createBackend(
   sessionDir: string,
   thinkingLevel?: ThinkingLevel,
   sessionRulesPath?: string,
+  allowedProjectRoots: readonly string[] = [resolvePath(sessionDir, "..")],
 ) {
   return createPiCodingBackend({
     agentDir: join(sessionDir, ".."),
@@ -98,6 +108,8 @@ function createBackend(
     runner,
     model: createModel(),
     sessionDir,
+    allowedProjectRoots,
+    createBashExtension: () => noopExtension,
     ...(thinkingLevel ? { thinkingLevel } : {}),
     ...(sessionRulesPath ? { sessionRulesPath } : {}),
   });
@@ -108,6 +120,8 @@ async function createProjectDirectories(root: string): Promise<{ a: string; b: s
   const b = join(root, "project-b");
   await mkdir(a, { recursive: true });
   await mkdir(b, { recursive: true });
+  await promisify(execFile)("git", ["init", "-q", a]);
+  await promisify(execFile)("git", ["init", "-q", b]);
   return { a, b };
 }
 
@@ -508,16 +522,204 @@ test("resolves a project path to its git root", async () => {
   await mkdir(nested, { recursive: true });
   await promisify(execFile)("git", ["init", "-q", repository]);
 
-  assert.equal(await resolveCodingProject(nested), repository);
-  assert.equal(await resolveCodingProject(repository), repository);
+  assert.equal(await resolveCodingProject(nested, [temp.path]), repository);
+  assert.equal(await resolveCodingProject(repository, [temp.path]), repository);
 });
 
 test("rejects a project path that is not a directory", async () => {
   await using temp = await createTempDir("klein-pi-coding-");
   await assert.rejects(
-    resolveCodingProject(join(temp.path, "missing")),
+    resolveCodingProject(join(temp.path, "missing"), [temp.path]),
     /Coding project path does not exist/,
   );
+});
+
+test("rejects a project that is not a git repository", async () => {
+  await using temp = await createTempDir("klein-pi-coding-plain-");
+  const plain = join(temp.path, "plain");
+  await mkdir(plain, { recursive: true });
+
+  await assert.rejects(
+    resolveCodingProject(plain, [temp.path]),
+    /Coding project must be a git repository/u,
+  );
+});
+
+test("derives allowed roots from GHQ_ROOT, explicit roots, and a git cwd", async () => {
+  await using temp = await createTempDir("klein-pi-coding-roots-");
+  const ghq = join(temp.path, "ghq");
+  const explicit = join(temp.path, "explicit");
+  const repository = join(temp.path, "repository");
+  await mkdir(ghq, { recursive: true });
+  await mkdir(explicit, { recursive: true });
+  await mkdir(repository, { recursive: true });
+  await promisify(execFile)("git", ["init", "-q", repository]);
+
+  const roots = await resolveCodingProjectRoots({
+    environment: { GHQ_ROOT: ghq, KLEIN_CODING_PROJECT_ROOTS: explicit },
+    cwd: repository,
+    homeDirectory: join(temp.path, "home"),
+  });
+
+  assert.deepEqual(
+    await Promise.all(roots.map((root) => realpath(root))),
+    await Promise.all([ghq, explicit, repository].map((root) => realpath(root))),
+  );
+});
+
+test("never allows the home directory, its ancestors, or the filesystem root as a project root", async () => {
+  await using temp = await createTempDir("klein-pi-coding-roots-unsafe-");
+  const home = join(temp.path, "home");
+  await mkdir(home, { recursive: true });
+
+  const roots = await resolveCodingProjectRoots({
+    environment: {
+      GHQ_ROOT: home,
+      KLEIN_CODING_PROJECT_ROOTS: ["/", temp.path].join(":"),
+    },
+    cwd: home,
+    homeDirectory: home,
+  });
+
+  assert.deepEqual(roots, []);
+});
+
+test("rejects a project outside the allowed roots", async () => {
+  await using temp = await createTempDir("klein-pi-coding-roots-");
+  const allowed = join(temp.path, "allowed");
+  const outside = join(temp.path, "outside");
+  await mkdir(allowed, { recursive: true });
+  await mkdir(outside, { recursive: true });
+  await promisify(execFile)("git", ["init", "-q", outside]);
+
+  await assert.rejects(
+    resolveCodingProject(outside, [allowed]),
+    /Coding project path is outside the allowed roots/u,
+  );
+
+  const { runner } = createFakeRunner(() => "ok");
+  const backend = createBackend(runner, join(temp.path, "sessions"), undefined, undefined, [
+    allowed,
+  ]);
+  await assert.rejects(
+    backend.start({ project: outside, message: "Escape.", wait: true }),
+    /Coding project path is outside the allowed roots/u,
+  );
+  assert.deepEqual(await backend.list(undefined), []);
+});
+
+test("applies the configured bash sandbox extension to coding sessions", async () => {
+  await using temp = await createTempDir("klein-pi-coding-sandbox-");
+  const { a: project } = await createProjectDirectories(temp.path);
+  const { runner, created } = createFakeRunner(() => "ok");
+  const extension = noopExtension;
+  const backend = createPiCodingBackend({
+    agentDir: temp.path,
+    logger: pino({ level: "silent" }),
+    runner,
+    model: createModel(),
+    sessionDir: join(temp.path, "sessions"),
+    allowedProjectRoots: [temp.path],
+    createBashExtension: () => extension,
+  });
+
+  await backend.start({ project, message: "Run tests.", wait: true });
+
+  assert.equal(created[0]?.extensions?.[0], extension);
+  assert.equal(created[0]?.extensions?.length, 2);
+  assert.ok(created[0]?.toolNames.includes("bash"));
+});
+
+test("blocks built-in file tools from escaping the coding project", async () => {
+  await using temp = await createTempDir("klein-pi-coding-boundary-");
+  const { a: project } = await createProjectDirectories(temp.path);
+  const outside = join(temp.path, "outside.txt");
+  await writeFile(outside, "outside", "utf8");
+  await writeFile(join(project, "inside.txt"), "inside", "utf8");
+  await writeFile(join(project, "inside file.txt"), "inside with space", "utf8");
+  const { runner, created } = createFakeRunner(() => "ok");
+  const backend = createBackend(runner, join(temp.path, "sessions"));
+
+  await backend.start({ project, message: "Read files.", wait: true });
+
+  const boundary = created[0]?.extensions?.[1];
+  assert.ok(boundary);
+  const loaded = await loadTestExtension(boundary);
+  const handler = loaded.handlers.get("tool_call")?.[0];
+  assert.ok(handler);
+  const context = createStubExtensionContext({ cwd: project });
+
+  const blocked = await handler(
+    {
+      type: "tool_call",
+      toolCallId: "call-1",
+      toolName: "read",
+      input: { path: outside },
+    },
+    context,
+  );
+  assert.ok(isRecord(blocked) && blocked.block === true);
+
+  const traversal = await handler(
+    {
+      type: "tool_call",
+      toolCallId: "call-2",
+      toolName: "write",
+      input: { path: "../outside.txt", content: "changed" },
+    },
+    context,
+  );
+  assert.ok(isRecord(traversal) && traversal.block === true);
+
+  const blockedPaths = [
+    outside,
+    "~/outside.txt",
+    "@../outside.txt",
+    `@${outside}`,
+    pathToFileURL(outside).href,
+    "@../outside\u00A0.txt",
+    "../outside\u00A0.txt",
+  ];
+  for (const [index, path] of blockedPaths.entries()) {
+    const result = await handler(
+      {
+        type: "tool_call",
+        toolCallId: `blocked-${index}`,
+        toolName: "read",
+        input: { path },
+      },
+      context,
+    );
+    assert.ok(isRecord(result) && result.block === true, `expected ${path} to be blocked`);
+  }
+
+  const allowed = await handler(
+    {
+      type: "tool_call",
+      toolCallId: "call-3",
+      toolName: "read",
+      input: { path: "inside.txt" },
+    },
+    context,
+  );
+  assert.equal(allowed, undefined);
+
+  for (const [index, path] of [
+    "@inside.txt",
+    pathToFileURL(join(project, "inside.txt")).href,
+    "inside\u00A0file.txt",
+  ].entries()) {
+    const result = await handler(
+      {
+        type: "tool_call",
+        toolCallId: `allowed-${index}`,
+        toolName: "read",
+        input: { path },
+      },
+      context,
+    );
+    assert.equal(result, undefined, `expected ${path} to be allowed`);
+  }
 });
 
 function createDeferred<T>() {

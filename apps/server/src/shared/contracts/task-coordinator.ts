@@ -14,6 +14,9 @@ export class TaskCoordinator {
   }
 
   async waitForCompletion(): Promise<void> {
-    await Promise.allSettled(this.tasks);
+    // Why: Tasks spawned while waiting (for example a flush scheduling its next batch) must finish too, so drain until none remain.
+    while (this.tasks.size > 0) {
+      await Promise.allSettled(this.tasks);
+    }
   }
 }

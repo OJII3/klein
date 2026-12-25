@@ -24,6 +24,7 @@ import type {
   AuthRequestLifecycle,
   AuthRequestOutcome,
   AuthRequestResolution,
+  AuthVerificationDecision,
 } from "../ports/auth-request-service";
 
 export type {
@@ -35,6 +36,7 @@ export type {
   AuthRequestLifecycle,
   AuthRequestOutcome,
   AuthRequestResolution,
+  AuthVerificationDecision,
 };
 
 export interface AuthRequestServiceDependencies {
@@ -148,17 +150,48 @@ export class AuthRequestService implements AuthRequestLifecycle {
     if (pending.kind === "expired") return { kind: "expired" };
     if (pending.request.userId !== userId) return { kind: "forbidden" };
 
-    await this.dependencies.requests.remove(requestId);
     if (decision === "cancelled") {
+      await this.dependencies.requests.remove(requestId);
       const resolution: AuthRequestResolution = { kind: "cancelled" };
       await this.notify(pending.request, resolution);
       return resolution;
     }
 
+    if (pending.request.awaitingVerificationApproval === true) {
+      return { kind: "verification-required", request: pending.request };
+    }
+    if (pending.request.verify !== undefined && this.dependencies.verify !== undefined) {
+      await this.dependencies.requests.save({
+        ...pending.request,
+        awaitingVerificationApproval: true,
+      });
+      return { kind: "verification-required", request: pending.request };
+    }
+
+    await this.dependencies.requests.remove(requestId);
     const resolution: AuthRequestResolution = {
       kind: "confirmed",
       verification: await this.verify(pending.request),
     };
+    await this.notify(pending.request, resolution);
+    return resolution;
+  }
+
+  async decideVerification(
+    requestId: string,
+    userId: string,
+    decision: AuthVerificationDecision,
+  ): Promise<AuthRequestDecisionOutcome> {
+    const pending = await this.lookupPending(requestId);
+    if (pending.kind === "missing") return { kind: "missing" };
+    if (pending.kind === "expired") return { kind: "expired" };
+    if (pending.request.userId !== userId) return { kind: "forbidden" };
+    if (pending.request.awaitingVerificationApproval !== true) return { kind: "missing" };
+
+    await this.dependencies.requests.remove(requestId);
+    const verification: AuthVerification =
+      decision === "run" ? await this.verify(pending.request) : { kind: "declined" };
+    const resolution: AuthRequestResolution = { kind: "confirmed", verification };
     await this.notify(pending.request, resolution);
     return resolution;
   }

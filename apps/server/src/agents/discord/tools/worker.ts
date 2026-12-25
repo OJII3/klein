@@ -25,6 +25,7 @@ export function createWorkerTools(
   analyzeImage?: AgentImageAnalyzer,
   codingBackends?: CodingBackendLookup,
   userProfiles?: DiscordUserProfileToolDependencies,
+  ownerFeaturesAllowed = false,
 ): readonly ToolDefinition[] {
   return [
     createDiscordReadTool(
@@ -40,6 +41,7 @@ export function createWorkerTools(
       accessScope,
       watchCheckRunner,
       ownerWorkerId,
+      ownerFeaturesAllowed,
     ),
     ...(codingBackends ? createCodingSessionTools(codingBackends) : []),
   ];

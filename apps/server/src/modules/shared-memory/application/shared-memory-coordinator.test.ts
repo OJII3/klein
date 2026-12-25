@@ -581,6 +581,47 @@ function createRelevanceFilter(
   };
 }
 
+test("ignores enqueue and returns no context after dispose", async () => {
+  await using temp = await createTempDir("klein-memory-");
+  const store = new MarkdownSharedMemoryStore(temp.path);
+  await store.write("guild-a", { type: "guild" }, { facts: ["既存"], preferences: [] });
+  const processed: string[] = [];
+  const taskCoordinator = new TaskCoordinator();
+  const coordinator = new SharedMemoryCoordinator({
+    store,
+    idleSeconds: 0.01,
+    logger: pino({ level: "silent" }),
+    maxBatchAgeSeconds: 1,
+    maxBatchMessages: 10,
+    processor: {
+      async process(_guildId, _scopes, messages) {
+        processed.push(...messages.map((message) => message.id));
+      },
+    },
+    taskCoordinator,
+  });
+
+  coordinator.dispose();
+  coordinator.enqueue(createMessage("guild-a", "message-a1", "停止後"));
+
+  assert.equal(
+    await coordinator.getContext({ channelId: "guild-a-channel", guildId: "guild-a" }),
+    undefined,
+  );
+  assert.deepEqual(await coordinator.listGuilds(), []);
+  await coordinator.flush();
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 30);
+  });
+  await taskCoordinator.waitForCompletion();
+  assert.deepEqual(processed, []);
+  await assert.rejects(
+    coordinator.writeFile("guild-a", { type: "guild" }, "# memory"),
+    /disposed/u,
+  );
+  await assert.rejects(coordinator.deleteFile("guild-a", { type: "guild" }), /disposed/u);
+});
+
 function createMessage(guildId: string, id: string, content: string): DiscordMessage {
   return {
     author: {

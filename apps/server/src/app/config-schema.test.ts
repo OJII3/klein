@@ -286,6 +286,92 @@ test("keeps the example config schema-valid", async () => {
   assert.equal(Check(ConfigSchema, example), true);
 });
 
+test("accepts the owner email and Web UI host allowlist", () => {
+  const config = {
+    version: 1,
+    llm: { provider: "opencode-go", model: "main-model" },
+    runtime: { agentDir: "/tmp/klein-agent" },
+    discord: { access: { default: "deny", directMessages: "deny" } },
+    owner: { email: "owner@example.com", discord: { userId: "123" } },
+    features: {
+      sharedMemory: { enabled: false },
+      minecraft: { enabled: false },
+      webui: { enabled: true, allowedHosts: ["klein.example.com"] },
+    },
+  };
+  assert.equal(Check(ConfigSchema, config), true);
+  assert.equal(
+    Check(ConfigSchema, {
+      ...config,
+      owner: { email: "not-an-email", discord: { userId: "123" } },
+    }),
+    false,
+  );
+  assert.equal(
+    Check(ConfigSchema, {
+      ...config,
+      features: {
+        ...config.features,
+        webui: { enabled: true, allowedHosts: [] },
+      },
+    }),
+    false,
+  );
+  assert.equal(
+    Check(ConfigSchema, {
+      ...config,
+      features: {
+        ...config.features,
+        webui: { enabled: true, allowedHosts: ["https://klein.example.com"] },
+      },
+    }),
+    false,
+  );
+});
+
+test("accepts Cloudflare Access team domain and audience on the Web UI tunnel", () => {
+  const base = {
+    version: 1,
+    llm: { provider: "opencode-go", model: "main-model" },
+    runtime: { agentDir: "/tmp/klein-agent" },
+    discord: { access: { default: "deny", directMessages: "deny" } },
+    features: {
+      sharedMemory: { enabled: false },
+      minecraft: { enabled: false },
+    },
+  };
+  assert.equal(
+    Check(ConfigSchema, {
+      ...base,
+      features: {
+        ...base.features,
+        webui: {
+          enabled: true,
+          cloudflared: {
+            enabled: true,
+            teamDomain: "klein.cloudflareaccess.com",
+            audience: "aud-tag-123",
+          },
+        },
+      },
+    }),
+    true,
+  );
+  assert.equal(
+    Check(ConfigSchema, {
+      ...base,
+      features: {
+        ...base.features,
+        webui: {
+          enabled: true,
+          cloudflared: { enabled: true, teamDomain: "https://klein.cloudflareaccess.com" },
+        },
+      },
+    }),
+    false,
+  );
+});
+
 test("keeps the checked-in config schema generated from ConfigSchema", async () => {
   const checkedIn = await readFile(resolve(process.cwd(), "config/config.schema.json"), "utf8");
   assert.equal(

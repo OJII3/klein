@@ -91,6 +91,7 @@ test("creates follow-ups and reports the watcher cadence", async () => {
     {
       channelId: "channel-a",
       accessScope: "owner:123",
+      ownerFeaturesAllowed: false,
       subject: "天気を確認する",
       watcher: { kind: "watch", id: "watch-1" },
     },

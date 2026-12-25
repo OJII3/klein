@@ -102,6 +102,7 @@ export class DiscordMessageTurnProcessor {
       accessScope,
       message.id,
       logger,
+      ownerFeaturesAllowed,
     );
     if (recordedOutcome) return recordedOutcome;
 
@@ -153,7 +154,13 @@ export class DiscordMessageTurnProcessor {
             .slice(0, 2_000);
           const recentConversation = agent.getRecentConversation?.(6) ?? [];
           const [userMemory, channelRule] = await Promise.all([
-            bystander ? undefined : this.resolveFirstSpeakerMemory(message, state.sessionKey),
+            bystander
+              ? undefined
+              : this.resolveFirstSpeakerMemory(
+                  message,
+                  state.sessionKey,
+                  accessScope !== PUBLIC_ACCESS_SCOPE,
+                ),
             message.guildId
               ? this.deps.channelRuleStore?.get(message.guildId, message.channelId)
               : undefined,
@@ -250,7 +257,7 @@ export class DiscordMessageTurnProcessor {
             "Processed Discord message",
           );
         },
-        { channelName: message.channelName },
+        { channelName: message.channelName, ownerFeaturesAllowed },
       );
       return "done";
     } catch (error) {
@@ -313,8 +320,14 @@ export class DiscordMessageTurnProcessor {
     accessScope: AccessScope,
     eventId: string,
     logger: Logger,
+    ownerFeaturesAllowed: boolean,
   ): Promise<InboxItemOutcome | undefined> {
-    const { agent, progress } = await this.readTurnState(conversationKey, accessScope, eventId);
+    const { agent, progress } = await this.readTurnState(
+      conversationKey,
+      accessScope,
+      eventId,
+      ownerFeaturesAllowed,
+    );
     if (progress === "completed") {
       logger.info(
         { conversationKey, event: "conversation_inbox_item_completed", eventId },
@@ -349,11 +362,13 @@ export class DiscordMessageTurnProcessor {
     conversationKey: DiscordConversationKey,
     accessScope: AccessScope,
     eventId: string,
+    ownerFeaturesAllowed: boolean,
   ): Promise<{ readonly agent: DiscordConversationAgent; readonly progress: AgentTurnProgress }> {
     const state = await this.deps.sessionManager.ensureConversationState(
       conversationKey,
       Date.now(),
       accessScope,
+      ownerFeaturesAllowed,
     );
     const agent = await this.deps.sessionManager.getAgent(conversationKey, state);
     return { agent, progress: agent.getTurnProgress(eventId) };
@@ -401,6 +416,7 @@ export class DiscordMessageTurnProcessor {
   private async resolveFirstSpeakerMemory(
     message: DiscordMessage,
     sessionKey: string,
+    fullReadHint: boolean,
   ): Promise<string | undefined> {
     const store = this.deps.userMemoryStore;
     if (!store || message.author.bot) return undefined;
@@ -418,6 +434,7 @@ export class DiscordMessageTurnProcessor {
       return renderFirstSpeakerUserMemory(
         { username: message.author.username, displayName: message.author.displayName },
         memory,
+        { fullReadHint },
       );
     } catch (error) {
       this.deps.logger.warn(

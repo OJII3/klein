@@ -7,7 +7,6 @@ import { isRecord } from "@shared/kernel/type-guards";
 /** Why: The worker metadata that outlives the process. The Pi session itself lives in `sessions/worker/`. */
 export interface StoredWorker extends WorkerScope {
   readonly id: string;
-  readonly ownerFeaturesAllowed: boolean;
   readonly prompt: string;
   readonly status: WorkerStatus;
   readonly createdAt: string;
@@ -78,6 +77,7 @@ function isWorkerResult(value: unknown): value is WorkerResult {
     typeof value.workerId === "string" &&
     (value.resultId === undefined ||
       (typeof value.resultId === "string" && value.resultId.length > 0)) &&
+    (value.ownerFeaturesAllowed === undefined || typeof value.ownerFeaturesAllowed === "boolean") &&
     (value.status === "completed" || value.status === "failed") &&
     typeof value.text === "string" &&
     (value.error === undefined || typeof value.error === "string")

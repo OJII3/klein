@@ -4,8 +4,11 @@ import { type Static, type TSchema } from "typebox";
 import { Check, Errors } from "typebox/value";
 
 import { writeFileAtomic, type AtomicWriteOptions } from "./atomic-file";
-import { readJsonRecord } from "./record-file";
+import { withPathLock } from "./path-lock";
+import { quarantineFile, readJsonRecord } from "./record-file";
 import { isFileNotFound, parseJson } from "../kernel/type-guards";
+
+const DEFAULT_UPDATE_ATTEMPTS = 5;
 
 export class WriteQueue {
   private queue: Promise<void> = Promise.resolve();
@@ -27,6 +30,22 @@ export function formatSchemaErrors(schema: TSchema, value: unknown): string {
     .join("; ");
 }
 
+export class RecordConflictError extends Error {
+  constructor(path: string, attempts: number) {
+    super(`Concurrent update conflict for ${path} after ${attempts} attempts`);
+    this.name = "RecordConflictError";
+  }
+}
+
+async function readRawIfExists(path: string): Promise<string | undefined> {
+  try {
+    return await readFile(path, "utf8");
+  } catch (error) {
+    if (isFileNotFound(error)) return undefined;
+    throw error;
+  }
+}
+
 export interface JsonFileStoreOptions<T, S extends TSchema> {
   readonly path: string;
   readonly schema: S;
@@ -41,7 +60,6 @@ export interface JsonFileStoreOptions<T, S extends TSchema> {
 
 export class JsonFileStore<T, S extends TSchema = TSchema> {
   private state: T;
-  private readonly writeQueue = new WriteQueue();
 
   constructor(private readonly options: JsonFileStoreOptions<T, S>) {
     this.state = options.initial();
@@ -73,18 +91,55 @@ export class JsonFileStore<T, S extends TSchema = TSchema> {
   }
 
   async update(mutator: (state: T) => T | void): Promise<void> {
-    const result = mutator(this.state);
-    if (result !== undefined) this.state = result;
-    await this.persist();
+    const { path } = this.options;
+    await withPathLock(path, async () => {
+      for (let attempt = 1; ; attempt += 1) {
+        const { raw, state } = await this.readStateForUpdate();
+        const result = mutator(state);
+        const next = result === undefined ? state : result;
+        const value = this.options.serialize ? this.options.serialize(next) : next;
+        const content = `${JSON.stringify(value, undefined, 2)}\n`;
+        if ((await readRawIfExists(path)) !== raw) {
+          if (attempt >= DEFAULT_UPDATE_ATTEMPTS) {
+            throw new RecordConflictError(path, DEFAULT_UPDATE_ATTEMPTS);
+          }
+          continue;
+        }
+        await writeFileAtomic(path, content, { ...this.options.writeOptions });
+        this.state = next;
+        return;
+      }
+    });
   }
 
   async persist(): Promise<void> {
-    await this.writeQueue.enqueue(async () => {
+    const { path } = this.options;
+    await withPathLock(path, async () => {
       const value = this.options.serialize ? this.options.serialize(this.state) : this.state;
-      await writeFileAtomic(this.options.path, `${JSON.stringify(value, undefined, 2)}\n`, {
+      await writeFileAtomic(path, `${JSON.stringify(value, undefined, 2)}\n`, {
         ...this.options.writeOptions,
       });
     });
+  }
+
+  private async readStateForUpdate(): Promise<{ raw: string | undefined; state: T }> {
+    const { path, schema, label, initial, parse, throwOnInvalid, onCorrupt } = this.options;
+    const raw = await readRawIfExists(path);
+    if (raw === undefined) return { raw: undefined, state: initial() };
+
+    try {
+      const value: unknown = parseJson(raw);
+      if (!Check(schema, value)) {
+        throw new Error(`${label} are invalid: ${path}. ${formatSchemaErrors(schema, value)}`);
+      }
+      return { raw, state: parse(value) };
+    } catch (error) {
+      if (throwOnInvalid) throw error;
+      onCorrupt?.(path, error);
+      await quarantineFile(path);
+      if ((await readRawIfExists(path)) !== undefined) throw error;
+      return { raw: undefined, state: initial() };
+    }
   }
 
   private async loadThrowing(checked: (value: unknown) => T): Promise<T> {
@@ -105,6 +160,13 @@ export class JsonFileStore<T, S extends TSchema = TSchema> {
     }
     return checked(value);
   }
+}
+
+export type JsonRecordMutator<T> = (current: T | undefined) => T | null | undefined;
+
+export interface JsonRecordUpdateResult<T> {
+  readonly record: T | undefined;
+  readonly changed: boolean;
 }
 
 export interface JsonRecordStoreOptions<T> {
@@ -134,20 +196,81 @@ export class JsonRecordStore<T> {
   }
 
   async save(record: T): Promise<void> {
-    await writeFileAtomic(
-      this.getFilePath(this.options.keyOf(record)),
-      `${JSON.stringify(record, null, 2)}\n`,
-      { ...this.options.writeOptions },
-    );
+    const path = this.getFilePath(this.options.keyOf(record));
+    await withPathLock(path, async () => {
+      await writeFileAtomic(path, `${JSON.stringify(record, null, 2)}\n`, {
+        ...this.options.writeOptions,
+      });
+    });
+  }
+
+  /**
+   * Why: Applies a read-modify-write against the latest stored record so one
+   * writer cannot silently drop fields another writer just changed. Returning
+   * `undefined` leaves the record untouched; returning `null` deletes it.
+   */
+  async update(
+    key: string,
+    mutate: JsonRecordMutator<T>,
+    options: { readonly maxAttempts?: number } = {},
+  ): Promise<JsonRecordUpdateResult<T>> {
+    const path = this.getFilePath(key);
+    const maxAttempts = options.maxAttempts ?? DEFAULT_UPDATE_ATTEMPTS;
+    return withPathLock(path, async () => {
+      for (let attempt = 1; ; attempt += 1) {
+        const { raw, record } = await this.readForUpdate(path);
+        const next = mutate(record);
+        if (next === undefined) return { record, changed: false };
+        if (next === null) {
+          if (record === undefined) return { record: undefined, changed: false };
+          if ((await readRawIfExists(path)) !== raw) {
+            if (attempt >= maxAttempts) throw new RecordConflictError(path, maxAttempts);
+            continue;
+          }
+          try {
+            await rm(path);
+          } catch (error) {
+            if (!isFileNotFound(error)) throw error;
+          }
+          return { record: undefined, changed: true };
+        }
+        const content = `${JSON.stringify(next, null, 2)}\n`;
+        if ((await readRawIfExists(path)) !== raw) {
+          if (attempt >= maxAttempts) throw new RecordConflictError(path, maxAttempts);
+          continue;
+        }
+        await writeFileAtomic(path, content, { ...this.options.writeOptions });
+        return { record: next, changed: true };
+      }
+    });
   }
 
   async delete(key: string): Promise<boolean> {
+    const path = this.getFilePath(key);
+    return withPathLock(path, async () => {
+      try {
+        await rm(path);
+        return true;
+      } catch (error) {
+        if (isFileNotFound(error)) return false;
+        throw error;
+      }
+    });
+  }
+
+  private async readForUpdate(
+    path: string,
+  ): Promise<{ raw: string | undefined; record: T | undefined }> {
+    const raw = await readRawIfExists(path);
+    if (raw === undefined) return { raw: undefined, record: undefined };
     try {
-      await rm(this.getFilePath(key));
-      return true;
-    } catch (error) {
-      if (isFileNotFound(error)) return false;
-      throw error;
+      return { raw, record: this.options.parse(parseJson(raw)) };
+    } catch {
+      await quarantineFile(path);
+      if ((await readRawIfExists(path)) !== undefined) {
+        throw new Error(`Failed to read a corrupt record: ${path}`);
+      }
+      return { raw: undefined, record: undefined };
     }
   }
 

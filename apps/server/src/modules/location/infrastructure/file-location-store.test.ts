@@ -28,7 +28,7 @@ test("round-trips location fixes across restarts", async () => {
   const store = new FileLocationStore(path);
 
   assert.deepEqual(await store.load(), []);
-  await store.save(fixes);
+  await store.update(() => fixes);
 
   const restarted = new FileLocationStore(path);
   assert.deepEqual(await restarted.load(), fixes);
@@ -98,5 +98,27 @@ test("persists the coordinator's trimmed trail across restarts", async () => {
   assert.deepEqual(
     (await restarted.recent()).map((fix) => fix.latitude),
     [37, 38, 39],
+  );
+});
+
+test("merges concurrent coordinator writes against the latest stored trail", async () => {
+  await using temp = await createTempDir("klein-location-store-");
+  const path = `${temp.path}/fixes.json`;
+  let now = Date.parse("2026-06-01T12:00:00.000Z");
+  const first = new LocationCoordinator(new FileLocationStore(path), { now: () => now });
+  const second = new LocationCoordinator(new FileLocationStore(path), { now: () => now });
+  await first.load();
+  await second.load();
+
+  now += 1_000;
+  await Promise.all([
+    first.record({ latitude: 35.1, longitude: 139.1 }),
+    second.record({ latitude: 35.2, longitude: 139.2 }),
+  ]);
+
+  const reloaded = new FileLocationStore(path);
+  assert.deepEqual(
+    (await reloaded.load()).map((fix) => fix.latitude).toSorted((a, b) => a - b),
+    [35.1, 35.2],
   );
 });

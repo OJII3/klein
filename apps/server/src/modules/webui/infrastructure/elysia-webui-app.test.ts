@@ -332,13 +332,19 @@ test("serves health, logs, Pi sessions, and scoped memory through Elysia", async
   assert.equal(missingUserMemory.status, 404);
 
   const deletedUserMemory = await app.handle(
-    new Request("http://localhost/api/memory/user/123", { method: "DELETE" }),
+    new Request("http://localhost/api/memory/user/123", {
+      method: "DELETE",
+      headers: { origin: "http://localhost" },
+    }),
   );
   assert.equal(deletedUserMemory.status, 200);
   assert.deepEqual(await readJson(deletedUserMemory), { deleted: true });
 
   const missingDeletedUserMemory = await app.handle(
-    new Request("http://localhost/api/memory/user/999", { method: "DELETE" }),
+    new Request("http://localhost/api/memory/user/999", {
+      method: "DELETE",
+      headers: { origin: "http://localhost" },
+    }),
   );
   assert.equal(missingDeletedUserMemory.status, 404);
 
@@ -353,7 +359,7 @@ test("serves health, logs, Pi sessions, and scoped memory through Elysia", async
   const savedMemory = await app.handle(
     new Request("http://localhost/api/memory/guild/guild-a/file", {
       method: "PUT",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", origin: "http://localhost" },
       body: JSON.stringify({
         content: "# MEMORY.md\n\n## Facts\n\n- 更新後の事実\n",
         scope: { type: "guild" },
@@ -366,7 +372,7 @@ test("serves health, logs, Pi sessions, and scoped memory through Elysia", async
   const deletedMemory = await app.handle(
     new Request("http://localhost/api/memory/guild/guild-a/file", {
       method: "DELETE",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", origin: "http://localhost" },
       body: JSON.stringify({ scope: { type: "guild" } }),
     }),
   );
@@ -382,7 +388,10 @@ test("serves health, logs, Pi sessions, and scoped memory through Elysia", async
   assert.equal(invalidUserMemory.status, 422);
 
   const invalidDeletedUserMemory = await app.handle(
-    new Request("http://localhost/api/memory/user/not-a-snowflake", { method: "DELETE" }),
+    new Request("http://localhost/api/memory/user/not-a-snowflake", {
+      method: "DELETE",
+      headers: { origin: "http://localhost" },
+    }),
   );
   assert.equal(invalidDeletedUserMemory.status, 422);
 

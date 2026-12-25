@@ -12,6 +12,11 @@ import type {
   ScheduledTaskAccessScope,
 } from "@modules/scheduling/domain/scheduled-task";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
+import {
+  getScheduledTask,
+  mutateScheduledTask,
+  scheduledTaskScope,
+} from "@modules/scheduling/ports/scheduled-task-store-operations";
 import { PUBLIC_ACCESS_SCOPE, type AccessScope } from "@shared/kernel/access";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
@@ -30,6 +35,7 @@ export interface ScheduledTaskDeliveryCoordinatorDependencies {
     readonly event: AgentEvent;
     readonly conversationKey: DiscordConversationKey;
     readonly accessScope: AccessScope;
+    readonly ownerFeaturesAllowed: boolean;
   }) => Promise<boolean>;
   readonly logger: Logger;
   readonly operatingState: Pick<DiscordOperatingStatus, "isActive">;
@@ -101,10 +107,8 @@ export class ScheduledTaskDeliveryCoordinator {
   private async processTask(task: ScheduledTask, now: number): Promise<void> {
     const store = this.dependencies.scheduledTaskStore;
     if (!store || !this.dependencies.operatingState.isActive()) return;
-    const current = (await store.listForScope(task.kind, task.channelId, task.accessScope)).find(
-      (candidate) => candidate.id === task.id && candidate.nextRunAt === task.nextRunAt,
-    );
-    if (!current) return;
+    const current = await getScheduledTask(store, scheduledTaskScope(task), task.id);
+    if (!current || current.nextRunAt !== task.nextRunAt) return;
     if (current.kind === "watch" && !current.enabled) return;
     if (!(await this.isTaskAllowed(current))) {
       await this.skipTask(current, now);
@@ -148,9 +152,9 @@ export class ScheduledTaskDeliveryCoordinator {
     if (!store) return;
     const nextRunAt = getNextRunAt(task.schedule, now);
     if (nextRunAt) {
-      if (await this.taskStillExists(task)) {
-        await store.update({ ...task, nextRunAt });
-      }
+      await mutateScheduledTask(store, scheduledTaskScope(task), task.id, (current) =>
+        current.nextRunAt === task.nextRunAt ? { ...current, nextRunAt } : undefined,
+      );
       return;
     }
     this.skippedTasks.add(taskKey(task));
@@ -166,8 +170,7 @@ export class ScheduledTaskDeliveryCoordinator {
   private async taskStillExists(task: ScheduledTask): Promise<boolean> {
     const store = this.dependencies.scheduledTaskStore;
     if (!store) return false;
-    const tasks = await store.listForScope(task.kind, task.channelId, task.accessScope);
-    return tasks.some((current) => current.id === task.id);
+    return (await getScheduledTask(store, scheduledTaskScope(task), task.id)) !== undefined;
   }
 
   private async isAllowed(task: ScheduledTask): Promise<boolean> {

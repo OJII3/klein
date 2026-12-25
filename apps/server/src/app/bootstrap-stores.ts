@@ -79,7 +79,6 @@ export async function createApplicationStores(dependencies: ApplicationStoreDepe
   };
   const watchCheckRunner = new QuickJsWatchCheckRunner({
     tools: watchToolCatalog.tools,
-    ...(ownerUserId ? { ownerUserId } : {}),
   });
   const discordStores = await createDiscordStores(stateDir);
   const userMemoryDirectory =

@@ -15,6 +15,7 @@ export type AuthPendingLookup =
   | { readonly kind: "missing" };
 
 export type AuthRequestDecision = "confirmed" | "cancelled";
+export type AuthVerificationDecision = "run" | "skip";
 
 /** Why: a confirmation is only meaningful together with its verification, so the
  * two travel as one value and a cancelled request carries none. */
@@ -24,6 +25,7 @@ export type AuthRequestResolution =
 
 export type AuthRequestDecisionOutcome =
   | AuthRequestResolution
+  | { readonly kind: "verification-required"; readonly request: AuthRequest }
   | { readonly kind: "expired" }
   | { readonly kind: "missing" }
   | { readonly kind: "forbidden" };
@@ -38,6 +40,11 @@ export interface AuthRequestLifecycle {
     requestId: string,
     userId: string,
     decision: AuthRequestDecision,
+  ): Promise<AuthRequestDecisionOutcome>;
+  decideVerification(
+    requestId: string,
+    userId: string,
+    decision: AuthVerificationDecision,
   ): Promise<AuthRequestDecisionOutcome>;
 }
 

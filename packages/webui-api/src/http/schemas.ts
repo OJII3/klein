@@ -5,6 +5,7 @@ export const WebUiErrorCodeSchema = t.Union([
   t.Literal("validation_failed"),
   t.Literal("invalid_body"),
   t.Literal("unauthorized"),
+  t.Literal("forbidden"),
   t.Literal("not_found"),
   t.Literal("method_not_allowed"),
   t.Literal("internal_error"),

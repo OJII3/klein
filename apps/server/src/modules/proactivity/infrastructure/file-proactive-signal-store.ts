@@ -3,7 +3,10 @@ import { JsonRecordStore } from "@shared/io/json-file-store";
 
 import type { ProactiveDeliveryMode } from "../domain/proactive-preference";
 import { parseProactiveSignal, type ProactiveSignal } from "../domain/proactive-signal";
-import type { ProactiveSignalStore } from "../ports/proactive-signal-store";
+import type {
+  ProactiveSignalMutation,
+  ProactiveSignalStore,
+} from "../ports/proactive-signal-store";
 
 export class FileProactiveSignalStore implements ProactiveSignalStore {
   private readonly records: JsonRecordStore<ProactiveSignal>;
@@ -20,8 +23,11 @@ export class FileProactiveSignalStore implements ProactiveSignalStore {
     await this.records.save(signal);
   }
 
-  async update(signal: ProactiveSignal): Promise<void> {
-    await this.records.save(signal);
+  async mutate(id: string, mutate: ProactiveSignalMutation): Promise<ProactiveSignal | undefined> {
+    const result = await this.records.update(id, (current) =>
+      current === undefined ? undefined : mutate(current),
+    );
+    return result.changed ? result.record : undefined;
   }
 
   async get(id: string): Promise<ProactiveSignal | undefined> {

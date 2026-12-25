@@ -80,6 +80,21 @@ test("keeps the first speaker block within 2,000 characters for a very large mem
   assert.ok(block.length <= 2_000, `block was ${block.length} characters`);
 });
 
+test("omits the full-read hint in the first speaker block when disabled", () => {
+  const history = Array.from(
+    { length: 100 },
+    (_, index) => `- 2026-01-01: history entry ${String(index + 1).padStart(3, "0")}`,
+  ).join("\n");
+  const memory = createMemory({ history });
+
+  const publicContext = renderFirstSpeakerUserMemory(identity, memory, { fullReadHint: false });
+  const ownerContext = renderFirstSpeakerUserMemory(identity, memory, { fullReadHint: true });
+
+  assert.match(publicContext, /earlier entries omitted/u);
+  assert.doesNotMatch(publicContext, /user_memory_get/u);
+  assert.match(ownerContext, /user_memory_get/u);
+});
+
 test("keeps the newest history entries and reports how many were omitted", () => {
   const history = Array.from(
     { length: 50 },

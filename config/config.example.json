@@ -3,6 +3,7 @@
   "version": 1,
   "profile": "klein",
   "owner": {
+    "email": "owner@example.com",
     "discord": {
       "userId": "456789012345678901"
     }
@@ -135,8 +136,11 @@
       "enabled": false,
       "host": "127.0.0.1",
       "port": 4310,
+      "allowedHosts": ["klein.example.com"],
       "cloudflared": {
-        "enabled": false
+        "enabled": false,
+        "teamDomain": "myteam.cloudflareaccess.com",
+        "audience": "replace-with-your-cloudflare-access-audience"
       }
     },
     "tts": {

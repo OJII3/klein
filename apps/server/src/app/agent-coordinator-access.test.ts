@@ -179,6 +179,7 @@ test("admits a bystander into the owner session without owner-only context", asy
     assert.deepEqual(proactiveChannels, []);
     assert.equal(memoryReads, 0);
     assert.deepEqual(harness.createdSessionKeys, ["discord-channel:channel-a:owner:owner-123"]);
+    assert.deepEqual(harness.ownerFeaturesAllowed, [false]);
     const turn = harness.prompts.get("channel-a:owner:owner-123")?.[0];
     assert.ok(turn);
     assert.match(eventText(turn.event), /someone other than your owner/u);

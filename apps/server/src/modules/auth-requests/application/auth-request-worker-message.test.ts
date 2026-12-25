@@ -57,6 +57,15 @@ test("says nothing was checked when no verify command was configured", () => {
   assert.doesNotMatch(message, /succeeds now/u);
 });
 
+test("says nothing was checked when the user declined the verification command", () => {
+  const message = formatConfirmedAuthRequest(request, { kind: "declined" });
+
+  assert.match(message, /marked done by the user/u);
+  assert.match(message, /declined to run `gh auth status`/u);
+  assert.match(message, /nothing was checked/u);
+  assert.match(message, /read-only command/u);
+});
+
 test("says verification could not run and asks for a real check", () => {
   const unavailable: AuthVerification = {
     kind: "unavailable",

@@ -25,6 +25,7 @@ const request: SecretRequest = {
   label: "GitHub",
   reason: "Issueを確認するため",
   fields: [{ key: "token", label: "トークン", env: "GH_TOKEN" }],
+  allowedCommands: ["gh auth status"],
   createdAt: "2026-11-22T00:00:00.000Z",
   expiresAt: "2026-11-22T00:15:00.000Z",
   dmChannelId: "dm-channel",
@@ -40,12 +41,14 @@ const draft: SecretRequestDraft = {
   label: "GitHub",
   reason: "Issueを確認するため",
   fields: [{ key: "token", label: "トークン", env: "GH_TOKEN" }],
+  allowedCommands: ["gh auth status"],
 };
 
 const secret: SecretSummary = {
   service: "github",
   label: "GitHub",
   fields: [{ key: "token", label: "トークン", env: "GH_TOKEN" }],
+  allowedCommands: ["gh auth status"],
   updatedAt: "2026-11-22T00:00:00.000Z",
 };
 
@@ -172,6 +175,8 @@ test("sends a Components v2 direct message and remembers it", async () => {
   assert.match(serialized, new RegExp(`"flags":${MessageFlags.IsComponentsV2}`, "u"));
   assert.match(serialized, /シークレットの入力/u);
   assert.match(serialized, /GH_TOKEN/u);
+  assert.match(serialized, /gh auth status/u);
+  assert.match(serialized, /上記のコマンドでのみ/u);
   assert.match(serialized, /klein-secret:input:request-1/u);
   assert.match(serialized, /klein-secret:cancel:request-1/u);
   assert.deepEqual(harness.attached, [

@@ -34,6 +34,7 @@ class MemorySecretStore implements SecretStore {
       service: input.service,
       label: input.label,
       fields: input.fields,
+      allowedCommands: input.allowedCommands,
       updatedAt: input.updatedAt,
     };
   }
@@ -60,6 +61,7 @@ const draft = {
   label: "GitHub",
   reason: "Issueを確認するため",
   fields: [{ key: "token", label: "トークン", env: "GH_TOKEN" }],
+  allowedCommands: ["gh auth status"],
 };
 
 function createHarness(
@@ -103,6 +105,7 @@ test("requests once and saves submitted values for the linked user", async () =>
         service: "github",
         label: "GitHub",
         fields: [{ key: "token", label: "トークン", env: "GH_TOKEN" }],
+        allowedCommands: ["gh auth status"],
         values: { token: "secret-token" },
         updatedAt: "2026-11-22T00:00:00.000Z",
       },
@@ -120,7 +123,7 @@ test("routes site login fields to the login intake instead of the shell secret s
     readonly updatedAt: string;
   }[] = [];
   const siteLogin: SecretSiteLoginIntake = {
-    claims: (request) => request.fields.some((field) => field.key === "loginUrl"),
+    claims: (fields) => fields.some((field) => field.key === "loginUrl"),
     async save(request, values, updatedAt) {
       captured.push({
         userId: request.userId,
@@ -197,6 +200,32 @@ test("keeps the request when the login intake rejects invalid fields", async () 
   assert.deepEqual(harness.resolved, []);
 });
 
+test("requires an approved command scope for shell secrets but not for site logins", async () => {
+  const harness = createHarness();
+  const missing = await harness.service.createPending({ ...draft, allowedCommands: [] });
+  assert.deepEqual(missing, {
+    kind: "invalid",
+    message: "At least one allowed command is required.",
+  });
+
+  const siteLogin = createHarness(undefined, {
+    claims: (fields) => fields.some((field) => field.key === "loginUrl"),
+    async save() {
+      return true;
+    },
+  });
+  const requested = await siteLogin.service.createPending({
+    ...draft,
+    allowedCommands: [],
+    fields: [
+      { key: "loginUrl", label: "Login URL" },
+      { key: "username", label: "Username" },
+      { key: "password", label: "Password" },
+    ],
+  });
+  assert.equal(requested.kind, "requested");
+});
+
 test("allows different workers to request the same service", async () => {
   const harness = createHarness();
   const first = await harness.service.createPending(draft);
@@ -213,6 +242,68 @@ test("allows different workers to request the same service", async () => {
   }
   assert.notEqual(first.request.requestId, second.request.requestId);
   assert.equal(harness.requests.list().length, 2);
+});
+
+test("replaces a pending request when the requested command scope changes", async () => {
+  const harness = createHarness();
+  const first = await harness.service.createPending(draft);
+  if (first.kind !== "requested") assert.fail("expected a requested outcome");
+
+  const updated = await harness.service.createPending({
+    ...draft,
+    allowedCommands: ["gh auth status", "gh api"],
+  });
+  assert.equal(updated.kind, "requested");
+  if (updated.kind !== "requested") assert.fail("expected a requested outcome");
+  assert.notEqual(updated.request.requestId, first.request.requestId);
+  assert.deepEqual(updated.request.allowedCommands, ["gh auth status", "gh api"]);
+  assert.deepEqual(
+    harness.requests.list().map((request) => request.requestId),
+    [updated.request.requestId],
+  );
+});
+
+test("drops legacy pending requests that cannot be completed without an approved scope", async () => {
+  const siteLogin: SecretSiteLoginIntake = {
+    claims: (fields) => fields.some((field) => field.key === "loginUrl"),
+    async save() {
+      return true;
+    },
+  };
+  const harness = createHarness(undefined, siteLogin);
+  const legacyShell: SecretRequest = {
+    requestId: "legacy-shell",
+    userId: "123",
+    channelId: "channel-1",
+    accessScope: "user:123",
+    workerId: "worker-1",
+    service: "github",
+    label: "GitHub",
+    reason: "legacy",
+    fields: [{ key: "token", label: "トークン" }],
+    allowedCommands: [],
+    createdAt: "2026-11-21T23:00:00.000Z",
+    expiresAt: "2026-11-22T00:15:00.000Z",
+  };
+  const legacyLogin: SecretRequest = {
+    ...legacyShell,
+    requestId: "legacy-login",
+    service: "example",
+    fields: [
+      { key: "loginUrl", label: "Login URL" },
+      { key: "username", label: "Username" },
+      { key: "password", label: "Password" },
+    ],
+  };
+  await harness.requests.save(legacyShell);
+  await harness.requests.save(legacyLogin);
+
+  await harness.service.load();
+
+  assert.deepEqual(
+    harness.requests.list().map((request) => request.requestId),
+    ["legacy-login"],
+  );
 });
 
 test("allows only the requested user to complete or cancel", async () => {

@@ -54,21 +54,30 @@ function createHarness(
     lookup?: AuthPendingLookup;
     decision?: AuthRequestDecisionOutcome;
     decisionError?: Error;
+    verificationDecision?: AuthRequestDecisionOutcome;
+    verificationError?: Error;
     onDecide?: () => Promise<void>;
+    request?: AuthRequest;
   } = {},
 ) {
   const sent: { userId: string; payload: unknown }[] = [];
   const attached: { requestId: string; dmChannelId: string; dmMessageId: string }[] = [];
   const abandoned: string[] = [];
   const decided: { requestId: string; userId: string; decision: AuthRequestDecision }[] = [];
+  const verificationDecided: {
+    requestId: string;
+    userId: string;
+    decision: "run" | "skip";
+  }[] = [];
   const edits: unknown[] = [];
+  const activeRequest = options.request ?? request;
 
   const service: AuthRequestLifecycle = {
     async createPending() {
-      return options.creation ?? { kind: "requested", request };
+      return options.creation ?? { kind: "requested", request: activeRequest };
     },
     async lookupPending() {
-      return options.lookup ?? { kind: "pending", request };
+      return options.lookup ?? { kind: "pending", request: activeRequest };
     },
     async attachMessage(requestId, dmChannelId, dmMessageId) {
       attached.push({ requestId, dmChannelId, dmMessageId });
@@ -85,6 +94,17 @@ function createHarness(
         (decision === "confirmed"
           ? { kind: "confirmed", verification: { kind: "not-configured" } }
           : { kind: "cancelled" })
+      );
+    },
+    async decideVerification(requestId, userId, decision) {
+      verificationDecided.push({ requestId, userId, decision });
+      await options.onDecide?.();
+      if (options.verificationError) throw options.verificationError;
+      return (
+        options.verificationDecision ??
+        (decision === "run"
+          ? { kind: "confirmed", verification: { kind: "verified", output: "ok" } }
+          : { kind: "confirmed", verification: { kind: "declined" } })
       );
     },
   };
@@ -124,6 +144,7 @@ function createHarness(
     attached,
     abandoned,
     decided,
+    verificationDecided,
     edits,
   };
 }
@@ -346,6 +367,68 @@ test("reports the login as verified when the verification command succeeds", asy
   assert.equal(containerAccent(editReplies[0]), 0x57f287);
   assert.equal(containerAccent(edits[0]), 0x57f287);
   assert.doesNotMatch(JSON.stringify([editReplies, edits]), /octocat/u);
+});
+
+test("shows the verification command in the request and asks for explicit approval after 完了", async () => {
+  const withVerify: AuthRequest = { ...request, verify: "gh auth status" };
+  const { requester, sent, edits } = createHarness({
+    request: withVerify,
+    decision: { kind: "verification-required", request: withVerify },
+  });
+
+  await requester.requestAuth(draft);
+  assert.match(messageText(sent[0]?.payload), /gh auth status/u);
+  assert.match(messageText(sent[0]?.payload), /改めて確認します/u);
+
+  const { interaction, editReplies } = createInteraction();
+  assert.equal(await requester.handleButton(interaction), true);
+  assert.match(JSON.stringify(editReplies), /DMで確認コマンドを実行するか選んでください/u);
+  assert.match(messageText(edits.at(-1)), /gh auth status/u);
+  assert.match(messageText(edits.at(-1)), /Klein の worker のシェル/u);
+  assert.deepEqual(
+    buttons(edits.at(-1))
+      .map((button) => button.label)
+      .filter((label) => label !== undefined),
+    ["実行する", "実行しない"],
+  );
+  assert.ok(
+    buttons(edits.at(-1)).some((button) => button.custom_id === "klein-auth:verify:request-1"),
+  );
+  assert.ok(
+    buttons(edits.at(-1)).some((button) => button.custom_id === "klein-auth:skip:request-1"),
+  );
+});
+
+test("runs verification only after the user presses the approval button", async () => {
+  const withVerify: AuthRequest = { ...request, verify: "gh auth status" };
+  const { requester, verificationDecided, edits } = createHarness({ request: withVerify });
+  const { interaction, editReplies } = createInteraction({
+    customId: "klein-auth:verify:request-1",
+  });
+
+  assert.equal(await requester.handleButton(interaction), true);
+
+  assert.deepEqual(verificationDecided, [
+    { requestId: "request-1", userId: "123", decision: "run" },
+  ]);
+  assert.match(JSON.stringify(editReplies), /認証を確認しました/u);
+  assert.match(JSON.stringify(edits), /認証を確認しました/u);
+});
+
+test("records a declined verification when the user presses 実行しない", async () => {
+  const withVerify: AuthRequest = { ...request, verify: "gh auth status" };
+  const { requester, verificationDecided, edits } = createHarness({ request: withVerify });
+  const { interaction, editReplies } = createInteraction({
+    customId: "klein-auth:skip:request-1",
+  });
+
+  assert.equal(await requester.handleButton(interaction), true);
+
+  assert.deepEqual(verificationDecided, [
+    { requestId: "request-1", userId: "123", decision: "skip" },
+  ]);
+  assert.match(JSON.stringify(editReplies), /確認コマンドは実行していません/u);
+  assert.match(JSON.stringify(edits), /確認コマンドは実行していない/u);
 });
 
 test("says the completion is unconfirmed when the verification command fails", async () => {

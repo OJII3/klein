@@ -3,6 +3,7 @@ import { link, mkdir, readdir, rename, stat, unlink, writeFile } from "node:fs/p
 import { dirname, resolve } from "node:path";
 
 import type { AgentEvent, AgentEventContent } from "@shared/contracts/agent-event";
+import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
 import type {
   DiscordImageAttachment,
   DiscordMessage,
@@ -24,10 +25,36 @@ export type InboxItemStatus = "pending" | "claimed" | "done" | "interrupted" | "
 
 export type InboxItemOutcome = "done" | "interrupted" | "failed";
 
+export const MAX_INBOX_ATTEMPTS = 3;
+
+/**
+ * Why: a failed or interrupted inbox item at the attempt limit can never be retried,
+ * so producers must stop advancing their own state instead of treating it as delivered.
+ */
+export class TerminalInboxEventError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TerminalInboxEventError";
+  }
+}
+
+export function isTerminalInboxEventError(error: unknown): error is TerminalInboxEventError {
+  return error instanceof TerminalInboxEventError;
+}
+
+export type InboxEventCompletion =
+  | { readonly kind: "worker-result"; readonly workerId: string }
+  | {
+      readonly kind: "initiative-result";
+      readonly goalId: string;
+      readonly signal: ProactiveSignal;
+    };
+
 interface InboxItemBase {
   readonly id: string;
   readonly conversationKey: DiscordConversationKey;
   readonly accessScope?: AccessScope;
+  readonly ownerFeaturesAllowed?: boolean;
   readonly enqueuedAt: string;
   readonly status: InboxItemStatus;
   readonly attempts: number;
@@ -40,20 +67,30 @@ interface NewInboxItemBase {
   readonly id: string;
   readonly conversationKey: DiscordConversationKey;
   readonly accessScope?: AccessScope;
+  readonly ownerFeaturesAllowed?: boolean;
   readonly enqueuedAt: string;
 }
 
 export type InboxItem =
   | (InboxItemBase & { readonly kind: "discord.message"; readonly message: DiscordMessage })
-  | (InboxItemBase & { readonly kind: "agent.event"; readonly event: AgentEvent });
+  | (InboxItemBase & {
+      readonly kind: "agent.event";
+      readonly event: AgentEvent;
+      readonly completion?: InboxEventCompletion;
+    });
 
 export type NewInboxItem =
   | (NewInboxItemBase & { readonly kind: "discord.message"; readonly message: DiscordMessage })
-  | (NewInboxItemBase & { readonly kind: "agent.event"; readonly event: AgentEvent });
+  | (NewInboxItemBase & {
+      readonly kind: "agent.event";
+      readonly event: AgentEvent;
+      readonly completion?: InboxEventCompletion;
+    });
 
 export interface ConversationInboxStore {
   enqueue(item: NewInboxItem): Promise<boolean>;
   claimNext(conversationKey: DiscordConversationKey): Promise<InboxItem | undefined>;
+  getItem(conversationKey: DiscordConversationKey, id: string): Promise<InboxItem | undefined>;
   finish(item: InboxItem, outcome: InboxItemOutcome, error?: string): Promise<void>;
   recoverClaims(): Promise<number>;
   listPendingConversations(): Promise<readonly DiscordConversationKey[]>;
@@ -92,13 +129,24 @@ export class ConversationInbox implements ConversationInboxStore {
     const pendingPath = this.getStatusItemPath(item.conversationKey, item.id, "pending");
     if (
       (await pathExists(pendingPath)) ||
-      (await pathExists(this.getStatusItemPath(item.conversationKey, item.id, "claimed"))) ||
-      (await pathExists(this.getStatusItemPath(item.conversationKey, item.id, "completed")))
+      (await pathExists(this.getStatusItemPath(item.conversationKey, item.id, "claimed")))
     ) {
       return false;
     }
+    const completedPath = this.getStatusItemPath(item.conversationKey, item.id, "completed");
+    let inheritedAttempts = 0;
+    if (await pathExists(completedPath)) {
+      const existing = await this.readItem(completedPath);
+      // Why: A failed or interrupted attempt never completed its turn, so a producer retry may try again while carrying attempts forward.
+      if (existing?.status !== "failed" && existing?.status !== "interrupted") return false;
+      if (existing.attempts >= MAX_INBOX_ATTEMPTS) return false;
+      inheritedAttempts = existing.attempts;
+      await unlink(completedPath).catch((error: unknown) => {
+        if (!isFileNotFound(error)) throw error;
+      });
+    }
 
-    const pending: InboxItem = { ...item, status: "pending", attempts: 0 };
+    const pending: InboxItem = { ...item, status: "pending", attempts: inheritedAttempts };
     const temporaryPath = this.getTemporaryPath(pendingPath);
     await mkdir(dirname(pendingPath), { recursive: true });
     await writeFile(temporaryPath, serializeItem(pending), "utf8");
@@ -147,6 +195,18 @@ export class ConversationInbox implements ConversationInboxStore {
         throw error;
       }
       return claimed;
+    }
+    return undefined;
+  }
+
+  async getItem(
+    conversationKey: DiscordConversationKey,
+    id: string,
+  ): Promise<InboxItem | undefined> {
+    await this.migrateLegacyConversation(conversationKey);
+    for (const directory of ["pending", "claimed", "completed"] as const) {
+      const path = this.getStatusItemPath(conversationKey, id, directory);
+      if (await pathExists(path)) return this.readItem(path);
     }
     return undefined;
   }
@@ -463,8 +523,47 @@ function isInboxItem(value: unknown): value is InboxItem {
   if (!isRecord(value)) return false;
   if (!hasInboxItemFields(value)) return false;
   if (value.kind === "discord.message") return isDiscordMessage(value.message);
-  if (value.kind === "agent.event") return isAgentEvent(value.event);
+  if (value.kind === "agent.event") {
+    return (
+      isAgentEvent(value.event) &&
+      (value.completion === undefined || isInboxEventCompletion(value.completion))
+    );
+  }
   return false;
+}
+
+function isInboxEventCompletion(value: unknown): value is InboxEventCompletion {
+  if (!isRecord(value)) return false;
+  if (value.kind === "worker-result") {
+    return typeof value.workerId === "string" && value.workerId.length > 0;
+  }
+  if (value.kind === "initiative-result") {
+    if (typeof value.goalId !== "string" || value.goalId.length === 0) return false;
+    return isInboxInitiativeSignal(value.signal);
+  }
+  return false;
+}
+
+function isInboxInitiativeSignal(value: unknown): value is ProactiveSignal {
+  return (
+    isRecord(value) &&
+    value.version === 1 &&
+    typeof value.id === "string" &&
+    value.id.length > 0 &&
+    typeof value.channelId === "string" &&
+    value.channelId.length > 0 &&
+    parseAccessScope(value.accessScope) !== undefined &&
+    (value.audience === "owner" || value.audience === "public") &&
+    isRecord(value.source) &&
+    typeof value.source.kind === "string" &&
+    typeof value.topic === "string" &&
+    typeof value.title === "string" &&
+    typeof value.summary === "string" &&
+    typeof value.urgency === "string" &&
+    typeof value.dedupeKey === "string" &&
+    typeof value.observedAt === "string" &&
+    typeof value.status === "string"
+  );
 }
 
 function hasInboxItemFields(value: Record<string, unknown>): boolean {
@@ -473,6 +572,7 @@ function hasInboxItemFields(value: Record<string, unknown>): boolean {
     value.id.length > 0 &&
     isDiscordConversationKey(value.conversationKey) &&
     (value.accessScope === undefined || parseAccessScope(value.accessScope) !== undefined) &&
+    (value.ownerFeaturesAllowed === undefined || typeof value.ownerFeaturesAllowed === "boolean") &&
     typeof value.enqueuedAt === "string" &&
     value.enqueuedAt.length > 0 &&
     isInboxItemStatus(value.status) &&

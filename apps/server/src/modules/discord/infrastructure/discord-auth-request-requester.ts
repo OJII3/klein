@@ -21,7 +21,7 @@ import {
 
 const AUTH_BUTTON_PREFIX = "klein-auth";
 
-type AuthButtonAction = "done" | "cancel";
+type AuthButtonAction = "done" | "cancel" | "verify" | "skip";
 
 export interface DiscordAuthButtonInteraction {
   readonly customId: string;
@@ -101,16 +101,22 @@ export class DiscordAuthRequestRequester implements AuthRequestIntake {
       return true;
     }
 
-    const decision = parsed.action === "done" ? "confirmed" : "cancelled";
     const acknowledged =
-      decision === "confirmed" ? await this.acknowledge(interaction, parsed.requestId) : false;
+      parsed.action === "cancel" ? false : await this.acknowledge(interaction, parsed.requestId);
     let outcome: AuthRequestDecisionOutcome;
     try {
-      outcome = await this.dependencies.service.decide(
-        parsed.requestId,
-        interaction.user.id,
-        decision,
-      );
+      outcome =
+        parsed.action === "verify" || parsed.action === "skip"
+          ? await this.dependencies.service.decideVerification(
+              parsed.requestId,
+              interaction.user.id,
+              parsed.action === "verify" ? "run" : "skip",
+            )
+          : await this.dependencies.service.decide(
+              parsed.requestId,
+              interaction.user.id,
+              parsed.action === "done" ? "confirmed" : "cancelled",
+            );
     } catch (error) {
       this.dependencies.logger?.error(
         { err: error, event: "auth_request_decide_failed", requestId: parsed.requestId },
@@ -126,6 +132,18 @@ export class DiscordAuthRequestRequester implements AuthRequestIntake {
     }
 
     switch (outcome.kind) {
+      case "verification-required":
+        await this.respond(
+          interaction,
+          acknowledged,
+          "完了を受け付けました。DMで確認コマンドを実行するか選んでください。",
+          "neutral",
+        );
+        await this.updateDirectMessagePayload(
+          lookup.request,
+          createVerificationApprovalMessage(lookup.request),
+        );
+        return true;
       case "confirmed": {
         // Why: 完了 only proves the button press, so the wording follows the verification result.
         const wording = confirmedWording(outcome.verification);
@@ -245,13 +263,20 @@ export class DiscordAuthRequestRequester implements AuthRequestIntake {
     text: string,
     tone: DiscordMessageTone,
   ): Promise<void> {
+    await this.updateDirectMessagePayload(request, createTextContainerMessage(text, tone));
+  }
+
+  private async updateDirectMessagePayload(
+    request: AuthRequest,
+    payload: DiscordContainerMessage,
+  ): Promise<void> {
     if (!request.dmChannelId || !request.dmMessageId) return;
     try {
       const channel = await this.dependencies.client.channels.fetch(request.dmChannelId);
       if (!isFetchableMessageChannel(channel)) return;
       const message = await channel.messages.fetch(request.dmMessageId);
       if (!isEditableMessage(message)) return;
-      await message.edit(createTextContainerMessage(text, tone));
+      await message.edit(payload);
     } catch (error) {
       this.dependencies.logger?.warn(
         {
@@ -277,6 +302,13 @@ function createRequestMessage(request: AuthRequest): DiscordContainerMessage {
     ...(request.code === undefined
       ? ["認証ページを開いて、画面の案内に従ってください。"]
       : [`コード: \`${request.code}\``, "認証ページを開いて、このコードを入力してください。"]),
+    ...(request.verify === undefined
+      ? []
+      : [
+          "",
+          `確認コマンド: \`${request.verify}\``,
+          "「完了」を押したあと、このコマンドを実行してよいか改めて確認します。",
+        ]),
     "リンクとコードはこのDMにだけ送っています。他の人には見せないでください。",
     "終わったら「完了」を押してください。",
   ];
@@ -293,6 +325,31 @@ function createRequestMessage(request: AuthRequest): DiscordContainerMessage {
       new ButtonBuilder()
         .setCustomId(createButtonId("cancel", request.requestId))
         .setLabel("キャンセル")
+        .setStyle(ButtonStyle.Secondary),
+    ),
+  );
+  return { components: [container], flags: MessageFlags.IsComponentsV2 };
+}
+
+function createVerificationApprovalMessage(request: AuthRequest): DiscordContainerMessage {
+  const lines = [
+    "### 確認コマンドの実行",
+    `${request.label} の完了を受け付けました。`,
+    "",
+    "次のコマンドを実行して、ログインが使えるか確認しますか？",
+    `\`${request.verify ?? ""}\``,
+    "",
+    "このコマンドは Klein の worker のシェルで実行されます。",
+  ];
+  const container = createTextContainer(lines.join("\n"), "warning").addActionRowComponents(
+    new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId(createButtonId("verify", request.requestId))
+        .setLabel("実行する")
+        .setStyle(ButtonStyle.Primary),
+      new ButtonBuilder()
+        .setCustomId(createButtonId("skip", request.requestId))
+        .setLabel("実行しない")
         .setStyle(ButtonStyle.Secondary),
     ),
   );
@@ -325,6 +382,12 @@ const CONFIRMED_WORDING: Readonly<
     reply: "完了は受け付けましたが、まだ確認できません。",
     tone: "warning",
   },
+  declined: {
+    directMessage:
+      "### 完了しました\n認証の完了を受け付けました。確認コマンドは実行していないため、実際に使えるかはまだ分かりません。",
+    reply: "認証の完了を記録しました。確認コマンドは実行していません。",
+    tone: "neutral",
+  },
   "not-configured": {
     directMessage:
       "### 完了しました\n認証の完了を受け付けました。確認は行っていないため、実際に使えるかはまだ分かりません。",
@@ -348,7 +411,9 @@ function parseButtonId(
 ): { action: AuthButtonAction; requestId: string } | undefined {
   const [prefix, action, ...rest] = customId.split(":");
   if (prefix !== AUTH_BUTTON_PREFIX) return undefined;
-  if (action !== "done" && action !== "cancel") return undefined;
+  if (action !== "done" && action !== "cancel" && action !== "verify" && action !== "skip") {
+    return undefined;
+  }
   const requestId = rest.join(":");
   return requestId.length === 0 ? undefined : { action, requestId };
 }

@@ -215,6 +215,41 @@ test("round-trips an urgent watch priority", async () => {
   assert.deepEqual(await store.listForScope("watch", "channel-a", "owner:123"), [urgentWatch]);
 });
 
+test("round-trips ownerFeaturesAllowed and treats legacy records without it as unset", async () => {
+  await using temp = await createTempDir("klein-schedules-");
+  const directory = temp.path;
+  const store = new FileScheduledTaskStore(directory);
+  const ownerWatch: WatchTask = { ...watch, id: "watch-owner", ownerFeaturesAllowed: true };
+  await store.create(ownerWatch);
+  assert.equal(
+    (await store.listForScope("watch", "channel-a", "owner:123")).find(
+      (task) => task.id === "watch-owner",
+    )?.ownerFeaturesAllowed,
+    true,
+  );
+
+  const { ownerFeaturesAllowed: _ownerFeaturesAllowed, ...legacyWatch } = watch;
+  await writeFile(join(directory, "legacy-flag.json"), JSON.stringify(legacyWatch));
+  assert.equal(
+    (await store.listForScope("watch", "channel-a", "owner:123")).find(
+      (task) => task.id === "watch-1",
+    )?.ownerFeaturesAllowed,
+    undefined,
+  );
+
+  await writeFile(
+    join(directory, "invalid-flag.json"),
+    JSON.stringify({ ...watch, id: "watch-bad", ownerFeaturesAllowed: "yes" }),
+  );
+  assert.equal(
+    (await store.listForScope("watch", "channel-a", "owner:123")).find(
+      (task) => task.id === "watch-bad",
+    ),
+    undefined,
+  );
+  assert.equal((await readdir(join(directory, "corrupt"))).length, 1);
+});
+
 test("treats a watch without priority as normal", async () => {
   await using temp = await createTempDir("klein-schedules-");
   const directory = temp.path;
@@ -274,4 +309,31 @@ test("quarantines invalid watch delivery fields", async () => {
   }
   assert.deepEqual(await store.listForScope("watch", "channel-a", "owner:123"), []);
   assert.equal((await readdir(join(directory, "corrupt"))).length, invalidFields.length);
+});
+
+test("keeps fields written by concurrent mutations", async () => {
+  await using temp = await createTempDir("klein-schedules-");
+  const first = new FileScheduledTaskStore(temp.path);
+  const second = new FileScheduledTaskStore(temp.path);
+  await first.create(watch);
+
+  await Promise.all([
+    first.mutate(watch.id, (current) =>
+      current.kind === "watch"
+        ? { ...current, lastCheckedAt: "2026-10-14T00:05:00.000Z", lastStatus: "ok" }
+        : undefined,
+    ),
+    second.mutate(watch.id, (current) =>
+      current.kind === "watch"
+        ? { ...current, lastDeliveryAt: "2026-10-14T00:05:00.000Z", lastDeliveryStatus: "ok" }
+        : undefined,
+    ),
+  ]);
+
+  const stored = await first.get(watch.id);
+  if (!stored || stored.kind !== "watch") assert.fail("expected a stored watch");
+  assert.equal(stored.lastCheckedAt, "2026-10-14T00:05:00.000Z");
+  assert.equal(stored.lastStatus, "ok");
+  assert.equal(stored.lastDeliveryAt, "2026-10-14T00:05:00.000Z");
+  assert.equal(stored.lastDeliveryStatus, "ok");
 });

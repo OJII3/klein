@@ -86,6 +86,7 @@ export class SharedMemoryCoordinator implements SharedMemoryReader, SharedMemory
   }
 
   enqueue(message: DiscordMessage): void {
+    // Why: A turn that finishes during shutdown can still call enqueue; shutdown waits for turns before dispose, and anything arriving after dispose is dropped instead of throwing from a finally block.
     if (this.disposed) return;
     this.queue.enqueue(message);
   }
@@ -98,6 +99,7 @@ export class SharedMemoryCoordinator implements SharedMemoryReader, SharedMemory
       readonly images?: readonly MemoryRelevanceImage[];
     },
   ): Promise<string | undefined> {
+    // Why: A read after dispose degrades to no memory context rather than rejecting and failing the caller; writes reject because they cannot be persisted.
     if (this.disposed) return undefined;
 
     try {

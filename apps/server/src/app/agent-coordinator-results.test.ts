@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
+import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
+import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
 import type { InitiativeGoalResult } from "@modules/initiative/ports/initiative-operations";
 import type { InitiativeGoal } from "@modules/initiative/domain/initiative-goal";
@@ -12,6 +14,7 @@ import {
   createProactiveStub,
   eventText,
 } from "./agent-coordinator-test-helpers";
+import { MemoryInbox } from "../testing/memory-inbox";
 
 test("delivers a worker result to the conversation agent", async () => {
   const harness = createHarness();
@@ -73,7 +76,7 @@ test("delivers a worker result started from an approved direct message", async (
   }
 });
 
-test("uses the same worker result event id for redelivery of the same result", async () => {
+test("does not prompt twice when the same worker result is redelivered", async () => {
   const harness = createHarness();
   try {
     await harness.agentCoordinator.handleDiscordMessage(
@@ -97,15 +100,22 @@ test("uses the same worker result event id for redelivery of the same result", a
     );
 
     const turns = harness.prompts.get("test-channel") ?? [];
-    assert.equal(turns.length, 4);
-    assert.equal(turns[1]?.event.id, turns[2]?.event.id);
-    assert.notEqual(turns[1]?.event.id, turns[3]?.event.id);
+    assert.equal(turns.length, 3);
+    assert.equal(turns[1]?.event.type, "worker.result");
+    assert.equal(turns[2]?.event.type, "worker.result");
+    assert.notEqual(turns[1]?.event.id, turns[2]?.event.id);
+    const item = harness.inbox.get(
+      { kind: "discord", channelId: "test-channel" },
+      turns[1]?.event.id ?? "",
+    );
+    assert.equal(item?.kind, "agent.event");
+    assert.equal(item?.status, "done");
   } finally {
     await harness.agentCoordinator.dispose();
   }
 });
 
-test("distinguishes worker results with identical text by result id", async () => {
+test("distinguishes worker results with identical text by result id without prompting duplicates", async () => {
   const harness = createHarness();
   try {
     await harness.agentCoordinator.handleDiscordMessage(
@@ -129,9 +139,59 @@ test("distinguishes worker results with identical text by result id", async () =
     );
 
     const turns = harness.prompts.get("test-channel") ?? [];
-    assert.equal(turns.length, 4);
-    assert.equal(turns[1]?.event.id, turns[2]?.event.id);
-    assert.notEqual(turns[1]?.event.id, turns[3]?.event.id);
+    assert.equal(turns.length, 3);
+    assert.equal(turns[1]?.event.id, "worker:worker-1:result-1");
+    assert.equal(turns[2]?.event.id, "worker:worker-1:result-2");
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("does not prompt twice when a persisted worker result is redelivered after restart", async () => {
+  const inbox = new MemoryInbox();
+  const conversationKey = { kind: "discord", channelId: "test-channel" } as const;
+  const result = { workerId: "worker-1", status: "completed" as const, text: "found it" };
+  const first = createHarness({ inbox });
+  try {
+    await first.agentCoordinator.deliverWorkerResult(conversationKey, "public", result);
+  } finally {
+    await first.agentCoordinator.dispose();
+  }
+
+  const restarted = createHarness({ inbox });
+  try {
+    await restarted.agentCoordinator.deliverWorkerResult(conversationKey, "public", result);
+
+    assert.equal(restarted.prompts.get("test-channel")?.length ?? 0, 0);
+    assert.equal(restarted.inbox.list().filter((item) => item.kind === "agent.event").length, 1);
+  } finally {
+    await restarted.agentCoordinator.dispose();
+  }
+});
+
+test("finishes a completed worker result turn without prompting again and still runs its completion mark", async () => {
+  const completed: { kind: string; id: string }[] = [];
+  const harness = createHarness({
+    proactive: createProactiveStub({
+      async markWatcherCompleted(kind, id) {
+        completed.push({ kind, id });
+      },
+    }),
+    runtime: {
+      turnProgress: (eventId) => (eventId.startsWith("worker:") ? "completed" : "none"),
+    },
+  });
+  try {
+    await harness.agentCoordinator.deliverWorkerResult(
+      { kind: "discord", channelId: "test-channel" },
+      "public",
+      { workerId: "worker-1", status: "completed", text: "found it" },
+    );
+
+    assert.equal(harness.prompts.get("test-channel")?.length ?? 0, 0);
+    const item = harness.inbox.list().find((entry) => entry.kind === "agent.event");
+    assert.equal(item?.status, "done");
+    assert.deepEqual(completed, [{ kind: "worker", id: "worker-1" }]);
   } finally {
     await harness.agentCoordinator.dispose();
   }
@@ -179,6 +239,47 @@ test("delivers an initiative result as an interrupt event", async () => {
     assert.match(eventText(turns[1]?.event), /Elapsed since premise capture: 24\.0 hours/u);
     assert.match(eventText(turns[1]?.event), /say the situation changed/u);
     assert.deepEqual(surfaced, [{ ids: ["signal-1"], mode: "interrupt" }]);
+    assert.deepEqual(delivered, ["goal-1"]);
+    const item = harness.inbox.get(
+      { kind: "discord", channelId: "test-channel" },
+      "initiative:goal-1:signal-1",
+    );
+    assert.equal(item?.kind, "agent.event");
+    assert.equal(item?.status, "done");
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("does not prompt twice when the same initiative result is redelivered", async () => {
+  const delivered: string[] = [];
+  const surfaced: string[] = [];
+  const harness = createHarness({
+    proactive: createProactiveStub({
+      async markSignalsSurfaced(signals) {
+        surfaced.push(...signals.map((signal) => signal.id));
+      },
+    }),
+    initiative: {
+      async handleWorkerResult() {
+        return createInitiativeResult();
+      },
+      async markResultDelivered(goalId) {
+        delivered.push(goalId);
+      },
+    },
+  });
+
+  try {
+    const conversationKey = { kind: "discord", channelId: "test-channel" } as const;
+    const result = { workerId: "worker-1", status: "completed" as const, text: "ignored" };
+    await harness.agentCoordinator.deliverWorkerResult(conversationKey, "public", result);
+    await harness.agentCoordinator.deliverWorkerResult(conversationKey, "public", result);
+
+    const turns = harness.prompts.get("test-channel") ?? [];
+    assert.equal(turns.length, 1);
+    assert.equal(turns[0]?.event.type, "initiative.result");
+    assert.deepEqual(surfaced, ["signal-1"]);
     assert.deepEqual(delivered, ["goal-1"]);
   } finally {
     await harness.agentCoordinator.dispose();
@@ -410,6 +511,221 @@ test("skips worker result translation for failed workers, reminders, and already
     assert.equal(turns[1]?.event.workerResultTranslation, undefined);
     assert.equal(turns[2]?.event.workerResultTranslation, undefined);
     assert.equal(turns[3]?.event.workerResultTranslation, undefined);
+  } finally {
+    await harness.agentCoordinator.dispose();
+  }
+});
+
+test("runs a worker result turn with the result's saved owner feature flag", async () => {
+  for (const ownerFeaturesAllowed of [false, true, undefined] as const) {
+    const harness = createHarness({
+      accessPolicy: createDiscordAccessPolicy(
+        { default: "owner", directMessages: "deny" },
+        "owner-123",
+      ),
+      ownerUserId: "owner-123",
+    });
+    try {
+      await harness.agentCoordinator.deliverWorkerResult(
+        { kind: "discord", channelId: "test-channel" },
+        "owner:owner-123",
+        {
+          workerId: "worker-1",
+          resultId: "result-1",
+          status: "completed",
+          text: "found it",
+          ...(ownerFeaturesAllowed !== undefined ? { ownerFeaturesAllowed } : {}),
+        },
+      );
+      assert.deepEqual(harness.ownerFeaturesAllowed, [ownerFeaturesAllowed === true]);
+      const item = harness.inbox.get(
+        { kind: "discord", channelId: "test-channel" },
+        "worker:worker-1:result-1",
+      );
+      assert.equal(item?.ownerFeaturesAllowed, ownerFeaturesAllowed === true);
+    } finally {
+      await harness.agentCoordinator.dispose();
+    }
+  }
+});
+
+test("runs an initiative result turn with the goal's saved owner feature flag", async () => {
+  for (const ownerFeaturesAllowed of [false, true]) {
+    const initiativeResult = {
+      ...createInitiativeResult(),
+      goal: {
+        ...makeInitiativeGoal(),
+        accessScope: "owner:owner-123" as const,
+        ...(ownerFeaturesAllowed ? { ownerFeaturesAllowed: true } : {}),
+      },
+    };
+    const harness = createHarness({
+      accessPolicy: createDiscordAccessPolicy(
+        { default: "owner", directMessages: "deny" },
+        "owner-123",
+      ),
+      ownerUserId: "owner-123",
+      initiative: {
+        async handleWorkerResult() {
+          return initiativeResult;
+        },
+        async markResultDelivered() {},
+      },
+    });
+    try {
+      await harness.agentCoordinator.deliverWorkerResult(
+        { kind: "discord", channelId: "test-channel" },
+        "owner:owner-123",
+        { workerId: "worker-1", status: "completed", text: "ignored" },
+      );
+      assert.deepEqual(harness.ownerFeaturesAllowed, [ownerFeaturesAllowed]);
+      const item = harness.inbox.get(
+        { kind: "discord", channelId: "test-channel" },
+        "initiative:goal-1:signal-1",
+      );
+      assert.equal(item?.ownerFeaturesAllowed, ownerFeaturesAllowed);
+    } finally {
+      await harness.agentCoordinator.dispose();
+    }
+  }
+});
+
+test("keeps a worker result queued during shutdown and processes it after restart", async () => {
+  const inbox = new MemoryInbox();
+  const conversationKey = { kind: "discord", channelId: "test-channel" } as const;
+  const paused = createHarness({
+    inbox,
+    operatingState: new DiscordOperatingState("paused"),
+  });
+  try {
+    await paused.agentCoordinator.deliverWorkerResult(conversationKey, "public", {
+      workerId: "worker-1",
+      resultId: "result-1",
+      status: "completed",
+      text: "found it",
+    });
+    assert.equal(paused.prompts.size, 0);
+    assert.equal(paused.inbox.get(conversationKey, "worker:worker-1:result-1")?.status, "pending");
+  } finally {
+    await paused.agentCoordinator.dispose();
+  }
+
+  const restarted = createHarness({ inbox });
+  try {
+    await restarted.agentCoordinator.initialize();
+    const turns = restarted.prompts.get("test-channel") ?? [];
+    assert.equal(turns.length, 1);
+    assert.equal(turns[0]?.event.type, "worker.result");
+    assert.equal(restarted.inbox.get(conversationKey, "worker:worker-1:result-1")?.status, "done");
+  } finally {
+    await restarted.agentCoordinator.dispose();
+  }
+});
+
+test("throws when a worker result turn fails so the producer can retry it", async () => {
+  const inbox = new MemoryInbox();
+  const conversationKey = { kind: "discord", channelId: "test-channel" } as const;
+  const result = {
+    workerId: "worker-1",
+    resultId: "result-1",
+    status: "completed" as const,
+    text: "found it",
+  };
+  const failing = createHarness({ inbox, runtime: { error: new Error("boom") } });
+  try {
+    await assert.rejects(
+      () => failing.agentCoordinator.deliverWorkerResult(conversationKey, "public", result),
+      /boom/u,
+    );
+    const item = failing.inbox.get(conversationKey, "worker:worker-1:result-1");
+    assert.equal(item?.status, "failed");
+    assert.equal(item?.attempts, 1);
+  } finally {
+    await failing.agentCoordinator.dispose();
+  }
+
+  const retrying = createHarness({ inbox });
+  try {
+    await retrying.agentCoordinator.deliverWorkerResult(conversationKey, "public", result);
+    assert.equal(retrying.prompts.get("test-channel")?.length, 1);
+    const item = retrying.inbox.get(conversationKey, "worker:worker-1:result-1");
+    assert.equal(item?.status, "done");
+    assert.equal(item?.attempts, 2);
+  } finally {
+    await retrying.agentCoordinator.dispose();
+  }
+});
+
+test("throws when a worker result turn is interrupted so the producer can retry it", async () => {
+  const inbox = new MemoryInbox();
+  const conversationKey = { kind: "discord", channelId: "test-channel" } as const;
+  const result = {
+    workerId: "worker-1",
+    resultId: "result-1",
+    status: "completed" as const,
+    text: "found it",
+  };
+  const uncertain = createHarness({ inbox, runtime: { turnProgress: "uncertain" } });
+  try {
+    await assert.rejects(
+      () => uncertain.agentCoordinator.deliverWorkerResult(conversationKey, "public", result),
+      /Interrupted while processing an agent event/u,
+    );
+    assert.equal(
+      uncertain.inbox.get(conversationKey, "worker:worker-1:result-1")?.status,
+      "interrupted",
+    );
+  } finally {
+    await uncertain.agentCoordinator.dispose();
+  }
+
+  const retrying = createHarness({ inbox });
+  try {
+    await retrying.agentCoordinator.deliverWorkerResult(conversationKey, "public", result);
+    assert.equal(retrying.prompts.get("test-channel")?.length, 1);
+    assert.equal(retrying.inbox.get(conversationKey, "worker:worker-1:result-1")?.status, "done");
+  } finally {
+    await retrying.agentCoordinator.dispose();
+  }
+});
+
+test("does not treat an attempt-limited inbox item as delivered", async () => {
+  const inbox = new MemoryInbox();
+  const conversationKey = { kind: "discord", channelId: "test-channel" } as const;
+  const eventId = "worker:worker-1:result-1";
+  const event: AgentEvent = {
+    id: eventId,
+    occurredAt: "2026-10-14T09:30:42.123Z",
+    type: "worker.result",
+    source: "worker",
+    content: [{ type: "text", text: "found it" }],
+  };
+  await inbox.enqueue({
+    kind: "agent.event",
+    id: eventId,
+    conversationKey,
+    accessScope: "public",
+    enqueuedAt: "2026-10-14T09:30:42.123Z",
+    event,
+  });
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    assert.ok(await inbox.claimNext(conversationKey));
+    await inbox.recoverClaims();
+  }
+  const harness = createHarness({ inbox });
+  try {
+    await assert.rejects(
+      () =>
+        harness.agentCoordinator.deliverWorkerResult(conversationKey, "public", {
+          workerId: "worker-1",
+          resultId: "result-1",
+          status: "completed",
+          text: "found it",
+        }),
+      /Exceeded 3 attempts/u,
+    );
+    assert.equal(inbox.get(conversationKey, eventId)?.status, "interrupted");
+    assert.equal(harness.prompts.size, 0);
   } finally {
     await harness.agentCoordinator.dispose();
   }

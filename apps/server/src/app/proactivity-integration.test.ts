@@ -148,15 +148,24 @@ async function withIntegration(
     list() {
       return [];
     },
+    scopeOf() {
+      return undefined;
+    },
   };
   const agentCoordinator = new AgentCoordinator({
     workers,
-    createDiscordAgent: (channelId, sessionKey, handoffContext, accessScope) =>
+    createDiscordAgent: (
+      channelId,
+      sessionKey,
+      handoffContext,
+      accessScope,
+      ownerFeaturesAllowed,
+    ) =>
       DiscordAgent.create(agentFactory, channelId, "system prompt", {
         accessScope: parseAccessScope(accessScope),
         sessionKey,
         handoffContext,
-        ownerFeaturesAllowed: accessScope?.startsWith("owner:") === true,
+        ownerFeaturesAllowed,
         tools: (_toolContext, hooks) => {
           sentHooks.set(channelId, hooks.onMessageSent);
           return [];

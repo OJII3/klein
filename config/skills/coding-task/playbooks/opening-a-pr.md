@@ -23,7 +23,7 @@ Run at the end of every code-changing playbook before reporting completion.
 2. **Verify all checks at HEAD**: Run the repository's own verification suite (`bun fmt --check`, `bun run lint`, `bun run typecheck`, `bun test`, `bun run build`, or the target repo's equivalents) and observe passing results. Never rely on earlier runs before final edits.
 3. **Check branch and commits**: Ensure changes are on a dedicated feature branch (never committed directly to `main` unless explicitly requested) with small, clean, verifiable commits.
 4. **Push and open a ready PR**:
-   - Push the branch and create a ready-for-review PR (`gh pr create` without `--draft`).
+   - From your own shell, push the branch the coding session committed and create a ready-for-review PR (`gh pr create` without `--draft`). Coding sessions run in a sandbox without host credentials, so they cannot push or run `gh`; if you have no shell, ask the user to do this step.
    - Title: `type(scope): subject` naming the key symbol or area when helpful.
    - Body (under 40 lines, omitting empty headings, in this exact order):
      - `## Why` (open with the user's goal)

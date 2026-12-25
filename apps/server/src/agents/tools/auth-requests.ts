@@ -35,7 +35,7 @@ export function createAuthRequestTools(
         "Ask the linked Discord user to finish a browser step, such as an OAuth device flow or a CLI login URL, by direct message. " +
         "Send the https URL and any one-time code in this call; the user gets a Components v2 direct message with a link button, the code, and 完了 / キャンセル buttons, so neither ever appears in the conversation channel. " +
         "Use secret_request instead when you need a password or token back. Returns immediately; you receive a new message when the user finishes or cancels. " +
-        "Pass verify when a read-only command proves the login works. " +
+        "Pass verify when a read-only command proves the login works; the user sees the command in the DM and explicitly approves running it after pressing 完了. " +
         "Never paste the URL or code into your result or into the conversation.",
       parameters: Type.Object({
         service: Type.String({
@@ -53,8 +53,9 @@ export function createAuthRequestTools(
             maxLength: AUTH_REQUEST_VERIFY_MAX_LENGTH,
             description:
               "A single-line, read-only command that exits 0 only when the login works, such as `gh auth status`. " +
-              "Klein runs it in your shell automatically when the user presses 完了 and reports the result to you. " +
-              "It must not modify anything or print secrets.",
+              "The user sees this command in the DM and explicitly approves running it after pressing 完了; " +
+              "Klein runs it in your shell and reports the result to you. " +
+              "It must be a single command without shell operators, must not modify anything, and must not print secrets.",
           }),
         ),
         expiresInMinutes: Type.Optional(
@@ -95,7 +96,7 @@ export function createAuthRequestTools(
                     "You will receive a new message when the user finishes or cancels. Do not print the link or code here or wait in this turn. " +
                     (params.verify === undefined
                       ? "You passed no verify command, so the user's 完了 only means they finished the browser step; check the login with a real command before reporting success."
-                      : `When the user presses 完了, Klein runs \`${params.verify}\` in your shell and tells you whether it succeeds.`),
+                      : `When the user presses 完了, Klein shows \`${params.verify}\` in the DM and runs it in your shell only after the user approves it, then tells you whether it succeeds.`),
                 },
               ],
               details: { requestId: outcome.request.requestId, status: "requested" },

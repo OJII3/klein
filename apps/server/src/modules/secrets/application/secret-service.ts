@@ -8,6 +8,8 @@ import {
   SECRET_MAX_REQUEST_TTL_MINUTES,
   SECRET_SERVICE_PATTERN,
   normalizeSecretLabel,
+  normalizeSecretCommand,
+  validateSecretAllowedCommands,
   validateSecretFields,
   type SecretSummary,
   type SecretValues,
@@ -67,14 +69,18 @@ export class SecretService implements SecretRequestLifecycle, SecretQuery {
     await this.dependencies.requests.load();
     const now = this.now().getTime();
     for (const request of this.dependencies.requests.list()) {
-      if (isSecretRequestExpired(request, now)) {
+      if (
+        isSecretRequestExpired(request, now) ||
+        isLegacyIncompleteRequest(request, this.dependencies.siteLogin)
+      ) {
         await this.dependencies.requests.remove(request.requestId);
       }
     }
   }
 
   async createPending(draft: SecretRequestDraft): Promise<SecretRequestCreationOutcome> {
-    const problem = validateDraft(draft);
+    const siteLoginClaimed = this.dependencies.siteLogin?.claims(draft.fields) ?? false;
+    const problem = validateDraft(draft, siteLoginClaimed);
     if (problem) return { kind: "invalid", message: problem };
 
     const existing = this.dependencies.requests
@@ -86,9 +92,16 @@ export class SecretService implements SecretRequestLifecycle, SecretQuery {
           request.workerId === draft.workerId,
       );
     if (existing) {
-      if (!isSecretRequestExpired(existing, this.now().getTime())) {
+      if (
+        !isSecretRequestExpired(existing, this.now().getTime()) &&
+        pendingMatchesDraft(existing, draft)
+      ) {
         return { kind: "pending", request: existing };
       }
+      /**
+       * Why: a refused command needs a new approved scope; returning the old
+       * pending request would make every later secret_request a no-op.
+       */
       await this.dependencies.requests.remove(existing.requestId);
     }
 
@@ -99,6 +112,7 @@ export class SecretService implements SecretRequestLifecycle, SecretQuery {
       ...rest,
       label: normalizeSecretLabel(rest.label),
       reason: rest.reason.trim(),
+      allowedCommands: rest.allowedCommands.map(normalizeSecretCommand),
       fields: rest.fields.map((field) => {
         const normalizedField: { key: string; label: string; env?: string } = {
           key: field.key,
@@ -153,7 +167,7 @@ export class SecretService implements SecretRequestLifecycle, SecretQuery {
     if (valueProblem) return { kind: "invalid", message: valueProblem };
 
     const updatedAt = this.now().toISOString();
-    if (this.dependencies.siteLogin?.claims(pending.request)) {
+    if (this.dependencies.siteLogin?.claims(pending.request.fields)) {
       const saved = await this.dependencies.siteLogin.save(pending.request, values, updatedAt);
       if (!saved) {
         return { kind: "invalid", message: "The site login fields are invalid." };
@@ -166,6 +180,7 @@ export class SecretService implements SecretRequestLifecycle, SecretQuery {
           service: pending.request.service,
           label: pending.request.label,
           fields: pending.request.fields,
+          allowedCommands: pending.request.allowedCommands,
           updatedAt,
         },
       };
@@ -175,6 +190,7 @@ export class SecretService implements SecretRequestLifecycle, SecretQuery {
       service: pending.request.service,
       label: pending.request.label,
       fields: pending.request.fields,
+      allowedCommands: pending.request.allowedCommands,
       values,
       updatedAt,
     });
@@ -218,7 +234,43 @@ export class SecretService implements SecretRequestLifecycle, SecretQuery {
   }
 }
 
-function validateDraft(draft: SecretRequestDraft): string | undefined {
+function isLegacyIncompleteRequest(
+  request: SecretRequest,
+  siteLogin: SecretSiteLoginIntake | undefined,
+): boolean {
+  return request.allowedCommands.length === 0 && !(siteLogin?.claims(request.fields) ?? false);
+}
+
+function pendingMatchesDraft(request: SecretRequest, draft: SecretRequestDraft): boolean {
+  if (request.channelId !== draft.channelId || request.accessScope !== draft.accessScope) {
+    return false;
+  }
+  if (
+    request.label !== normalizeSecretLabel(draft.label) ||
+    request.reason !== draft.reason.trim()
+  ) {
+    return false;
+  }
+  const requestedCommands = draft.allowedCommands.map(normalizeSecretCommand);
+  if (
+    request.allowedCommands.length !== requestedCommands.length ||
+    request.allowedCommands.some((command, index) => command !== requestedCommands[index])
+  ) {
+    return false;
+  }
+  if (request.fields.length !== draft.fields.length) return false;
+  return request.fields.every((field, index) => {
+    const other = draft.fields[index];
+    return (
+      other !== undefined &&
+      field.key === other.key &&
+      field.label === normalizeSecretLabel(other.label) &&
+      field.env === other.env
+    );
+  });
+}
+
+function validateDraft(draft: SecretRequestDraft, siteLoginClaimed: boolean): string | undefined {
   if (!SECRET_SERVICE_PATTERN.test(draft.service)) {
     return "The service must be 1 to 32 characters of lowercase letters, digits, hyphens, or underscores.";
   }
@@ -240,6 +292,11 @@ function validateDraft(draft: SecretRequestDraft): string | undefined {
 
   const fieldProblem = validateSecretFields(draft.fields);
   if (fieldProblem) return fieldProblem;
+
+  if (!siteLoginClaimed || draft.allowedCommands.length > 0) {
+    const commandProblem = validateSecretAllowedCommands(draft.allowedCommands);
+    if (commandProblem) return commandProblem;
+  }
 
   const minutes = draft.expiresInMinutes ?? SECRET_DEFAULT_REQUEST_TTL_MINUTES;
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > SECRET_MAX_REQUEST_TTL_MINUTES) {

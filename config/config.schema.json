@@ -19,6 +19,12 @@
       "type": "object",
       "required": ["discord"],
       "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 320,
+          "pattern": "^[^@\\s]+@[^@\\s]+$"
+        },
         "discord": {
           "type": "object",
           "required": ["userId"],
@@ -967,12 +973,36 @@
               "minimum": 1,
               "maximum": 65535
             },
+            "allowedHosts": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 253,
+                "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$"
+              },
+              "minItems": 1,
+              "maxItems": 16
+            },
             "cloudflared": {
               "type": "object",
               "required": ["enabled"],
               "properties": {
                 "enabled": {
                   "type": "boolean"
+                },
+                "teamDomain": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 253,
+                  "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$",
+                  "description": "Cloudflare Access team domain (for example myteam.cloudflareaccess.com). Required when cloudflared.enabled is true."
+                },
+                "audience": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512,
+                  "description": "Cloudflare Access application AUD tag expected in the Access JWT. Required when cloudflared.enabled is true."
                 }
               },
               "additionalProperties": false

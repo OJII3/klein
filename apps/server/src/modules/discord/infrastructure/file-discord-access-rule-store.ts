@@ -77,62 +77,64 @@ export class FileDiscordAccessRuleStore implements DiscordAccessRuleStore {
   }
 
   async setAccess(target: DiscordAccessRuleTarget, access: DiscordAccessRuleLevel): Promise<void> {
-    const guilds = this.store.getState();
-    const guild = guilds[target.guildId] ?? {};
-    const channel = guild.channels?.[target.channelId] ?? {};
-    const nextChannel: DiscordChannelAccessRule = target.threadId
-      ? {
-          ...channel,
-          threads: {
-            ...channel.threads,
-            [target.threadId]: { ...channel.threads?.[target.threadId], access },
-          },
-        }
-      : { ...channel, access };
-
-    const nextGuilds = {
-      ...guilds,
-      [target.guildId]: {
-        ...guild,
-        channels: { ...guild.channels, [target.channelId]: nextChannel },
-      },
-    };
-    await this.store.update(() => nextGuilds);
+    /**
+     * Why: the mutator runs again against the latest state after a retry, so it
+     * must compute the next rules from its argument instead of a stale snapshot.
+     */
+    await this.store.update((guilds) => {
+      const guild = guilds[target.guildId] ?? {};
+      const channel = guild.channels?.[target.channelId] ?? {};
+      const nextChannel: DiscordChannelAccessRule = target.threadId
+        ? {
+            ...channel,
+            threads: {
+              ...channel.threads,
+              [target.threadId]: { ...channel.threads?.[target.threadId], access },
+            },
+          }
+        : { ...channel, access };
+      return {
+        ...guilds,
+        [target.guildId]: {
+          ...guild,
+          channels: { ...guild.channels, [target.channelId]: nextChannel },
+        },
+      };
+    });
   }
 
   async clearAccess(target: DiscordAccessRuleTarget): Promise<void> {
-    const guilds = this.store.getState();
-    const guild = guilds[target.guildId];
-    const channel = guild?.channels?.[target.channelId];
-    if (!guild || !channel) return;
+    await this.store.update((guilds) => {
+      const guild = guilds[target.guildId];
+      const channel = guild?.channels?.[target.channelId];
+      if (!guild || !channel) return guilds;
 
-    let nextChannel: DiscordChannelAccessRule | undefined;
-    if (target.threadId) {
-      if (!channel.threads || !(target.threadId in channel.threads)) return;
-      const { [target.threadId]: _removedThread, ...remainingThreads } = channel.threads;
-      const hasThreads = Object.keys(remainingThreads).length > 0;
-      if (channel.access !== undefined || hasThreads) {
-        nextChannel = {
-          ...(channel.access !== undefined ? { access: channel.access } : {}),
-          ...(hasThreads ? { threads: remainingThreads } : {}),
-        };
+      let nextChannel: DiscordChannelAccessRule | undefined;
+      if (target.threadId) {
+        if (!channel.threads || !(target.threadId in channel.threads)) return guilds;
+        const { [target.threadId]: _removedThread, ...remainingThreads } = channel.threads;
+        const hasThreads = Object.keys(remainingThreads).length > 0;
+        if (channel.access !== undefined || hasThreads) {
+          nextChannel = {
+            ...(channel.access !== undefined ? { access: channel.access } : {}),
+            ...(hasThreads ? { threads: remainingThreads } : {}),
+          };
+        }
+      } else {
+        if (channel.access === undefined) return guilds;
+        const hasThreads = channel.threads !== undefined && Object.keys(channel.threads).length > 0;
+        if (hasThreads) {
+          nextChannel = { threads: channel.threads };
+        }
       }
-    } else {
-      if (channel.access === undefined) return;
-      const hasThreads = channel.threads !== undefined && Object.keys(channel.threads).length > 0;
-      if (hasThreads) {
-        nextChannel = { threads: channel.threads };
-      }
-    }
 
-    const existingChannels = guild.channels ?? {};
-    const nextChannels = nextChannel
-      ? { ...existingChannels, [target.channelId]: nextChannel }
-      : omitRecordKey(existingChannels, target.channelId);
-    const hasChannels = Object.keys(nextChannels).length > 0;
+      const existingChannels = guild.channels ?? {};
+      const nextChannels = nextChannel
+        ? { ...existingChannels, [target.channelId]: nextChannel }
+        : omitRecordKey(existingChannels, target.channelId);
+      const hasChannels = Object.keys(nextChannels).length > 0;
 
-    const nextGuilds =
-      guild.access !== undefined || hasChannels
+      return guild.access !== undefined || hasChannels
         ? {
             ...guilds,
             [target.guildId]: {
@@ -141,8 +143,7 @@ export class FileDiscordAccessRuleStore implements DiscordAccessRuleStore {
             },
           }
         : omitRecordKey(guilds, target.guildId);
-
-    await this.store.update(() => nextGuilds);
+    });
   }
 }
 

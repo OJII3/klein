@@ -37,7 +37,7 @@ export function createCodingSessionTools(registry: CodingBackendLookup): readonl
       minLength: 1,
       maxLength: MAX_PROJECT_LENGTH,
       description:
-        "Project id, or a path inside the project. Defaults to the backend's current project.",
+        "Project id, or a path inside a git repository under an allowed root. Defaults to the backend's current project.",
     }),
   );
 
@@ -46,8 +46,9 @@ export function createCodingSessionTools(registry: CodingBackendLookup): readonl
       name: "coding_session_start",
       label: "Start Coding Session",
       description:
-        "Start a coding session: a persistent agent session for repository work such as code edits, tests, builds, commits, branches, and pull requests. " +
-        "Use one session per independent workstream. The session runs with the backend's default provider, model, and permissions. " +
+        "Start a coding session: a persistent agent session for repository work such as code edits, tests, builds, commits, and branches. " +
+        "Use one session per independent workstream. The session works in a git repository under an allowed root; its file tools stay inside that repository and its shell commands run in a sandbox without host credentials, so pushing and opening pull requests must be done outside the session, by you or the user. " +
+        "The session runs with the backend's default provider and model. " +
         "By default this waits for the run to finish and includes the reply; set wait to false to return as soon as the session starts.",
       promptSnippet:
         "Delegate repository work to a coding session; coding_session_start returns the session's reply.",

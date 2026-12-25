@@ -28,6 +28,7 @@ export type InitiativeWorkerResult = InitiativeGoalResult | IgnoredInitiativeGoa
 export interface ConversationGoalInput {
   readonly channelId: string;
   readonly accessScope: AccessScope;
+  readonly ownerFeaturesAllowed?: boolean;
   readonly title: string;
   readonly rationale: string;
   readonly plan: string;
@@ -67,6 +68,7 @@ export interface InitiativeSignalIntake {
     readonly goalId: string;
     readonly channelId: string;
     readonly accessScope: AccessScope;
+    readonly ownerFeaturesAllowed?: boolean;
     readonly topic: string;
     readonly summary: string;
     readonly delivery?: ProactiveDeliveryMode;

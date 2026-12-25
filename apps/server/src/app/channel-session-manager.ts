@@ -28,8 +28,9 @@ export interface ChannelSessionManagerDependencies<
   readonly createAgent: (
     conversationKey: DiscordConversationKey,
     sessionKey: string,
-    handoffContext?: string,
-    accessScope?: string,
+    handoffContext: string | undefined,
+    accessScope: string | undefined,
+    ownerFeaturesAllowed: boolean,
   ) => Promise<TAgent>;
   readonly channelApi: DiscordChannelApi;
   readonly logger: Logger;
@@ -111,13 +112,18 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
     conversationKey: DiscordConversationKey,
     accessScope: string,
     turn: (agent: TAgent, state: ChannelSessionState) => Promise<void>,
-    details: { readonly channelName?: string } = {},
+    details: { readonly channelName?: string; readonly ownerFeaturesAllowed?: boolean } = {},
   ): Promise<void> {
     const now = Date.now();
     let state: ChannelSessionState | undefined;
 
     try {
-      state = await this.ensureConversationState(conversationKey, now, accessScope);
+      state = await this.ensureConversationState(
+        conversationKey,
+        now,
+        accessScope,
+        details.ownerFeaturesAllowed,
+      );
       let agent = await this.getAgent(conversationKey, state);
       if (agent.isSessionBlocked?.() === true) {
         state = await this.resetBlockedConversation(conversationKey, state, now, agent);
@@ -127,6 +133,7 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
       agent = await this.getAgent(conversationKey, state);
       state = {
         ...state,
+        ownerFeaturesAllowed: details.ownerFeaturesAllowed ?? state.ownerFeaturesAllowed ?? false,
         ...(details.channelName ? { channelName: details.channelName } : {}),
         handoffContext: undefined,
         hasActivitySinceRotation: true,
@@ -167,6 +174,7 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
     conversationKey: DiscordConversationKey,
     now: number,
     accessScope?: string,
+    ownerFeaturesAllowed?: boolean,
   ): Promise<ChannelSessionState> {
     const key = serializeDiscordConversationKey(conversationKey);
     const rotationBucket = getChannelRotationBucket(now);
@@ -182,7 +190,10 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
       (!this.dependencies.accessPolicy &&
         !existing?.accessScope &&
         accessScope === PUBLIC_ACCESS_SCOPE);
-    if (existing && scopeMatches) return existing;
+    const existingOwnerFeatures = existing?.ownerFeaturesAllowed === true;
+    const ownerFeaturesMatch =
+      ownerFeaturesAllowed === undefined || existingOwnerFeatures === ownerFeaturesAllowed;
+    if (existing && scopeMatches && ownerFeaturesMatch) return existing;
 
     await this.sessions.evictConversation(key);
     this.rotationFailed.delete(key);
@@ -190,6 +201,7 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
     const created: ChannelSessionState = {
       conversationKey,
       accessScope,
+      ownerFeaturesAllowed: ownerFeaturesAllowed ?? existingOwnerFeatures,
       ...(existing?.channelName ? { channelName: existing.channelName } : {}),
       sessionKey: createDiscordConversationSessionKey(conversationKey, {
         accessScope,
@@ -203,9 +215,9 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
     return created;
   }
 
-  saveConversationState(state: ChannelSessionState): Promise<void> {
+  async saveConversationState(state: ChannelSessionState): Promise<void> {
+    await this.dependencies.channelSessionStateStore?.save(state);
     this.inMemoryChannelStates.set(serializeDiscordConversationKey(state.conversationKey), state);
-    return this.dependencies.channelSessionStateStore?.save(state) ?? Promise.resolve();
   }
 
   getAgent(conversationKey: DiscordConversationKey, state: ChannelSessionState): Promise<TAgent> {
@@ -224,6 +236,7 @@ export class ChannelSessionManager<TAgent extends ConversationAgent = Conversati
       state.sessionKey,
       state.handoffContext,
       state.accessScope,
+      state.ownerFeaturesAllowed === true,
     );
   }
 

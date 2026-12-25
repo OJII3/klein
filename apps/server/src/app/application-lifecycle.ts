@@ -1,19 +1,31 @@
 import type { Logger } from "pino";
 
 import type { DiscordReactionEvent } from "@modules/discord/domain/discord-reaction";
-import type { DiscordJsService } from "@modules/discord/infrastructure/discord-js-service";
-import type { EvalFeedbackObserver } from "@runtime/pi/session-eval-store";
-import type { AgentCoordinator } from "./agent-coordinator";
-import type { WorkerAgentCoordinator } from "./worker-agent-coordinator";
-import type { DiscordOperatingStatus } from "./discord-operating-lifecycle";
-import type { PeriodicScheduler } from "./periodic-scheduler";
+import type { DiscordMessage } from "@modules/discord/domain/discord-message";
+import type {
+  DiscordMessageHandler,
+  DiscordReactionHandler,
+} from "@modules/discord/ports/discord-gateway";
+import {
+  APPLICATION_SHUTDOWN_STEPS,
+  APPLICATION_STARTUP_STEPS,
+  runLifecycleSteps,
+  type ApplicationShutdownStep,
+  type ApplicationStartupStep,
+} from "./application-lifecycle-plan";
 
 export interface ApplicationStartupDependencies {
-  readonly operatingStatus: Pick<DiscordOperatingStatus, "isActive">;
-  readonly workerAgentCoordinator: Pick<WorkerAgentCoordinator, "load" | "resumePendingWork">;
-  readonly discordService: Pick<DiscordJsService, "start" | "reconcileApprovals">;
-  readonly agentCoordinator: Pick<AgentCoordinator, "acceptDiscordMessage" | "initialize">;
-  readonly evalFeedbackObserver: Pick<EvalFeedbackObserver, "handleReaction">;
+  readonly operatingStatus: { isActive(): boolean };
+  readonly workerAgentCoordinator: { load(): Promise<void>; resumePendingWork(): Promise<void> };
+  readonly discordService: {
+    start(onMessage: DiscordMessageHandler, onReaction?: DiscordReactionHandler): Promise<void>;
+    reconcileApprovals(): Promise<void>;
+  };
+  readonly agentCoordinator: {
+    acceptDiscordMessage(message: DiscordMessage): Promise<void>;
+    initialize(): Promise<void>;
+  };
+  readonly evalFeedbackObserver: { handleReaction(reaction: DiscordReactionEvent): Promise<void> };
 }
 
 export async function startApplicationRuntime(
@@ -28,45 +40,46 @@ export async function startApplicationRuntime(
   } = dependencies;
   const pendingReactions: DiscordReactionEvent[] = [];
   let restoringReactions = true;
+  const handleReaction = (reaction: DiscordReactionEvent): Promise<void> =>
+    operatingStatus.isActive() ? evalFeedbackObserver.handleReaction(reaction) : Promise.resolve();
 
-  await workerAgentCoordinator.load();
-  await discordService.start(
-    (message) => agentCoordinator.acceptDiscordMessage(message),
-    (reaction) => {
-      if (restoringReactions) {
-        pendingReactions.push(reaction);
-        return Promise.resolve();
-      }
-      return operatingStatus.isActive()
-        ? evalFeedbackObserver.handleReaction(reaction)
-        : Promise.resolve();
+  const steps: Record<ApplicationStartupStep, () => Promise<void> | void> = {
+    "workers.load": () => workerAgentCoordinator.load(),
+    "discord.start": () =>
+      discordService.start(
+        (message) => agentCoordinator.acceptDiscordMessage(message),
+        (reaction) => {
+          if (restoringReactions) {
+            pendingReactions.push(reaction);
+            return Promise.resolve();
+          }
+          return handleReaction(reaction);
+        },
+      ),
+    "discord.reconcileApprovals": () => discordService.reconcileApprovals(),
+    "agent.initialize": () => agentCoordinator.initialize(),
+    "workers.resumePendingWork": () => workerAgentCoordinator.resumePendingWork(),
+    "reactions.restore": async () => {
+      restoringReactions = false;
+      await Promise.all(pendingReactions.map((reaction) => handleReaction(reaction)));
     },
-  );
-  await discordService.reconcileApprovals();
-  await agentCoordinator.initialize();
-  await workerAgentCoordinator.resumePendingWork();
-  restoringReactions = false;
-  await Promise.all(
-    pendingReactions.map((reaction) =>
-      operatingStatus.isActive()
-        ? evalFeedbackObserver.handleReaction(reaction)
-        : Promise.resolve(),
-    ),
-  );
+  };
+
+  await runLifecycleSteps(APPLICATION_STARTUP_STEPS, steps);
 }
 
 export interface ApplicationShutdownDependencies {
   readonly logger: Pick<Logger, "info">;
-  readonly scheduler: Pick<PeriodicScheduler, "stop">;
+  readonly scheduler: { stop(): void };
   readonly webUi: { stop(): Promise<void> } | undefined;
-  readonly discordService: Pick<DiscordJsService, "stopAccepting" | "stop">;
-  readonly workerAgentCoordinator: Pick<WorkerAgentCoordinator, "dispose">;
+  readonly discordService: { stopAccepting(): void; stop(): Promise<void> };
+  readonly workerAgentCoordinator: { dispose(): Promise<void> };
   readonly sharedMemoryCoordinator: { flush(): Promise<void>; dispose(): void } | undefined;
   readonly userMemoryCoordinator: { flush(): Promise<void>; dispose(): void } | undefined;
   readonly taskCoordinator: { waitForCompletion(): Promise<void> };
-  readonly agentCoordinator: Pick<AgentCoordinator, "dispose">;
+  readonly agentCoordinator: { dispose(): Promise<void> };
   readonly browserDisplayManager: { shutdown(): Promise<void> };
-  readonly evalFeedbackObserver: Pick<EvalFeedbackObserver, "flush">;
+  readonly evalFeedbackObserver: { flush(): Promise<void> };
   readonly discordUserDirectory: { flush(): Promise<void> };
   readonly flushLogs: () => void;
 }
@@ -90,23 +103,34 @@ export function createApplicationShutdown(
     flushLogs,
   } = dependencies;
 
+  const steps: Record<ApplicationShutdownStep, () => Promise<void> | void> = {
+    "scheduler.stop": () => scheduler.stop(),
+    "webUi.stop": async () => {
+      await webUi?.stop();
+    },
+    "discord.stopAccepting": () => discordService.stopAccepting(),
+    "workerAgentCoordinator.dispose": () => workerAgentCoordinator.dispose(),
+    "taskCoordinator.waitForCompletion": () => taskCoordinator.waitForCompletion(),
+    "memory.flush": async () => {
+      await Promise.all([sharedMemoryCoordinator?.flush(), userMemoryCoordinator?.flush()]);
+    },
+    "memory.dispose": () => {
+      sharedMemoryCoordinator?.dispose();
+      userMemoryCoordinator?.dispose();
+    },
+    "discord.stop": () => discordService.stop(),
+    "agentCoordinator.dispose": () => agentCoordinator.dispose(),
+    "browserDisplayManager.shutdown": () => browserDisplayManager.shutdown(),
+    "evalFeedbackObserver.flush": () => evalFeedbackObserver.flush(),
+    "discordUserDirectory.flush": () => discordUserDirectory.flush(),
+    "logs.flush": () => {
+      logger.info({ event: "shutdown_completed" }, "Shutdown complete");
+      flushLogs();
+    },
+  };
+
   return async (signal: string): Promise<void> => {
     logger.info({ event: "shutdown_started", signal }, "Shutting down");
-
-    scheduler.stop();
-    await webUi?.stop();
-    discordService.stopAccepting();
-    await workerAgentCoordinator.dispose();
-    await Promise.all([sharedMemoryCoordinator?.flush(), userMemoryCoordinator?.flush()]);
-    sharedMemoryCoordinator?.dispose();
-    userMemoryCoordinator?.dispose();
-    await taskCoordinator.waitForCompletion();
-    await discordService.stop();
-    await agentCoordinator.dispose();
-    await browserDisplayManager.shutdown();
-    await evalFeedbackObserver.flush();
-    await discordUserDirectory.flush();
-    logger.info({ event: "shutdown_completed" }, "Shutdown complete");
-    flushLogs();
+    await runLifecycleSteps(APPLICATION_SHUTDOWN_STEPS, steps);
   };
 }

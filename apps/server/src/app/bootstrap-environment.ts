@@ -5,7 +5,13 @@ import { loadConfig } from "./config";
 import { resolveCredentials } from "./credentials";
 import { createLogFilePath, createLogger } from "./logger";
 import { collectModelsInUse } from "./model-configuration";
-import { loadConversationSystemPrompt, loadPromptFile, PROACTIVITY_PROMPT_PATH } from "./prompt";
+import {
+  loadConversationPromptSources,
+  loadPromptFile,
+  NO_PROMPT_CAPABILITIES,
+  PROACTIVITY_PROMPT_PATH,
+  renderConditionalPrompt,
+} from "./prompt";
 import { loadProfile } from "./profile";
 import { resolveStateDir } from "./runtime-paths";
 import { migrateStateDirectories } from "./state-migration";
@@ -54,7 +60,7 @@ export async function loadBootstrapEnvironment(input: BootstrapProcessInput) {
     stateDir,
     proactivityConfig.enabled,
   );
-  const systemPrompt = await loadConversationSystemPrompt({
+  const conversationPrompt = await loadConversationPromptSources({
     systemPromptFile: profile.systemPromptFile,
     ...(proactivityConfig.enabled ? { proactivityPromptFile: PROACTIVITY_PROMPT_PATH } : {}),
   });
@@ -67,7 +73,10 @@ export async function loadBootstrapEnvironment(input: BootstrapProcessInput) {
   const credentials = resolveCredentials({ modelsInUse, environment: input.environment });
   const ownerUserId = config.owner?.discord.userId;
   const voiceSystemPrompt = voiceChatConfig
-    ? await loadPromptFile(profile.voiceSystemPromptFile)
+    ? renderConditionalPrompt(
+        await loadPromptFile(profile.voiceSystemPromptFile),
+        NO_PROMPT_CAPABILITIES,
+      )
     : undefined;
 
   return {
@@ -81,7 +90,7 @@ export async function loadBootstrapEnvironment(input: BootstrapProcessInput) {
     userMemoryConfig,
     proactivityConfig,
     initiativeConfig,
-    systemPrompt,
+    conversationPrompt,
     voiceChatConfig,
     sharedMemoryConfig,
     modelsInUse,

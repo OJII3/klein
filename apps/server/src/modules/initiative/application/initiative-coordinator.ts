@@ -9,12 +9,7 @@ import type {
 } from "@shared/contracts/channel-session-state";
 import type { OperatingState } from "@shared/contracts/operating-state";
 import { formatJapanLongTimestamp, japanDateKey } from "@shared/kernel/japan-time";
-import {
-  accessScopeUserId,
-  isOwnerAccessScope,
-  parseAccessScope,
-  type AccessScope,
-} from "@shared/kernel/access";
+import { accessScopeUserId, parseAccessScope, type AccessScope } from "@shared/kernel/access";
 
 import { decideGoalProposal } from "../domain/initiative-goal-policy";
 import {
@@ -135,8 +130,12 @@ export class InitiativeCoordinator implements InitiativeGoalTools, InitiativeWor
         try {
           if (goal.status === "scheduled") {
             if (isGoalExpired(goal, now)) {
-              await this.options.goalStore.update(markGoalExpired(goal, now));
-              this.log("initiative_goal_expired", goal);
+              const expired = await this.options.goalStore.mutate(goal.id, (current) =>
+                current.status === "scheduled" && isGoalExpired(current, now)
+                  ? markGoalExpired(current, now)
+                  : undefined,
+              );
+              if (expired !== undefined) this.log("initiative_goal_expired", expired);
               continue;
             }
             if (canExecute && isGoalDue(goal, now, this.options.config.startLeadMs)) {
@@ -147,37 +146,50 @@ export class InitiativeCoordinator implements InitiativeGoalTools, InitiativeWor
 
           if (goal.status === "running" && goal.workerId === undefined) {
             if (now - Date.parse(goal.updatedAt) >= STALE_RUNNING_MS) {
-              await this.options.goalStore.update(
-                markGoalFailed(goal, "worker was not started", now),
+              const failed = await this.options.goalStore.mutate(goal.id, (current) =>
+                current.status === "running" &&
+                current.workerId === undefined &&
+                now - Date.parse(current.updatedAt) >= STALE_RUNNING_MS
+                  ? markGoalFailed(current, "worker was not started", now)
+                  : undefined,
               );
-              this.log("initiative_goal_failed", goal);
+              if (failed !== undefined) this.log("initiative_goal_failed", failed);
             }
             continue;
           }
 
           if (goal.status === "running" && goal.workerId !== undefined) {
             if (now - Date.parse(goal.updatedAt) >= RUNNING_RECOVERY_MS) {
-              const workers = this.options.workers.list({
-                conversationKey: { kind: "discord", channelId: goal.channelId },
-                accessScope: goal.accessScope,
-              });
-              if (!workers.some((worker) => worker.id === goal.workerId)) {
-                const { workerId: _workerId, ...rest } = goal;
-                const requeued = {
+              const requeued = await this.options.goalStore.mutate(goal.id, (current) => {
+                if (current.status !== "running" || current.workerId === undefined) {
+                  return undefined;
+                }
+                if (now - Date.parse(current.updatedAt) < RUNNING_RECOVERY_MS) return undefined;
+                const workers = this.options.workers.list({
+                  conversationKey: { kind: "discord", channelId: current.channelId },
+                  accessScope: current.accessScope,
+                  ownerFeaturesAllowed: current.ownerFeaturesAllowed === true,
+                });
+                if (workers.some((worker) => worker.id === current.workerId)) return undefined;
+                const { workerId: _workerId, ...rest } = current;
+                return {
                   ...rest,
                   status: "scheduled" as const,
                   updatedAt: new Date(now).toISOString(),
                 };
-                await this.options.goalStore.update(requeued);
-                this.log("initiative_goal_requeued", requeued);
-              }
+              });
+              if (requeued !== undefined) this.log("initiative_goal_requeued", requeued);
             }
             continue;
           }
 
           if (goal.status === "ready" && isGoalExpired(goal, now)) {
-            await this.options.goalStore.update(markGoalExpired(goal, now));
-            this.log("initiative_goal_expired", goal);
+            const expired = await this.options.goalStore.mutate(goal.id, (current) =>
+              current.status === "ready" && isGoalExpired(current, now)
+                ? markGoalExpired(current, now)
+                : undefined,
+            );
+            if (expired !== undefined) this.log("initiative_goal_expired", expired);
           }
         } catch (error) {
           this.options.logger?.warn(
@@ -200,8 +212,12 @@ export class InitiativeCoordinator implements InitiativeGoalTools, InitiativeWor
 
     const now = this.now();
     if (isGoalExpired(goal, now)) {
-      await this.options.goalStore.update(markGoalExpired(goal, now));
-      this.log("initiative_goal_expired", goal);
+      const expired = await this.options.goalStore.mutate(goal.id, (current) =>
+        current.status === "running" && isGoalExpired(current, now)
+          ? markGoalExpired(current, now)
+          : undefined,
+      );
+      this.log("initiative_goal_expired", expired ?? goal);
       return { ignored: true, reason: "goal expired" };
     }
     const failed = result.status === "failed";
@@ -216,6 +232,7 @@ export class InitiativeCoordinator implements InitiativeGoalTools, InitiativeWor
         goalId: goal.id,
         channelId: goal.channelId,
         accessScope: goal.accessScope,
+        ownerFeaturesAllowed: goal.ownerFeaturesAllowed === true,
         topic: goal.title,
         summary,
         ...(goal.delivery !== undefined ? { delivery: goal.delivery } : {}),
@@ -224,16 +241,20 @@ export class InitiativeCoordinator implements InitiativeGoalTools, InitiativeWor
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      await this.options.goalStore.update(markGoalFailed(goal, message, now));
+      await this.options.goalStore.mutate(goal.id, (current) =>
+        current.status === "running" ? markGoalFailed(current, message, now) : undefined,
+      );
       throw error;
     }
 
-    const updated = failed
-      ? markGoalFailed(goal, resultText, now)
-      : markGoalReady(goal, outcome.signal.id, now);
-
-    const current = await this.options.goalStore.get(goal.id);
-    if (current?.status !== "running") {
+    const updated = await this.options.goalStore.mutate(goal.id, (current) => {
+      if (current.status !== "running") return undefined;
+      return failed
+        ? markGoalFailed(current, resultText, now)
+        : markGoalReady(current, outcome.signal.id, now);
+    });
+    if (updated === undefined) {
+      const current = await this.options.goalStore.get(goal.id);
       await this.options.proactive.dismissSignal(
         goal.channelId,
         goal.accessScope,
@@ -242,7 +263,6 @@ export class InitiativeCoordinator implements InitiativeGoalTools, InitiativeWor
       return { ignored: true, reason: `goal is ${current?.status ?? "missing"}` };
     }
 
-    await this.options.goalStore.update(updated);
     this.log(failed ? "initiative_goal_failed" : "initiative_goal_completed", updated);
 
     return {
@@ -255,10 +275,10 @@ export class InitiativeCoordinator implements InitiativeGoalTools, InitiativeWor
   }
 
   async markResultDelivered(goalId: string, now = this.now()): Promise<void> {
-    const goal = await this.options.goalStore.get(goalId);
-    if (!goal || goal.status !== "ready") return;
-    await this.options.goalStore.update(markGoalDelivered(goal, now));
-    this.log("initiative_goal_delivered", goal);
+    const delivered = await this.options.goalStore.mutate(goalId, (current) =>
+      current.status === "ready" ? markGoalDelivered(current, now) : undefined,
+    );
+    if (delivered !== undefined) this.log("initiative_goal_delivered", delivered);
   }
 
   async createGoalFromConversation(input: ConversationGoalInput): Promise<InitiativeGoal> {
@@ -296,6 +316,7 @@ export class InitiativeCoordinator implements InitiativeGoalTools, InitiativeWor
     const goal = this.buildGoal({
       channelId: input.channelId,
       accessScope: input.accessScope,
+      ownerFeaturesAllowed: input.ownerFeaturesAllowed === true,
       proposal,
       dueAt: decision.dueAt,
       expiresAt: decision.expiresAt,
@@ -318,18 +339,20 @@ export class InitiativeCoordinator implements InitiativeGoalTools, InitiativeWor
     id: string,
     now = this.now(),
   ): Promise<boolean> {
-    const goal = await this.options.goalStore.get(id);
-    if (!goal || goal.channelId !== channelId || goal.accessScope !== accessScope) return false;
-    if (
-      goal.status === "delivered" ||
-      goal.status === "dismissed" ||
-      goal.status === "expired" ||
-      goal.status === "failed"
-    ) {
-      return false;
-    }
-    await this.options.goalStore.update(markGoalDismissed(goal, now));
-    this.log("initiative_goal_dismissed", goal);
+    const dismissed = await this.options.goalStore.mutate(id, (current) => {
+      if (current.channelId !== channelId || current.accessScope !== accessScope) return undefined;
+      if (
+        current.status === "delivered" ||
+        current.status === "dismissed" ||
+        current.status === "expired" ||
+        current.status === "failed"
+      ) {
+        return undefined;
+      }
+      return markGoalDismissed(current, now);
+    });
+    if (dismissed === undefined) return false;
+    this.log("initiative_goal_dismissed", dismissed);
     return true;
   }
 
@@ -455,6 +478,7 @@ export class InitiativeCoordinator implements InitiativeGoalTools, InitiativeWor
       const goal = this.buildGoal({
         channelId: state.conversationKey.channelId,
         accessScope,
+        ownerFeaturesAllowed: state.ownerFeaturesAllowed === true,
         proposal,
         dueAt: decision.dueAt,
         expiresAt: decision.expiresAt,
@@ -528,34 +552,44 @@ export class InitiativeCoordinator implements InitiativeGoalTools, InitiativeWor
 
   private async startGoal(goal: InitiativeGoal, now: number): Promise<void> {
     const workerId = `worker-${randomUUID()}`;
-    const running = { ...markGoalRunning(goal, now), workerId };
-    await this.options.goalStore.update(running);
+    const running = await this.options.goalStore.mutate(goal.id, (current) =>
+      current.status === "scheduled" ? { ...markGoalRunning(current, now), workerId } : undefined,
+    );
+    if (running === undefined) return;
 
     try {
       const startedWorkerId = await this.options.workers.start({
         id: workerId,
-        conversationKey: { kind: "discord", channelId: goal.channelId },
-        accessScope: goal.accessScope,
-        ownerFeaturesAllowed: isOwnerAccessScope(goal.accessScope, this.options.ownerUserId),
-        prompt: buildGoalWorkerPrompt(goal, now),
+        conversationKey: { kind: "discord", channelId: running.channelId },
+        accessScope: running.accessScope,
+        ownerFeaturesAllowed: running.ownerFeaturesAllowed === true,
+        prompt: buildGoalWorkerPrompt(running, now),
         closeAfterResult: true,
       });
       if (startedWorkerId !== workerId) {
-        await this.options.goalStore.update({ ...running, workerId: startedWorkerId });
+        await this.options.goalStore.mutate(goal.id, (current) =>
+          current.status === "running" && current.workerId === workerId
+            ? { ...current, workerId: startedWorkerId }
+            : undefined,
+        );
       }
       this.options.logger?.info(
         {
           event: "initiative_goal_started",
           goalId: goal.id,
           workerId: startedWorkerId,
-          dueAt: goal.dueAt,
-          startedAheadMs: Date.parse(goal.dueAt) - now,
+          dueAt: running.dueAt,
+          startedAheadMs: Date.parse(running.dueAt) - now,
         },
         "Started an initiative goal",
       );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      await this.options.goalStore.update(markGoalFailed(running, message, now));
+      await this.options.goalStore.mutate(goal.id, (current) =>
+        current.status === "running" && current.workerId === workerId
+          ? markGoalFailed(current, message, now)
+          : undefined,
+      );
       this.options.logger?.warn(
         { err: error, event: "initiative_goal_start_failed", goalId: goal.id },
         "Failed to start an initiative goal",
@@ -566,6 +600,7 @@ export class InitiativeCoordinator implements InitiativeGoalTools, InitiativeWor
   private buildGoal(input: {
     readonly channelId: string;
     readonly accessScope: AccessScope;
+    readonly ownerFeaturesAllowed: boolean;
     readonly proposal: InitiativeGoalProposal;
     readonly dueAt: string;
     readonly expiresAt: string;
@@ -581,6 +616,7 @@ export class InitiativeCoordinator implements InitiativeGoalTools, InitiativeWor
       id: randomUUID(),
       channelId: input.channelId,
       accessScope: input.accessScope,
+      ownerFeaturesAllowed: input.ownerFeaturesAllowed,
       title: input.proposal.title,
       rationale: input.proposal.rationale,
       source: {

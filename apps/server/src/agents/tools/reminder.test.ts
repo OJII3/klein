@@ -36,6 +36,7 @@ test("provides deferred add, list, and delete tools scoped to the conversation",
   }
   assert.equal(created.accessScope, "public");
   assert.equal(created.channelId, "channel-a");
+  assert.equal(created.ownerFeaturesAllowed, false);
   assert.equal(created.message, "定例会");
   assert.deepEqual(created.schedule, { type: "every", minutes: 30 });
   assert.match(
@@ -48,4 +49,21 @@ test("provides deferred add, list, and delete tools scoped to the conversation",
 
   await deleteTool.execute("tool-call", { id: created.id }, undefined, undefined, ctx);
   assert.deepEqual(store.deletedIds, [created.id]);
+});
+
+test("stores the creator owner feature flag on a reminder", async () => {
+  for (const ownerFeaturesAllowed of [false, true]) {
+    const store = new InMemoryScheduledTaskStore();
+    const [addTool] = createReminderTools(store, "channel-a", "owner:123", ownerFeaturesAllowed);
+    await addTool.execute(
+      "tool-call",
+      { message: "通知", schedule: { type: "after", minutes: 1 } },
+      undefined,
+      undefined,
+      await createStubExtensionToolContext(),
+    );
+    const created = store.created[0];
+    assert.ok(created?.kind === "reminder");
+    assert.equal(created.ownerFeaturesAllowed, ownerFeaturesAllowed);
+  }
 });

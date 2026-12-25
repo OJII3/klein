@@ -91,6 +91,7 @@ interface EnqueuedEvent {
   readonly event: AgentEvent;
   readonly conversationKey: DiscordConversationKey;
   readonly accessScope: AccessScope;
+  readonly ownerFeaturesAllowed: boolean;
 }
 
 function createHarness(options: HarnessOptions = {}) {
@@ -125,6 +126,7 @@ function createHarness(options: HarnessOptions = {}) {
     },
   } satisfies ProactiveWatchDelivery;
   const workerSends: {
+    readonly scope: WorkerScope;
     readonly workerId: string;
     readonly message: string;
   }[] = [];
@@ -148,13 +150,17 @@ function createHarness(options: HarnessOptions = {}) {
         const id = input.id ?? "worker-1";
         const now = new Date().toISOString();
         runningWorkers.set(id, {
-          scope: { conversationKey: input.conversationKey, accessScope: input.accessScope },
+          scope: {
+            conversationKey: input.conversationKey,
+            accessScope: input.accessScope,
+            ownerFeaturesAllowed: input.ownerFeaturesAllowed,
+          },
           info: { id, prompt: input.prompt, status: "running", createdAt: now, updatedAt: now },
         });
         return id;
       },
-      async send(_scope, workerId, message) {
-        workerSends.push({ workerId, message });
+      async send(scope, workerId, message) {
+        workerSends.push({ scope, workerId, message });
         return options.workerSendResult ?? true;
       },
       async close() {
@@ -168,6 +174,9 @@ function createHarness(options: HarnessOptions = {}) {
               worker.scope.accessScope === scope.accessScope,
           )
           .map((worker) => worker.info);
+      },
+      scopeOf(workerId) {
+        return runningWorkers.get(workerId)?.scope;
       },
     },
     channelApi,
@@ -222,6 +231,7 @@ function createHarness(options: HarnessOptions = {}) {
 const defaultWorkerScope: WorkerScope = {
   conversationKey: { kind: "discord", channelId: "channel-a" },
   accessScope: "public",
+  ownerFeaturesAllowed: false,
 };
 
 function createRunner(
@@ -864,6 +874,140 @@ test("skips a direct-message reminder whose user access scope was revoked", asyn
 
   assert.equal(harness.workerStarts.length, 0);
   assert.ok(harness.storedReminder()?.nextRunAt);
+});
+
+test("delivers a watch with its saved owner feature flag", async () => {
+  for (const ownerFeaturesAllowed of [false, true]) {
+    const ownerWatch: WatchTask = {
+      ...watch,
+      accessScope: "owner:123",
+      ...(ownerFeaturesAllowed ? { ownerFeaturesAllowed: true } : {}),
+    };
+    const harness = createHarness({
+      tasks: [ownerWatch],
+      mode: "interrupt",
+      accessPolicy: createDiscordAccessPolicy({ default: "owner", directMessages: "deny" }, "123"),
+    });
+    await harness.coordinator.deliverDueTasks(DUE_AT);
+    assert.equal(harness.enqueues[0]?.ownerFeaturesAllowed, ownerFeaturesAllowed);
+  }
+});
+
+test("starts a reminder worker with the reminder's saved owner feature flag", async () => {
+  for (const ownerFeaturesAllowed of [false, true]) {
+    const ownerReminder: ReminderTask = {
+      ...reminder,
+      accessScope: "owner:123",
+      ...(ownerFeaturesAllowed ? { ownerFeaturesAllowed: true } : {}),
+    };
+    const harness = createHarness({
+      tasks: [ownerReminder],
+      accessPolicy: createDiscordAccessPolicy({ default: "owner", directMessages: "deny" }, "123"),
+    });
+    await harness.coordinator.deliverDueTasks(Date.parse(ownerReminder.nextRunAt));
+    assert.equal(harness.workerStarts[0]?.ownerFeaturesAllowed, ownerFeaturesAllowed);
+  }
+});
+
+test("sends a worker watch with the watch's saved owner feature flag", async () => {
+  for (const ownerFeaturesAllowed of [false, true]) {
+    const workerWatch: WatchTask = {
+      ...watch,
+      ownerWorkerId: "worker-1",
+      accessScope: "owner:123",
+      ...(ownerFeaturesAllowed ? { ownerFeaturesAllowed: true } : {}),
+    };
+    const harness = createHarness({
+      tasks: [workerWatch],
+      accessPolicy: createDiscordAccessPolicy({ default: "owner", directMessages: "deny" }, "123"),
+      workerSendResult: true,
+    });
+    await harness.coordinator.deliverDueTasks(DUE_AT);
+    assert.equal(harness.workerSends.length, 1);
+    assert.equal(harness.workerSends[0]?.scope.ownerFeaturesAllowed, ownerFeaturesAllowed);
+  }
+});
+
+test("does not mark reminder follow-ups done when the completion CAS fails", async () => {
+  class FailingDeleteStore extends InMemoryScheduledTaskStore {
+    failDelete = false;
+    override async delete(
+      kind: ReminderTask["kind"] | WatchTask["kind"],
+      channelId: string,
+      accessScope: AccessScope,
+      taskId: string,
+    ): Promise<boolean> {
+      if (this.failDelete) return false;
+      return super.delete(kind, channelId, accessScope, taskId);
+    }
+  }
+  const store = new FailingDeleteStore([reminder]);
+  const harness = createHarness({ store });
+  const dueAt = Date.parse(reminder.nextRunAt);
+  await harness.coordinator.deliverDueTasks(dueAt);
+  const workerId = reminderWorkerId(reminder);
+
+  store.failDelete = true;
+  await harness.coordinator.completeReminderForWorker("channel-a", "public", workerId);
+  assert.equal(store.tasks.has("reminder-1"), true);
+  assert.deepEqual(harness.completedWatchers, []);
+
+  store.failDelete = false;
+  await harness.coordinator.completeReminderForWorker("channel-a", "public", workerId);
+  assert.equal(store.tasks.has("reminder-1"), false);
+  assert.deepEqual(harness.completedWatchers, [{ kind: "reminder", id: "reminder-1" }]);
+});
+
+test("does not overwrite a watch updated while its triggered occurrence is delivered", async () => {
+  const store = new InMemoryScheduledTaskStore([watch]);
+  const updatedWatch: WatchTask = {
+    ...watch,
+    name: "更新後の監視",
+    schedule: { type: "every", minutes: 60 },
+    nextRunAt: "2026-10-14T01:00:00.000Z",
+  };
+  const harness = createHarness({
+    store,
+    mode: "interrupt",
+    runner: createRunner("wake", async () => {
+      await store.update(updatedWatch);
+    }),
+  });
+
+  await harness.coordinator.deliverDueTasks(DUE_AT);
+
+  assert.equal(harness.events.length, 1);
+  const stored = harness.storedWatch();
+  assert.ok(stored);
+  assert.equal(stored.name, "更新後の監視");
+  assert.equal(stored.nextRunAt, "2026-10-14T01:00:00.000Z");
+  assert.deepEqual(stored.schedule, { type: "every", minutes: 60 });
+  assert.equal(stored.lastTriggeredAt, undefined);
+});
+
+test("does not apply a failed check to a watch rescheduled while the check runs", async () => {
+  const store = new InMemoryScheduledTaskStore([watch]);
+  const updatedWatch: WatchTask = {
+    ...watch,
+    schedule: { type: "every", minutes: 60 },
+    nextRunAt: "2026-10-14T01:00:00.000Z",
+  };
+  const runner: WatchCheckRunner = {
+    async run() {
+      await store.update(updatedWatch);
+      throw new Error("check failed");
+    },
+  };
+  const harness = createHarness({ store, runner });
+
+  await harness.coordinator.deliverDueTasks(DUE_AT);
+
+  const stored = harness.storedWatch();
+  assert.ok(stored);
+  assert.equal(stored.nextRunAt, "2026-10-14T01:00:00.000Z");
+  assert.equal(stored.consecutiveFailures, 0);
+  assert.equal(stored.lastError, undefined);
+  assert.deepEqual(harness.events, []);
 });
 
 function eventText(event: AgentEvent | undefined): string {

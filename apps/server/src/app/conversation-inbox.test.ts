@@ -274,6 +274,76 @@ test("round-trips Discord messages and agent events", async () => {
   assert.deepEqual(eventRest, { ...eventInput, status: "claimed", attempts: 1 });
 });
 
+test("round-trips an agent event completion payload and reads it back by id", async () => {
+  await using temp = await createTempDir("klein-conversation-inbox-");
+  const store = new ConversationInbox(temp.path);
+  const eventInput: NewInboxItem = {
+    kind: "agent.event",
+    id: "initiative:goal-1:signal-1",
+    conversationKey: channelA,
+    enqueuedAt: "2026-11-25T01:03:00.000Z",
+    event: {
+      id: "initiative:goal-1:signal-1",
+      occurredAt: "2026-11-25T01:03:00.000Z",
+      type: "initiative.result",
+      source: "initiative",
+      content: [{ type: "text", text: "result" }],
+    },
+    completion: {
+      kind: "initiative-result",
+      goalId: "goal-1",
+      signal: {
+        version: 1,
+        id: "signal-1",
+        channelId: "channel-a",
+        accessScope: "public",
+        audience: "public",
+        source: { kind: "goal", ref: "goal-1" },
+        topic: "topic",
+        title: "title",
+        summary: "summary",
+        urgency: "today",
+        dedupeKey: "dedupe",
+        observedAt: "2026-11-25T00:00:00.000Z",
+        status: "queued",
+      },
+    },
+  };
+
+  assert.equal(await store.enqueue(eventInput), true);
+  const stored = await new ConversationInbox(temp.path).getItem(
+    channelA,
+    "initiative:goal-1:signal-1",
+  );
+  assert.ok(stored);
+  assert.equal(stored.kind, "agent.event");
+  assert.deepEqual(stored.completion, eventInput.completion);
+  assert.equal(stored.status, "pending");
+});
+
+test("allows retrying a failed item id but still ignores a completed duplicate", async () => {
+  await using temp = await createTempDir("klein-conversation-inbox-");
+  const store = new ConversationInbox(temp.path);
+  const input = createDiscordItemHelper();
+
+  assert.equal(await store.enqueue(input), true);
+  const failed = await store.claimNext(channelA);
+  assert.ok(failed);
+  await store.finish(failed, "failed", "prompt failed");
+  assert.equal(await store.enqueue(input), true);
+
+  const retried = await store.claimNext(channelA);
+  assert.ok(retried);
+  assert.equal(retried.id, "retryable");
+  assert.equal(retried.attempts, 2);
+  await store.finish(retried, "done");
+  assert.equal(await store.enqueue(input), false);
+});
+
+function createDiscordItemHelper(): NewInboxItem {
+  return createDiscordItem("retryable", "2026-11-25T00:00:00.000Z");
+}
+
 test("moves malformed items to corrupt/ while loading valid siblings", async () => {
   await using temp = await createTempDir("klein-conversation-inbox-");
   const store = new ConversationInbox(temp.path);
@@ -461,4 +531,43 @@ test("prunes a legacy completed backlog after migration without a new finish", a
     (await readdir(directory)).filter((name) => name.endsWith(".json")),
     [],
   );
+});
+
+test("carries attempts when retrying a failed item and stops at the attempt limit", async () => {
+  await using temp = await createTempDir("klein-conversation-inbox-");
+  const store = new ConversationInbox(temp.path);
+  const input = createDiscordItem("retry-limit", "2026-11-25T00:00:00.000Z");
+
+  assert.equal(await store.enqueue(input), true);
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const claimed = await store.claimNext(channelA);
+    assert.ok(claimed);
+    assert.equal(claimed.id, "retry-limit");
+    assert.equal(claimed.attempts, attempt);
+    await store.finish(claimed, "failed", "boom");
+    assert.equal(await store.enqueue(input), attempt < 3);
+  }
+
+  const stored = await readStoredItem(getItemPath(temp.path, channelA, "retry-limit", "completed"));
+  assert.equal(stored.status, "failed");
+  assert.equal(stored.attempts, 3);
+  assert.equal(await store.claimNext(channelA), undefined);
+});
+
+test("retries an interrupted item while carrying its attempts", async () => {
+  await using temp = await createTempDir("klein-conversation-inbox-");
+  const store = new ConversationInbox(temp.path);
+  const input = createDiscordItem("interrupted-retry", "2026-11-25T00:00:00.000Z");
+
+  assert.equal(await store.enqueue(input), true);
+  const first = await store.claimNext(channelA);
+  assert.ok(first);
+  await store.finish(first, "interrupted");
+
+  assert.equal(await store.enqueue(input), true);
+  const second = await store.claimNext(channelA);
+  assert.ok(second);
+  assert.equal(second.attempts, 2);
+  await store.finish(second, "done");
+  assert.equal(await store.enqueue(input), false);
 });

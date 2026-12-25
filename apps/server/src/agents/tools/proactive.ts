@@ -10,6 +10,7 @@ export function createProactiveTools(
   coordinator: ProactiveToolOperations,
   channelId: string,
   accessScope: AccessScope,
+  ownerFeaturesAllowed = false,
 ) {
   return [
     defineTool({
@@ -31,6 +32,7 @@ export function createProactiveTools(
         const followUp = await coordinator.createFollowUp({
           channelId,
           accessScope,
+          ownerFeaturesAllowed,
           subject: params.subject,
           watcher: { kind: params.watcher_kind, id: params.watcher_id },
         });

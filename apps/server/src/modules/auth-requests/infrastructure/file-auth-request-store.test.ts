@@ -18,6 +18,7 @@ const request: AuthRequest = {
   url: "https://github.com/login/device",
   code: "WDJB-MJHT",
   verify: "gh auth status",
+  awaitingVerificationApproval: true,
   createdAt: "2026-12-08T12:00:00.000Z",
   expiresAt: "2026-12-08T12:15:00.000Z",
 };

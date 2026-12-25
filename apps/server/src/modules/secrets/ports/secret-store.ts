@@ -4,6 +4,7 @@ export interface SecretSaveInput {
   readonly service: string;
   readonly label: string;
   readonly fields: readonly SecretField[];
+  readonly allowedCommands: readonly string[];
   readonly values: Readonly<Record<string, string>>;
   readonly updatedAt: string;
 }

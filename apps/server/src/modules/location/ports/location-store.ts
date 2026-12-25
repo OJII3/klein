@@ -15,5 +15,7 @@ export interface LocationStore extends LocationReader {
 
 export interface LocationTrailRepository {
   load(): Promise<readonly LocationFix[]>;
-  save(fixes: readonly LocationFix[]): Promise<void>;
+  update(
+    mutate: (current: readonly LocationFix[]) => readonly LocationFix[],
+  ): Promise<readonly LocationFix[]>;
 }

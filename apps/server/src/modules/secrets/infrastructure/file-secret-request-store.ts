@@ -37,6 +37,9 @@ const requestSchema = Type.Object(
     label: Type.String({ minLength: 1 }),
     reason: Type.String({ minLength: 1 }),
     fields: Type.Array(fieldSchema, { minItems: 1, maxItems: 5 }),
+    allowedCommands: Type.Optional(
+      Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { maxItems: 10 }),
+    ),
     createdAt: Type.String({ minLength: 1 }),
     expiresAt: Type.String({ minLength: 1 }),
     dmChannelId: Type.Optional(Type.String({ minLength: 1 })),
@@ -63,7 +66,9 @@ export class FileSecretRequestStore implements SecretRequestStore {
       parse: (value) => {
         const requests = value.requests.flatMap((request) => {
           const accessScope = parseAccessScope(request.accessScope);
-          return accessScope ? [{ ...request, accessScope }] : [];
+          return accessScope
+            ? [{ ...request, accessScope, allowedCommands: request.allowedCommands ?? [] }]
+            : [];
         });
         return new Map(requests.map((request) => [request.requestId, request]));
       },

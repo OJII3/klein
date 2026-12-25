@@ -43,6 +43,22 @@ test("rejects a multi-line verification command", () => {
   );
 });
 
+test("rejects a verification command with shell operators", () => {
+  for (const command of [
+    "gh auth status; rm -rf /",
+    "gh auth status && whoami",
+    "gh auth status | sh",
+    "gh auth status > /tmp/out",
+    "gh auth status $(whoami)",
+    "gh auth status `whoami`",
+  ]) {
+    assert.equal(
+      validateAuthRequestVerify(command),
+      "The verify command must be a single read-only command without shell operators.",
+    );
+  }
+});
+
 test("rejects a verification command longer than the limit", () => {
   assert.equal(validateAuthRequestVerify("a".repeat(300)), undefined);
   assert.equal(

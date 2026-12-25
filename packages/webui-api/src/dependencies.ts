@@ -35,9 +35,16 @@ export interface WebUiDependencies {
 
 export interface WebUiAppOptions {
   /**
-   * External: When provided, every `/api/` request must pass this check.
-   * The server composition supplies the Cloudflare Access check; leaving it
-   * unset keeps the previous loopback-only deployment behaviour.
+   * Security: When provided, every `/api/` request must pass this check.
+   * The server composition supplies the owner authorizer; leaving it unset
+   * keeps the loopback-only deployment behaviour.
    */
   readonly authorizeRequest?: (request: Request) => boolean | Promise<boolean>;
+  /**
+   * Security: Extra hostnames accepted for `/api/` requests and same-origin
+   * checks. Loopback hostnames are always accepted; the Cloudflare tunnel
+   * public hostname must be listed so state-changing requests from the browser
+   * pass the Origin allowlist.
+   */
+  readonly allowedHosts?: readonly string[];
 }

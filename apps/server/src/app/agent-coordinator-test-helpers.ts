@@ -19,7 +19,7 @@ import { DiscordOperatingState } from "@modules/discord/domain/discord-operating
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
-import { isOwnerAccessScope, parseAccessScope } from "@shared/kernel/access";
+import { parseAccessScope } from "@shared/kernel/access";
 import { TaskCoordinator } from "@shared/contracts/task-coordinator";
 
 import { AgentCoordinator, type AgentCoordinatorDependencies } from "./agent-coordinator";
@@ -100,7 +100,7 @@ export function createHarness(options: CreateHarnessOptions = {}): TestHarness {
   const channelLocationCalls: string[] = [];
   const createdSessionKeys: string[] = [];
   const prompts = new Map<string, AgentTurn[]>();
-  const ownerFeaturesAllowed: boolean[] = [];
+  const ownerFeaturesAllowedBySession: boolean[] = [];
   const interruptedNotes: string[] = [];
   const workerStarts: WorkerStartInput[] = [];
   const workerSends: { scope: WorkerScope; workerId: string; message: string }[] = [];
@@ -119,16 +119,19 @@ export function createHarness(options: CreateHarnessOptions = {}): TestHarness {
     list() {
       return [];
     },
+    scopeOf() {
+      return undefined;
+    },
   };
   const sentHooks = new Map<string, () => void>();
   const agentFactory: AgentFactory = {
     async create(_definition, createTools, creationOptions): Promise<AgentRuntime> {
       createdSessionKeys.push(creationOptions.sessionKey);
-      ownerFeaturesAllowed.push(creationOptions.ownerFeaturesAllowed ?? false);
+      ownerFeaturesAllowedBySession.push(creationOptions.ownerFeaturesAllowed ?? false);
       if (agentCreationGate) await agentCreationGate;
 
       const channelId = creationOptions.sessionKey.slice("discord-channel:".length);
-      const channelPrompts: AgentTurn[] = [];
+      const channelPrompts = prompts.get(channelId) ?? [];
       prompts.set(channelId, channelPrompts);
       createTools({ requesterId: () => undefined });
 
@@ -189,12 +192,18 @@ export function createHarness(options: CreateHarnessOptions = {}): TestHarness {
       inbox,
       operatingState,
       workers,
-      createDiscordAgent: (channelId, sessionKey, handoffContext, accessScope) =>
+      createDiscordAgent: (
+        channelId,
+        sessionKey,
+        handoffContext,
+        accessScope,
+        ownerFeaturesAllowed,
+      ) =>
         DiscordAgent.create(agentFactory, channelId, "system prompt", {
           accessScope: parseAccessScope(accessScope),
           sessionKey,
           handoffContext,
-          ownerFeaturesAllowed: isOwnerAccessScope(accessScope, coordinatorOptions.ownerUserId),
+          ownerFeaturesAllowed,
           ownerUserId: coordinatorOptions.ownerUserId,
           tools: (_toolContext, hooks) => {
             sentHooks.set(sessionKey, hooks.onMessageSent);
@@ -214,7 +223,7 @@ export function createHarness(options: CreateHarnessOptions = {}): TestHarness {
     channelLocationCalls,
     createdSessionKeys,
     prompts,
-    ownerFeaturesAllowed,
+    ownerFeaturesAllowed: ownerFeaturesAllowedBySession,
     interruptedNotes,
   };
 }

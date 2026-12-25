@@ -10,6 +10,10 @@ import type {
 } from "@modules/scheduling/ports/watch-check-runner";
 import type { AccessScope } from "@shared/kernel/access";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
+import {
+  mutateScheduledTask,
+  scheduledTaskScope,
+} from "@modules/scheduling/ports/scheduled-task-store-operations";
 import type { ProactiveWatchDelivery } from "@modules/proactivity/ports/proactive-operations";
 import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
 import { failureReason, requireNextRunAt } from "./scheduled-task-delivery-helpers";
@@ -20,6 +24,7 @@ export interface WatchDeliveryDependencies {
     readonly event: AgentEvent;
     readonly conversationKey: DiscordConversationKey;
     readonly accessScope: AccessScope;
+    readonly ownerFeaturesAllowed: boolean;
   }) => Promise<boolean>;
   readonly logger: Logger;
   readonly proactive?: ProactiveWatchDelivery;
@@ -30,6 +35,7 @@ export interface WatchDeliveryDependencies {
 export interface TriggeredWatch {
   readonly kind: "triggered";
   readonly watch: WatchTask;
+  readonly checkedNextRunAt: string;
   readonly event: AgentEvent;
   readonly output: string;
 }
@@ -54,28 +60,27 @@ export class WatchDelivery {
 
   private async updateWatch(
     watch: WatchTask,
-    update: (current: WatchTask) => WatchTask,
+    update: (current: WatchTask) => WatchTask | undefined,
   ): Promise<WatchTask | undefined> {
     const store = this.deps.scheduledTaskStore;
     if (!store) return undefined;
-    const current = (await store.listForScope("watch", watch.channelId, watch.accessScope)).find(
-      (candidate) => candidate.id === watch.id,
+    const updated = await mutateScheduledTask(
+      store,
+      scheduledTaskScope(watch),
+      watch.id,
+      (current) => (current.kind === "watch" ? update(current) : undefined),
     );
-    if (!current) return undefined;
-    const updated = update(current);
-    await store.update(updated);
-    return updated;
+    return updated && updated.kind === "watch" ? updated : undefined;
   }
 
   private async releaseWatchOwner(watch: WatchTask, ownerWorkerId: string): Promise<void> {
     const store = this.deps.scheduledTaskStore;
     if (!store) return;
-    const current = (await store.listForScope("watch", watch.channelId, watch.accessScope)).find(
-      (candidate) => candidate.id === watch.id,
-    );
-    if (!current || current.ownerWorkerId !== ownerWorkerId) return;
-    const { ownerWorkerId: _ownerWorkerId, ...rest } = current;
-    await store.update(rest);
+    await mutateScheduledTask(store, scheduledTaskScope(watch), watch.id, (current) => {
+      if (current.kind !== "watch" || current.ownerWorkerId !== ownerWorkerId) return undefined;
+      const { ownerWorkerId: _ownerWorkerId, ...rest } = current;
+      return rest;
+    });
   }
 
   async checkWatch(task: WatchTask, now: number): Promise<WatchCheckOutcome | undefined> {
@@ -87,6 +92,7 @@ export class WatchDelivery {
       const message = error instanceof Error ? error.message : String(error);
       let failures = 0;
       const failed = await this.updateWatch(task, (current) => {
+        if (!isSameWatchRun(current, task)) return undefined;
         failures = current.consecutiveFailures + 1;
         return {
           ...current,
@@ -126,14 +132,16 @@ export class WatchDelivery {
 
     if (result.decision === "silent") {
       await this.updateWatch(task, (current) =>
-        clearWatchError({
-          ...current,
-          state: result.state,
-          lastCheckedAt: checkedAt,
-          lastStatus: "ok",
-          consecutiveFailures: 0,
-          nextRunAt: requireNextRunAt(current.schedule, now),
-        }),
+        !isSameWatchRun(current, task)
+          ? undefined
+          : clearWatchError({
+              ...current,
+              state: result.state,
+              lastCheckedAt: checkedAt,
+              lastStatus: "ok",
+              consecutiveFailures: 0,
+              nextRunAt: requireNextRunAt(current.schedule, now),
+            }),
       );
       return undefined;
     }
@@ -141,6 +149,7 @@ export class WatchDelivery {
     return {
       kind: "triggered",
       watch: withoutError,
+      checkedNextRunAt: task.nextRunAt,
       output: result.output,
       event: {
         id: `watch:${task.id}:${task.nextRunAt}`,
@@ -189,7 +198,7 @@ export class WatchDelivery {
     }
 
     if (result.decision.mode !== "interrupt") {
-      await this.completeWatch(triggered.watch);
+      await this.completeWatch(triggered);
       this.deps.logger.info(
         {
           event: "scheduled_task_deferred",
@@ -225,7 +234,12 @@ export class WatchDelivery {
       return this.deliverWatchToWorker(delivery, ownerWorkerId, complete);
     }
     const conversationKey = { kind: "discord", channelId: delivery.watch.channelId } as const;
-    return this.deliverEvent(conversationKey, delivery.watch, delivery.event, complete);
+    return this.deliverEvent(
+      conversationKey,
+      delivery.watch,
+      delivery.event,
+      complete && delivery.kind === "triggered" ? delivery : undefined,
+    );
   }
 
   private async deliverWatchToWorker(
@@ -240,6 +254,7 @@ export class WatchDelivery {
         {
           conversationKey: { kind: "discord", channelId: watch.channelId },
           accessScope: watch.accessScope,
+          ownerFeaturesAllowed: watch.ownerFeaturesAllowed === true,
         },
         ownerWorkerId,
         buildEventText(event),
@@ -273,11 +288,11 @@ export class WatchDelivery {
         { kind: "discord", channelId: watch.channelId },
         unownedWatch,
         event,
-        complete,
+        complete && delivery.kind === "triggered" ? delivery : undefined,
       );
     }
 
-    if (complete) await this.completeWatch(watch);
+    if (complete && delivery.kind === "triggered") await this.completeWatch(delivery);
     this.deps.logger.info(
       {
         event: "scheduled_task_delivered",
@@ -299,13 +314,14 @@ export class WatchDelivery {
     conversationKey: DiscordConversationKey,
     task: WatchTask,
     event: AgentEvent,
-    complete: boolean,
+    triggered?: TriggeredWatch,
   ): Promise<boolean> {
     try {
       await this.deps.enqueueConversationEvent({
         event,
         conversationKey,
         accessScope: task.accessScope,
+        ownerFeaturesAllowed: task.ownerFeaturesAllowed === true,
       });
     } catch (error) {
       await this.failWatchDelivery(task, error);
@@ -322,7 +338,7 @@ export class WatchDelivery {
       return false;
     }
 
-    if (complete) await this.completeWatch(task);
+    if (triggered) await this.completeWatch(triggered);
     this.deps.logger.info(
       {
         event: "scheduled_task_delivered",
@@ -335,15 +351,18 @@ export class WatchDelivery {
     return true;
   }
 
-  private async completeWatch(task: WatchTask): Promise<void> {
+  private async completeWatch(triggered: TriggeredWatch): Promise<void> {
     const deliveredAt = new Date().toISOString();
-    await this.updateWatch(task, (current) =>
-      clearWatchDeliveryError(
+    const { watch, checkedNextRunAt } = triggered;
+    await this.updateWatch(watch, (current) => {
+      // Why: Do not overwrite a newer schedule, script, or args written while this occurrence was being checked or delivered.
+      if (!isSameWatchRun(current, { ...watch, nextRunAt: checkedNextRunAt })) return undefined;
+      return clearWatchDeliveryError(
         clearWatchError({
           ...current,
-          state: task.state,
-          lastCheckedAt: task.lastCheckedAt,
-          nextRunAt: task.nextRunAt,
+          state: watch.state,
+          lastCheckedAt: watch.lastCheckedAt,
+          nextRunAt: watch.nextRunAt,
           lastTriggeredAt: deliveredAt,
           lastStatus: "ok",
           consecutiveFailures: 0,
@@ -351,8 +370,8 @@ export class WatchDelivery {
           lastDeliveryStatus: "ok",
           consecutiveDeliveryFailures: 0,
         }),
-      ),
-    );
+      );
+    });
   }
 
   private async failWatchDelivery(task: WatchTask, error: unknown): Promise<void> {
@@ -375,6 +394,18 @@ function clearWatchError(watch: WatchTask): WatchTask {
 function clearWatchDeliveryError(watch: WatchTask): WatchTask {
   const { lastDeliveryError: _lastDeliveryError, ...rest } = watch;
   return rest;
+}
+
+function isSameWatchRun(
+  current: WatchTask,
+  checked: Pick<WatchTask, "nextRunAt" | "script" | "args">,
+): boolean {
+  return (
+    current.nextRunAt === checked.nextRunAt &&
+    current.script === checked.script &&
+    current.args.length === checked.args.length &&
+    current.args.every((arg, index) => arg === checked.args[index])
+  );
 }
 
 function shouldNotifyWatchFailure(failures: number): boolean {

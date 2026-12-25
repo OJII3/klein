@@ -17,6 +17,7 @@ export interface ProactiveWatchSubject {
   readonly id: string;
   readonly channelId: string;
   readonly accessScope: AccessScope;
+  readonly ownerFeaturesAllowed?: boolean;
   readonly name: string;
   readonly message: string;
   readonly priority?: "normal" | "urgent";
@@ -32,6 +33,7 @@ export interface GoalSignalInput {
   readonly goalId: string;
   readonly channelId: string;
   readonly accessScope: AccessScope;
+  readonly ownerFeaturesAllowed?: boolean;
   readonly topic: string;
   readonly summary: string;
   readonly delivery?: ProactiveDeliveryMode;
@@ -47,6 +49,7 @@ export interface WatchSignalResult {
 export interface ProactiveDigestBatch {
   readonly channelId: string;
   readonly accessScope: AccessScope;
+  readonly ownerFeaturesAllowed?: boolean;
   readonly signals: readonly ProactiveSignal[];
   readonly text: string;
 }
@@ -55,6 +58,7 @@ export interface ProactiveToolOperations {
   createFollowUp(input: {
     readonly channelId: string;
     readonly accessScope: AccessScope;
+    readonly ownerFeaturesAllowed?: boolean;
     readonly subject: string;
     readonly watcher: FollowUpWatcher;
   }): Promise<FollowUp>;
