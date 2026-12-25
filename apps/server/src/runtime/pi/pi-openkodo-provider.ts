@@ -10,10 +10,14 @@ import {
 } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 
+import {
+  OPENKODO_ENVIRONMENT_VARIABLES,
+  OPENKODO_PROVIDER_ID,
+} from "@shared/contracts/model-provider-registry";
 import { isRecord } from "@shared/kernel/type-guards";
 
-export const OPENKODO_PROVIDER_ID = "openkodo";
-export const OPENKODO_API_KEY_ENV = "OPENKODO_API_KEY";
+export { OPENKODO_PROVIDER_ID };
+export const OPENKODO_API_KEY_ENV = OPENKODO_ENVIRONMENT_VARIABLES[0];
 export const OPENKODO_BASE_URL = "https://api.openkodo.ai/v1";
 
 const OPENKODO_PUBLIC_MODELS_URL = "https://api.openkodo.ai/api/public/models";
@@ -640,7 +644,7 @@ export function createOpenKodoProvider(): Provider {
     name: "OpenKodo",
     baseUrl: OPENKODO_BASE_URL,
     auth: {
-      apiKey: envApiKeyAuth("OpenKodo API key", [OPENKODO_API_KEY_ENV, "OPENKODO_KEY"]),
+      apiKey: envApiKeyAuth("OpenKodo API key", OPENKODO_ENVIRONMENT_VARIABLES),
     },
     models: OPENKODO_FALLBACK_MODELS.map((model) => toOpenKodoModel(model)),
     api: openAICompletionsApi(),

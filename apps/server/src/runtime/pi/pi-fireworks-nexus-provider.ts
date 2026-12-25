@@ -13,10 +13,14 @@ import {
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
 
+import {
+  FIREWORKS_NEXUS_ENVIRONMENT_VARIABLES,
+  FIREWORKS_NEXUS_PROVIDER_ID,
+} from "@shared/contracts/model-provider-registry";
 import { isRecord } from "@shared/kernel/type-guards";
 
-export const FIREWORKS_NEXUS_PROVIDER_ID = "fireworks-nexus";
-export const FIREWORKS_NEXUS_API_KEY_ENV = "FIREWORKS_NEXUS_API_KEY";
+export { FIREWORKS_NEXUS_PROVIDER_ID };
+export const FIREWORKS_NEXUS_API_KEY_ENV = FIREWORKS_NEXUS_ENVIRONMENT_VARIABLES[0];
 export const FIREWORKS_NEXUS_BASE_URL = "https://api.fireworks.ai/inference/v1";
 
 const FIREWORKS_NEXUS_MODELS_URL = "https://api.fireworks.ai/v1/serverless/models?use_cases=coding";
@@ -318,10 +322,7 @@ export function createFireworksNexusProvider(): Provider {
     name: "Fireworks Nexus",
     baseUrl: FIREWORKS_NEXUS_BASE_URL,
     auth: {
-      apiKey: envApiKeyAuth("Fireworks Nexus API key", [
-        FIREWORKS_NEXUS_API_KEY_ENV,
-        "FIREWORKS_API_KEY",
-      ]),
+      apiKey: envApiKeyAuth("Fireworks Nexus API key", FIREWORKS_NEXUS_ENVIRONMENT_VARIABLES),
     },
     models: FIREWORKS_NEXUS_STATIC_MODELS,
     api: openAICompletionsApi(),

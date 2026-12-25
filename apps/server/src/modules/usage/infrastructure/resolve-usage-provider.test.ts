@@ -12,6 +12,7 @@ function createInput(overrides: Partial<ResolveUsageProviderInput>): ResolveUsag
   return {
     agentDirectory: AGENT_DIRECTORY,
     provider: "google",
+    providerApiKeys: new Map(),
     ...overrides,
   };
 }
@@ -24,7 +25,10 @@ test("estimates Google spend from local session usage", () => {
 
 test("reads OpenCode Go usage when the API key is available", () => {
   const provider = resolveUsageProvider(
-    createInput({ provider: "opencode-go", openCodeGoApiKey: "opencode-api-key" }),
+    createInput({
+      provider: "opencode-go",
+      providerApiKeys: new Map([["opencode-go", "opencode-api-key"]]),
+    }),
   );
 
   assert.ok(provider instanceof OpenCodeGoUsageProvider);
@@ -36,7 +40,10 @@ test("reports no usage when the OpenCode Go API key is missing", () => {
 
 test("reads OpenKodo usage when the API key is available", () => {
   const provider = resolveUsageProvider(
-    createInput({ provider: "openkodo", openKodoApiKey: "openkodo-api-key" }),
+    createInput({
+      provider: "openkodo",
+      providerApiKeys: new Map([["openkodo", "openkodo-api-key"]]),
+    }),
   );
 
   assert.ok(provider instanceof OpenKodoUsageProvider);
