@@ -1,6 +1,7 @@
 import type { AccessScope } from "@shared/kernel/access";
 import { JsonRecordStore } from "@shared/io/json-file-store";
 
+import { describeDeliveryMode } from "../domain/proactive-delivery-mode";
 import type { ProactiveDeliveryMode } from "../domain/proactive-preference";
 import { parseProactiveSignal, type ProactiveSignal } from "../domain/proactive-signal";
 import type {
@@ -80,8 +81,9 @@ export class FileProactiveSignalStore implements ProactiveSignalStore {
       (signal) =>
         signal.channelId === channelId &&
         signal.accessScope === accessScope &&
-        signal.delivery?.mode !== "silent" &&
-        signal.delivery?.surfacedAt !== undefined &&
+        signal.delivery !== undefined &&
+        !describeDeliveryMode(signal.delivery.mode).silent &&
+        signal.delivery.surfacedAt !== undefined &&
         Date.parse(signal.delivery.surfacedAt) >= sinceTime,
     ).length;
   }

@@ -7,6 +7,8 @@ import type {
 import type { ProactiveSignal, ProactiveUrgency } from "@shared/contracts/proactive-signal";
 import { isWithinQuietHours, japanDateKey } from "@shared/kernel/japan-time";
 
+import { describeDeliveryMode } from "./proactive-delivery-mode";
+
 export type { DeliveryDecision };
 
 export interface ProactivePolicyDefaults {
@@ -17,12 +19,13 @@ export interface ProactivePolicyDefaults {
   readonly publicChannels: boolean;
 }
 
-const MODE_BY_URGENCY: Readonly<Record<Exclude<ProactiveUrgency, "today">, ProactiveDeliveryMode>> =
-  {
-    now: "interrupt",
-    digest: "digest",
-    silent: "silent",
-  };
+export const MODE_BY_URGENCY: Readonly<
+  Record<Exclude<ProactiveUrgency, "today">, ProactiveDeliveryMode>
+> = {
+  now: "interrupt",
+  digest: "digest",
+  silent: "silent",
+};
 
 export function decideDelivery(input: {
   signal: ProactiveSignal;
@@ -59,7 +62,7 @@ export function decideDelivery(input: {
         ? "default-mode"
         : `urgency-${signal.urgency}`;
 
-  if (baseMode === "silent") {
+  if (describeDeliveryMode(baseMode).silent) {
     return { mode: "silent", reason: baseReason };
   }
 
@@ -67,7 +70,10 @@ export function decideDelivery(input: {
   if (quietHours && isWithinQuietHours(quietHours, now)) {
     return {
       mode: "attach",
-      reason: requestedMode === "attach" ? "requested-attach" : "quiet-hours",
+      reason:
+        requestedMode !== undefined && describeDeliveryMode(requestedMode).attaches
+          ? "requested-attach"
+          : "quiet-hours",
     };
   }
 
@@ -75,13 +81,16 @@ export function decideDelivery(input: {
   if (signal.urgency !== "now" && deliveredToday >= maxPerDay) {
     return {
       mode: "attach",
-      reason: requestedMode === "attach" ? "requested-attach" : "daily-limit",
+      reason:
+        requestedMode !== undefined && describeDeliveryMode(requestedMode).attaches
+          ? "requested-attach"
+          : "daily-limit",
     };
   }
 
   const digestAt = preferences.delivery.digestAt ?? defaults.digestAt;
   const withDigestAvailability = (mode: ProactiveDeliveryMode, reason: string): DeliveryDecision =>
-    mode === "digest" && digestAt === undefined
+    describeDeliveryMode(mode).requiresDigestAt && digestAt === undefined
       ? { mode: "attach", reason: "digest-unconfigured" }
       : { mode, reason };
 

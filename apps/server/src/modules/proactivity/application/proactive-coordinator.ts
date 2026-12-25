@@ -20,6 +20,7 @@ import {
   japanTimestampForDateTime,
   japanTimestampForToday,
 } from "@shared/kernel/japan-time";
+import { describeDeliveryMode } from "../domain/proactive-delivery-mode";
 import {
   decideDelivery,
   type DeliveryDecision,
@@ -124,7 +125,14 @@ export class ProactiveCoordinator
     const queued: ProactiveSignal[] = [];
     for (const signal of signals) {
       const current = await this.options.signalStore.get(signal.id);
-      if (!current || current.status !== "queued" || current.delivery?.mode !== "attach") continue;
+      if (
+        !current ||
+        current.status !== "queued" ||
+        current.delivery === undefined ||
+        !describeDeliveryMode(current.delivery.mode).attaches
+      ) {
+        continue;
+      }
       if (isSignalExpired(current, now)) {
         await this.options.signalStore.mutate(signal.id, (stored) =>
           stored.status === "queued" && isSignalExpired(stored, now)
@@ -173,13 +181,7 @@ export class ProactiveCoordinator
     input: GoalSignalInput,
   ): Promise<{ readonly decision: DeliveryDecision; readonly signal: ProactiveSignal }> {
     const urgency: ProactiveUrgency =
-      input.delivery === "interrupt"
-        ? "now"
-        : input.delivery === "digest"
-          ? "digest"
-          : input.delivery === "silent"
-            ? "silent"
-            : "today";
+      input.delivery === undefined ? "today" : describeDeliveryMode(input.delivery).urgency;
     const summary = input.summary.slice(0, SIGNAL_EVIDENCE_LIMIT);
     const ownerFeaturesAllowed = input.ownerFeaturesAllowed === true;
     const signal: ProactiveSignal = {
@@ -236,7 +238,7 @@ export class ProactiveCoordinator
       deliveredToday,
     });
 
-    if (decision.mode === "silent") {
+    if (describeDeliveryMode(decision.mode).silent) {
       const surfaced = markSignalSurfaced(signal, "silent", now);
       await this.options.signalStore.create(surfaced);
       return { decision, signal: surfaced };
@@ -277,7 +279,8 @@ export class ProactiveCoordinator
 
   async collectDueDigests(now: number): Promise<readonly ProactiveDigestBatch[]> {
     const queued = (await this.options.signalStore.listAllQueued()).filter(
-      (signal) => signal.delivery?.mode === "digest",
+      (signal) =>
+        signal.delivery !== undefined && describeDeliveryMode(signal.delivery.mode).digests,
     );
     const groups = new Map<
       string,
@@ -353,7 +356,7 @@ export class ProactiveCoordinator
       const surfaced = await this.options.signalStore.mutate(signal.id, (current) =>
         current.status === "queued" ? markSignalSurfaced(current, mode, now) : undefined,
       );
-      if (surfaced === undefined || mode === "silent") continue;
+      if (surfaced === undefined || describeDeliveryMode(mode).silent) continue;
 
       try {
         await this.options.onSignalSurfaced?.(surfaced, mode, now);

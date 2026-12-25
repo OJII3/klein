@@ -14,6 +14,7 @@ import {
   mutateScheduledTask,
   scheduledTaskScope,
 } from "@modules/scheduling/ports/scheduled-task-store-operations";
+import { describeDeliveryMode } from "@modules/proactivity/domain/proactive-delivery-mode";
 import type { ProactiveWatchDelivery } from "@modules/proactivity/ports/proactive-operations";
 import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
 import { failureReason, requireNextRunAt } from "./scheduled-task-delivery-helpers";
@@ -197,7 +198,7 @@ export class WatchDelivery {
       return;
     }
 
-    if (result.decision.mode !== "interrupt") {
+    if (!describeDeliveryMode(result.decision.mode).interrupts) {
       await this.completeWatch(triggered);
       this.deps.logger.info(
         {
