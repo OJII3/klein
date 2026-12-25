@@ -5,6 +5,12 @@ import test from "node:test";
 import { join, resolve as resolvePath } from "node:path";
 
 import { SettingsManager, SessionManager } from "@earendil-works/pi-coding-agent";
+import {
+  BACKGROUND_COMPACTION_LEAD_TOKENS,
+  type BackgroundCompactionPreparation,
+  createBackgroundCompactionExtension,
+  shouldStartBackgroundCompaction,
+} from "@klein/pi-background-compaction";
 import { resolveProfile } from "@app/profile";
 import { isRecord } from "@shared/kernel/type-guards";
 
@@ -14,12 +20,6 @@ import {
   appendTestConversation,
 } from "./pi-agent-runtime-test-helpers";
 import { createTempDir } from "../../testing/temp-dir";
-import {
-  BACKGROUND_COMPACTION_LEAD_TOKENS,
-  type BackgroundCompactionPreparation,
-  createBackgroundCompactionExtension,
-  shouldStartBackgroundCompaction,
-} from "./background-compaction";
 import {
   createInheritedPiSessionManager,
   createPiSessionManager,
@@ -513,7 +513,8 @@ test("starts background compaction before the built-in threshold", async () => {
   let summarizeCalls = 0;
 
   const ext = await loadTestExtension(
-    createBackgroundCompactionExtension(settingsManager, {
+    createBackgroundCompactionExtension({
+      settings: settingsManager,
       leadTokens: 0,
       summarize: async (nextPreparation) => {
         preparation = nextPreparation;
@@ -563,7 +564,8 @@ test("falls back to built-in compaction while background summary is pending", as
   let releaseSummary!: () => void;
 
   const ext = await loadTestExtension(
-    createBackgroundCompactionExtension(settingsManager, {
+    createBackgroundCompactionExtension({
+      settings: settingsManager,
       leadTokens: 0,
       summarize: async (nextPreparation, _context, signal) => {
         preparation = nextPreparation;

@@ -6,8 +6,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { join } from "node:path";
 import test from "node:test";
 
+import { createAgentBrowserEnvironment } from "@klein/pi-agent-browser-mcp";
 import { BrowserDisplayManager } from "../../runtime/browser/display";
-import { createAgentBrowserEnvironment } from "../../runtime/pi/agent-browser-mcp";
+import { agentBrowserSessionName } from "../../runtime/pi/agent-browser-mcp";
 import { createTempDir } from "../../testing/temp-dir";
 import { generateTotp } from "./domain/site-login";
 import { SiteLoginService, saveSiteLoginFromSecret } from "./application/site-login-service";
@@ -110,7 +111,11 @@ async function createBrowserOptions(
     logFile: join(directory, "browser-display.log"),
   });
   return {
-    environment: createAgentBrowserEnvironment(userId, join(directory, "browser-profile"), display),
+    environment: createAgentBrowserEnvironment({
+      session: agentBrowserSessionName(userId),
+      profileDirectory: join(directory, "browser-profile"),
+      display,
+    }),
   };
 }
 

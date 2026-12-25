@@ -30,10 +30,10 @@ import {
   type TurnEndEvent,
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import type { PiTraceSession } from "@klein/pi-runtime-trace";
 
 import { isRecord } from "@shared/kernel/type-guards";
 import type { PiRuntimeSession } from "./pi-agent-runtime";
-import type { PiTraceSession } from "./pi-runtime-trace";
 
 export type CompactionPreparation = SessionBeforeCompactEvent["preparation"];
 

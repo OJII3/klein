@@ -14,23 +14,21 @@ import {
   writeFileSync,
 } from "node:fs";
 import { constants as osConstants } from "node:os";
-import { delimiter, isAbsolute, relative, resolve, sep } from "node:path";
+import { delimiter, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 
 import { createBashTool, type BashOperations } from "@earendil-works/pi-coding-agent";
 
-import {
-  ShellCommandOutputLimitError,
-  ShellCommandTimeoutError,
-} from "@shared/kernel/shell-command-error";
-import {
-  userEnvironmentKey,
-  userEnvironmentVariables,
-  type UserEnvironment,
-} from "@shared/io/user-environment";
-import type { PiTool } from "./pi-tool";
+import { ShellCommandOutputLimitError, ShellCommandTimeoutError } from "./shell-command-error";
+import type {
+  BinaryResolver,
+  SandboxEnvironment,
+  ShellCommandOptions,
+  ShellCommandResult,
+  ShellLimits,
+} from "./types";
 
 /**
- * Security: Host paths the sandbox may read. Everything else, including Klein's agent
+ * Security: Host paths the sandbox may read. Everything else, including the agent
  * directory and every other user's environment, stays outside the namespace.
  */
 const SYSTEM_READ_ONLY_PATHS = [
@@ -70,7 +68,7 @@ export const DEFAULT_SHELL_COMMAND_TIMEOUT_SECONDS = 600;
 const MAX_TIMEOUT_SECONDS = 3_600;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
-const SECRET_ENVIRONMENT_TARGET = "/run/klein/secrets.env";
+export const DEFAULT_SECRET_MOUNT_PATH = "/run/klein/secrets.env";
 const SECRET_ENVIRONMENT_DIRECTORY = "secret-runtime";
 const SECRET_ENVIRONMENT_FILE_MAX_AGE_MS = 60 * 60 * 1_000;
 
@@ -128,7 +126,7 @@ export function resolvePastaBinary(
 /**
  * Why: Keeps host PATH entries that also exist inside the sandbox. A per-user shell
  * therefore sees system tools and the Nix store, but not tools under the host
- * user's home or Klein's repository.
+ * user's home or the repository.
  */
 export function sandboxPathEntries(hostPath: string | undefined): string[] {
   const entries: string[] = [];
@@ -149,12 +147,55 @@ export function sandboxPathEntries(hostPath: string | undefined): string[] {
   return [...new Set(entries)];
 }
 
-export function createUserShellTool(
-  environment: UserEnvironment,
-  hostEnvironment: Readonly<Record<string, string | undefined>> = process.env,
-): PiTool {
+export interface SandboxDns {
+  /** External: Address written to the sandbox's resolv.conf and intercepted by pasta. */
+  readonly forward: string;
+  /** Format: Host resolvers pasta forwards DNS queries to. */
+  readonly hosts: readonly string[];
+}
+
+export interface SandboxShellOptions {
+  /** Format: The sandbox's USER and LOGNAME values. Defaults to the environment's userId. */
+  readonly userName?: string;
+  /** Format: Destination path of the secret environment file inside the sandbox. */
+  readonly secretMountPath?: string;
+  readonly binaryResolver?: BinaryResolver;
+  readonly resolveDns?: () => SandboxDns;
+}
+
+export interface BubblewrapBashOperationsOptions extends SandboxShellOptions {
+  readonly limits?: ShellLimits;
+  readonly secretEnvironment?: Readonly<Record<string, string>>;
+  readonly hostEnvironment?: Readonly<Record<string, string | undefined>>;
+}
+
+export interface BuildBubblewrapArgumentsOptions extends SandboxShellOptions {
+  readonly hostEnvironment?: Readonly<Record<string, string | undefined>>;
+  readonly secretEnvironmentFile?: string;
+}
+
+export interface SandboxedBashToolOptions extends SandboxShellOptions {
+  readonly hostEnvironment?: Readonly<Record<string, string | undefined>>;
+  readonly limits?: ShellLimits;
+  readonly secretEnvironment?: Readonly<Record<string, string>>;
+}
+
+export interface SandboxCommandOptions extends ShellCommandOptions, SandboxShellOptions {}
+
+export function createSandboxedBashTool(
+  environment: SandboxEnvironment,
+  options: SandboxedBashToolOptions = {},
+): ReturnType<typeof createBashTool> {
   return createBashTool(environment.workspaceDirectory, {
-    operations: createBubblewrapBashOperations(environment, {}, undefined, hostEnvironment),
+    operations: createBubblewrapBashOperations(environment, {
+      hostEnvironment: options.hostEnvironment,
+      limits: options.limits,
+      secretEnvironment: options.secretEnvironment,
+      userName: options.userName,
+      secretMountPath: options.secretMountPath,
+      binaryResolver: options.binaryResolver,
+      resolveDns: options.resolveDns,
+    }),
     /**
      * Security: The host passes the full process environment to the tool; none of it is
      * safe to expose. The sandbox gets its own variables below.
@@ -163,42 +204,32 @@ export function createUserShellTool(
   });
 }
 
-export interface ShellCommandOptions {
-  readonly timeoutSeconds?: number;
-  readonly signal?: AbortSignal;
-  /** Security: Values are exported only to this command, never written to the workspace. */
-  readonly secretEnvironment?: Readonly<Record<string, string>>;
-}
-
-export interface ShellCommandResult {
-  readonly output: string;
-  readonly exitCode: number | null;
-  readonly truncated: boolean;
-}
-
 /**
  * Security: Runs a command for a worker and returns bounded output. Secret values
  * are passed through an owner-only file that is bind-mounted readonly into the
  * sandbox, so they never appear in process arguments or the workspace.
  */
 export async function runSandboxedCommand(
-  environment: UserEnvironment,
+  environment: SandboxEnvironment,
   command: string,
-  options: ShellCommandOptions = {},
+  options: SandboxCommandOptions = {},
   hostEnvironment: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<ShellCommandResult> {
   const chunks: Buffer[] = [];
   let collectedBytes = 0;
   let truncated = false;
-  const operations = createBubblewrapBashOperations(
-    environment,
-    {
+  const operations = createBubblewrapBashOperations(environment, {
+    limits: {
       defaultTimeoutSeconds: options.timeoutSeconds,
       maxOutputBytes: SHELL_COMMAND_MAX_OUTPUT_BYTES * 2,
     },
-    options.secretEnvironment,
+    secretEnvironment: options.secretEnvironment,
     hostEnvironment,
-  );
+    userName: options.userName,
+    secretMountPath: options.secretMountPath,
+    binaryResolver: options.binaryResolver,
+    resolveDns: options.resolveDns,
+  });
 
   try {
     const { exitCode } = await operations.exec(command, environment.workspaceDirectory, {
@@ -235,13 +266,6 @@ export async function runSandboxedCommand(
     }
     throw error;
   }
-}
-
-export interface SandboxDns {
-  /** External: Address written to the sandbox's resolv.conf and intercepted by pasta. */
-  readonly forward: string;
-  /** Format: Host resolvers pasta forwards DNS queries to. */
-  readonly hosts: readonly string[];
 }
 
 /**
@@ -306,11 +330,6 @@ export function parseDefaultIpv4Gateway(content: string): string | undefined {
   return undefined;
 }
 
-export interface UserShellLimits {
-  readonly defaultTimeoutSeconds?: number;
-  readonly maxOutputBytes?: number;
-}
-
 /**
  * Security: Runs each command in a pasta network namespace and a fresh bubblewrap
  * namespace. Pasta provides outbound NAT while keeping the host's loopback and
@@ -318,22 +337,27 @@ export interface UserShellLimits {
  * user's workspace, home, and temporary directory.
  */
 export function createBubblewrapBashOperations(
-  environment: UserEnvironment,
-  limits: UserShellLimits = {},
-  secretEnvironment?: Readonly<Record<string, string>>,
-  hostEnvironment: Readonly<Record<string, string | undefined>> = process.env,
+  environment: SandboxEnvironment,
+  options: BubblewrapBashOperationsOptions = {},
 ): BashOperations {
+  const hostEnvironment = options.hostEnvironment ?? process.env;
+  const limits = options.limits ?? {};
+  const resolveBinary = options.binaryResolver ?? resolveExecutable;
+  const resolveDns = options.resolveDns ?? resolveSandboxDns;
   return {
     exec: async (command, _cwd, { onData, signal, timeout }) => {
       if (signal?.aborted) throw new Error("aborted");
+      if (process.platform !== "linux") {
+        throw new Error("Sandboxed shell commands require Linux with bubblewrap and pasta");
+      }
 
-      const bubblewrap = resolveBubblewrapBinary(hostEnvironment);
+      const bubblewrap = resolveBinary("bwrap", hostEnvironment);
       if (!bubblewrap) {
         throw new Error(
           "bubblewrap (bwrap) is required to run shell commands in a user environment",
         );
       }
-      const pasta = resolvePastaBinary(hostEnvironment);
+      const pasta = resolveBinary("pasta", hostEnvironment);
       if (!pasta) {
         throw new Error("pasta (passt) is required to run shell commands in a user environment");
       }
@@ -341,27 +365,25 @@ export function createBubblewrapBashOperations(
       const effectiveTimeout =
         timeout ?? limits.defaultTimeoutSeconds ?? DEFAULT_SHELL_COMMAND_TIMEOUT_SECONDS;
       const timeoutMs = resolveTimeoutMs(effectiveTimeout);
-      const dns = resolveSandboxDns();
+      const dns = resolveDns();
       writeSandboxResolvConf(environment, dns);
       const maxOutputBytes = limits.maxOutputBytes ?? MAX_OUTPUT_BYTES;
-      const secretFile = secretEnvironment
-        ? writeSecretEnvironmentFile(environment, secretEnvironment)
+      const secretFile = options.secretEnvironment
+        ? writeSecretEnvironmentFile(environment, options.secretEnvironment)
         : undefined;
 
       try {
-        const pastaArguments = buildPastaArguments(
-          bubblewrap,
-          environment,
-          command,
-          dns,
-          secretFile,
+        const pastaArguments = buildPastaArguments(bubblewrap, environment, command, dns, {
           hostEnvironment,
-        );
+          secretEnvironmentFile: secretFile,
+          userName: options.userName,
+          secretMountPath: options.secretMountPath,
+        });
         /**
-         * External: Keep the sandbox tied to Klein's lifetime even though pasta sits between
-         * them; `--die-with-parent` alone only follows pasta.
+         * External: Keep the sandbox tied to the host process's lifetime even though
+         * pasta sits between them; `--die-with-parent` alone only follows pasta.
          */
-        const setpriv = resolveExecutable("setpriv", hostEnvironment);
+        const setpriv = resolveBinary("setpriv", hostEnvironment);
         const child = setpriv
           ? spawn(setpriv, ["--pdeathsig", "SIGKILL", "--", pasta, ...pastaArguments], {
               cwd: "/",
@@ -435,11 +457,10 @@ export function createBubblewrapBashOperations(
 
 export function buildPastaArguments(
   bubblewrap: string,
-  environment: UserEnvironment,
+  environment: SandboxEnvironment,
   command: string,
   dns: SandboxDns,
-  secretEnvironmentFile?: string,
-  hostEnvironment: Readonly<Record<string, string | undefined>> = process.env,
+  options: BuildBubblewrapArgumentsOptions = {},
 ): string[] {
   return [
     "-q",
@@ -459,25 +480,41 @@ export function buildPastaArguments(
     dns.forward,
     "--",
     bubblewrap,
-    ...buildBubblewrapArguments(environment, command, secretEnvironmentFile, hostEnvironment),
+    ...buildBubblewrapArguments(environment, command, options),
   ];
 }
 
 export function buildBubblewrapArguments(
-  environment: UserEnvironment,
+  environment: SandboxEnvironment,
   command: string,
-  secretEnvironmentFile?: string,
-  hostEnvironment: Readonly<Record<string, string | undefined>> = process.env,
+  options: BuildBubblewrapArgumentsOptions = {},
 ): string[] {
+  const hostEnvironment = options.hostEnvironment ?? process.env;
+  const secretMountPath = options.secretMountPath ?? DEFAULT_SECRET_MOUNT_PATH;
+  const userName = options.userName ?? environment.userId;
   const shell = SHELL_CANDIDATES.find((candidate) => existsSync(candidate)) ?? "/bin/sh";
   const variables = {
     ...userEnvironmentVariables(environment),
     PATH: [environment.binDirectory, ...sandboxPathEntries(hostEnvironment.PATH)].join(delimiter),
     LANG: hostEnvironment.LANG ?? "C.UTF-8",
     TERM: "dumb",
-    USER: `discord-${userEnvironmentKey(environment.userId)}`,
-    LOGNAME: `discord-${userEnvironmentKey(environment.userId)}`,
+    USER: userName,
+    LOGNAME: userName,
   };
+  if (options.secretEnvironmentFile !== undefined && !isAbsolute(secretMountPath)) {
+    throw new Error(`Secret mount path must be absolute: ${secretMountPath}`);
+  }
+  const secretEnvironmentArguments = options.secretEnvironmentFile
+    ? [
+        ...secretMountDirectories(secretMountPath).flatMap((directory) => ["--dir", directory]),
+        "--ro-bind",
+        options.secretEnvironmentFile,
+        secretMountPath,
+      ]
+    : [];
+  const secretEnvironmentSource = options.secretEnvironmentFile
+    ? `set -a\n. ${quoteShellWord(secretMountPath)}\nset +a\n`
+    : "";
 
   return [
     "--die-with-parent",
@@ -499,17 +536,7 @@ export function buildBubblewrapArguments(
     "/dev",
     "--tmpfs",
     "/tmp",
-    ...(secretEnvironmentFile
-      ? [
-          "--dir",
-          "/run",
-          "--dir",
-          "/run/klein",
-          "--ro-bind",
-          secretEnvironmentFile,
-          SECRET_ENVIRONMENT_TARGET,
-        ]
-      : []),
+    ...secretEnvironmentArguments,
     // Security: Secrets and every other directory in the environment stay unmounted.
     "--bind",
     environment.workspaceDirectory,
@@ -526,20 +553,48 @@ export function buildBubblewrapArguments(
     ...Object.entries(variables).flatMap(([name, value]) => ["--setenv", name, value]),
     shell,
     "-c",
-    `${SHELL_ULIMITS.join("\n")}\n${
-      secretEnvironmentFile ? `set -a\n. ${SECRET_ENVIRONMENT_TARGET}\nset +a\n` : ""
-    }${command}`,
+    `${SHELL_ULIMITS.join("\n")}\n${secretEnvironmentSource}${command}`,
   ];
 }
 
-function writeSandboxResolvConf(environment: UserEnvironment, dns: SandboxDns): void {
+function userEnvironmentVariables(
+  environment: SandboxEnvironment,
+): Readonly<Record<string, string>> {
+  const home = environment.homeDirectory;
+  return {
+    HOME: home,
+    XDG_CONFIG_HOME: resolve(home, ".config"),
+    XDG_CACHE_HOME: resolve(home, ".cache"),
+    XDG_DATA_HOME: resolve(home, ".local", "share"),
+    XDG_STATE_HOME: resolve(home, ".local", "state"),
+    TMPDIR: environment.temporaryDirectory,
+  };
+}
+
+function secretMountDirectories(mountPath: string): string[] {
+  const directories: string[] = [];
+  let current = dirname(mountPath);
+  while (current !== "/" && current !== "." && current !== "") {
+    directories.unshift(current);
+    const parent = dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  return directories;
+}
+
+function quoteShellWord(value: string): string {
+  return /^[A-Za-z0-9_./-]+$/u.test(value) ? value : quoteShellValue(value);
+}
+
+function writeSandboxResolvConf(environment: SandboxEnvironment, dns: SandboxDns): void {
   const path = resolve(environment.credentialsDirectory, SANDBOX_RESOLV_CONF_FILE);
   writeFileSync(path, `nameserver ${dns.forward}\n`, { mode: 0o600 });
   chmodSync(path, 0o600);
 }
 
 function writeSecretEnvironmentFile(
-  environment: UserEnvironment,
+  environment: SandboxEnvironment,
   variables: Readonly<Record<string, string>>,
 ): string | undefined {
   const entries = Object.entries(variables);
@@ -603,7 +658,7 @@ function quoteShellValue(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-function networkConfigurationArguments(environment: UserEnvironment): string[] {
+function networkConfigurationArguments(environment: SandboxEnvironment): string[] {
   const argumentsForFiles = NETWORK_CONFIGURATION_FILES.flatMap((file) => {
     if (!existsSync(file)) return [];
     const target = realpathSync(file);

@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import type { Logger } from "pino";
 import type {
   AgentSession,
   AgentSessionEvent,
@@ -8,7 +7,13 @@ import type {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 
-const BLOCKED_SESSION_ENTRY_TYPE = "klein-provider-http-400";
+const DEFAULT_BLOCKED_SESSION_ENTRY_TYPE = "pi-provider-blocked";
+const BLOCKED_REASON = "provider_http_400";
+
+export interface TraceLogger {
+  info(fields: Record<string, unknown>, msg: string): void;
+  debug(fields: Record<string, unknown>, msg: string): void;
+}
 
 export interface PiTraceSession {
   readonly sessionManager: Pick<SessionManager, "getSessionId" | "getBranch" | "appendCustomEntry">;
@@ -26,6 +31,19 @@ export interface PiTraceSession {
 
 export interface PiRuntimeTraceOptions {
   readonly now?: () => number;
+  readonly blockedSessionEntryType?: string;
+  readonly shouldBlockSession?: (status: number) => boolean;
+  readonly resolveInputId?: (text: string) => string | undefined;
+}
+
+function blockedReasonForStatus(status: number): string {
+  return status === 400 ? BLOCKED_REASON : `provider_http_${status}`;
+}
+
+function readBlockedReason(data: unknown): string | undefined {
+  if (typeof data !== "object" || data === null) return undefined;
+  if (!("reason" in data)) return undefined;
+  return typeof data.reason === "string" ? data.reason : undefined;
 }
 
 /** Security: Observe Pi without recording prompts, tool arguments, or HTTP headers. */
@@ -50,70 +68,90 @@ export class PiRuntimeTrace {
   private unsubscribe?: () => void;
   private session?: PiTraceSession;
   private readonly now: () => number;
+  private readonly blockedSessionEntryType: string;
+  private readonly shouldBlockSession?: (status: number) => boolean;
+  private readonly resolveInputId?: (text: string) => string | undefined;
+  private readonly hookUnsubscribers: (() => void)[] = [];
 
   constructor(
-    private readonly logger: Logger,
+    private readonly logger: TraceLogger,
     options: PiRuntimeTraceOptions = {},
   ) {
     this.now = options.now ?? (() => performance.now());
+    this.blockedSessionEntryType =
+      options.blockedSessionEntryType ?? DEFAULT_BLOCKED_SESSION_ENTRY_TYPE;
+    this.shouldBlockSession = options.shouldBlockSession;
+    this.resolveInputId = options.resolveInputId;
   }
 
   readonly extension: ExtensionFactory = (pi) => {
-    pi.on("before_provider_request", (_event, context) => {
-      if (this.providerTimingAmbiguous) return;
-      this.requestPreparedAt = this.now();
-      this.log("pi_llm_request_prepared", {
-        provider: context.model?.provider,
-        model: context.model?.id,
-        preparationMs: this.elapsed(this.turnStartedAt),
-      });
-    });
-    pi.on("before_provider_headers", () => {
-      if (this.providerTimingAmbiguous) return;
-      this.providerRequestId = randomUUID();
-      this.providerStartedAt = this.now();
-      this.requestPreparedAt = undefined;
-      this.streamStarted = false;
-      this.log("pi_llm_provider_started");
-    });
-    pi.on("after_provider_response", (event) => {
-      if (event.status === 400) this.blockSession();
-      if (this.providerTimingAmbiguous) return;
-      this.log("pi_llm_http_response", {
-        status: event.status,
-        requestWaitMs: this.elapsed(this.requestPreparedAt),
-        providerElapsedMs: this.elapsed(this.providerStartedAt),
-      });
-    });
-    pi.on("provider_stream_event", (event) => {
-      if (this.providerTimingAmbiguous || this.streamStarted) return;
-      this.streamStarted = true;
-      this.log("pi_llm_stream_started", {
-        provider: event.provider,
-        model: event.model,
-        requestElapsedMs: this.elapsed(this.requestPreparedAt),
-        turnElapsedMs: this.elapsed(this.turnStartedAt),
-      });
-    });
-    pi.on("cache_warming_decision", (event) => {
-      /**
-       * Why: Warming reuses the main request's callbacks. Do not assign its timings to
-       * the active LLM turn; normalized generation/tool events remain traceable.
-       */
-      this.providerTimingAmbiguous = true;
-      this.log("pi_provider_timing_ambiguous", {
-        reason: "cache_warming_decision",
-        action: event.action,
-      });
-    });
+    this.hookUnsubscribers.push(
+      pi.on("before_provider_request", (_event, context) => {
+        if (this.providerTimingAmbiguous) return;
+        this.requestPreparedAt = this.now();
+        this.log("pi_llm_request_prepared", {
+          provider: context.model?.provider,
+          model: context.model?.id,
+          preparationMs: this.elapsed(this.turnStartedAt),
+        });
+      }),
+      pi.on("before_provider_headers", () => {
+        if (this.providerTimingAmbiguous) return;
+        this.providerRequestId = randomUUID();
+        this.providerStartedAt = this.now();
+        this.requestPreparedAt = undefined;
+        this.streamStarted = false;
+        this.log("pi_llm_provider_started");
+      }),
+      pi.on("after_provider_response", (event) => {
+        // Why: Blocking is host policy; without a predicate this trace only records the response.
+        if (this.shouldBlockSession?.(event.status) === true) this.blockSession(event.status);
+        if (this.providerTimingAmbiguous) return;
+        this.log("pi_llm_http_response", {
+          status: event.status,
+          requestWaitMs: this.elapsed(this.requestPreparedAt),
+          providerElapsedMs: this.elapsed(this.providerStartedAt),
+        });
+      }),
+      pi.on("provider_stream_event", (event) => {
+        if (this.providerTimingAmbiguous || this.streamStarted) return;
+        this.streamStarted = true;
+        this.log("pi_llm_stream_started", {
+          provider: event.provider,
+          model: event.model,
+          requestElapsedMs: this.elapsed(this.requestPreparedAt),
+          turnElapsedMs: this.elapsed(this.turnStartedAt),
+        });
+      }),
+      pi.on("cache_warming_decision", (event) => {
+        /**
+         * Why: Warming reuses the main request's callbacks. Do not assign its timings to
+         * the active LLM turn; normalized generation/tool events remain traceable.
+         */
+        this.providerTimingAmbiguous = true;
+        this.log("pi_provider_timing_ambiguous", {
+          reason: "cache_warming_decision",
+          action: event.action,
+        });
+      }),
+    );
   };
 
   attach(session: PiTraceSession): void {
+    // Why: A second attach must not leak the previous subscription or double-log readiness.
+    if (this.session === session && this.unsubscribe !== undefined) return;
+    this.unsubscribe?.();
+    this.unsubscribe = undefined;
+    this.resetSessionState();
     this.session = session;
     this.sessionId = session.sessionManager.getSessionId();
-    this.sessionBlocked = session.sessionManager.getBranch().some((entry) => {
-      return entry.type === "custom" && entry.customType === BLOCKED_SESSION_ENTRY_TYPE;
-    });
+    let blockedReason: string | undefined;
+    for (const entry of session.sessionManager.getBranch()) {
+      if (entry.type !== "custom" || entry.customType !== this.blockedSessionEntryType) continue;
+      this.sessionBlocked = true;
+      blockedReason = readBlockedReason(entry.data);
+      break;
+    }
     this.unsubscribe = session.subscribe((event) => this.onEvent(event));
     this.log("pi_session_ready", {
       provider: session.model?.provider,
@@ -124,7 +162,7 @@ export class PiRuntimeTrace {
       providerRetry: session.settingsManager.getProviderRetrySettings(),
     });
     if (this.sessionBlocked) {
-      this.log("pi_session_blocked", { reason: "provider_http_400" });
+      this.log("pi_session_blocked", { reason: blockedReason ?? BLOCKED_REASON });
     }
   }
 
@@ -162,20 +200,57 @@ export class PiRuntimeTrace {
     );
   }
 
+  dispose(): void {
+    this.unsubscribe?.();
+    this.unsubscribe = undefined;
+    this.session = undefined;
+    this.inputs.clear();
+    this.tools.clear();
+    for (const unsubscribe of this.hookUnsubscribers.splice(0)) unsubscribe();
+  }
+
+  private resetSessionState(): void {
+    this.runId = undefined;
+    this.inputId = undefined;
+    this.llmCallId = undefined;
+    this.providerRequestId = undefined;
+    this.turnStartedAt = 0;
+    this.runStartedAt = 0;
+    this.providerStartedAt = undefined;
+    this.requestPreparedAt = undefined;
+    this.providerTimingAmbiguous = false;
+    this.streamStarted = false;
+    this.lastProgressAt = 0;
+    this.deltas.clear();
+    this.inputs.clear();
+    this.tools.clear();
+    this.compactionStartedAt = 0;
+    this.sessionBlocked = false;
+  }
+
   private elapsed(startedAt: number | undefined): number | undefined {
     return startedAt === undefined ? undefined : Math.round(this.now() - startedAt);
   }
 
-  private blockSession(): void {
+  private blockSession(status: number): void {
     if (this.sessionBlocked) return;
     this.sessionBlocked = true;
-    this.session?.sessionManager.appendCustomEntry(BLOCKED_SESSION_ENTRY_TYPE, {
-      reason: "provider_http_400",
-    });
-    this.log("pi_session_blocked", { reason: "provider_http_400" });
+    const reason = blockedReasonForStatus(status);
+    this.session?.sessionManager.appendCustomEntry(this.blockedSessionEntryType, { reason });
+    this.log("pi_session_blocked", { reason });
     void this.session?.abort().catch(() => {
       this.log("pi_session_abort_after_provider_400_failed");
     });
+  }
+
+  private resolveInput(text: string): string | undefined {
+    // Why: Hosts may resolve input IDs externally; registered inputs remain a fallback.
+    const resolved = this.resolveInputId?.(text);
+    if (resolved !== undefined) return resolved;
+    const ids = this.inputs.get(text);
+    const inputId = ids?.shift();
+    if (ids?.length === 0) this.inputs.delete(text);
+    return inputId;
   }
 
   private onEvent(event: AgentSessionEvent): void {
@@ -208,9 +283,7 @@ export class PiRuntimeTrace {
                 .filter((part) => part.type === "text")
                 .map((part) => part.text)
                 .join("\n");
-        const ids = this.inputs.get(text);
-        this.inputId = ids?.shift();
-        if (ids?.length === 0) this.inputs.delete(text);
+        this.inputId = this.resolveInput(text);
         this.log("pi_input_consumed");
         break;
       }
@@ -327,12 +400,5 @@ export class PiRuntimeTrace {
       case "summarization_retry_finished":
         break;
     }
-  }
-
-  dispose(): void {
-    this.unsubscribe?.();
-    this.session = undefined;
-    this.inputs.clear();
-    this.tools.clear();
   }
 }

@@ -10,6 +10,11 @@ import {
 } from "@earendil-works/pi-coding-agent";
 
 import {
+  RestrictedFileError,
+  readRestrictedFile,
+  resolveRestrictedPath,
+} from "@klein/pi-restricted-read";
+import {
   WebUiBadRequestError,
   type SkillAvailability,
   type SkillDiagnostic,
@@ -25,7 +30,6 @@ import {
   skillRequirements,
   type SkillAudienceCapabilities,
 } from "@shared/contracts/skill-availability";
-import { SkillFileError, readSkillFile, resolveSkillPath } from "@shared/io/skill-file";
 
 export interface PiSkillReaderOptions {
   readonly profile: string;
@@ -91,19 +95,19 @@ export class PiSkillReader implements SkillReader {
 
     try {
       if (isFlatSkill(skill)) {
-        const target = await resolveSkillPath(skill.baseDir, path);
+        const target = await resolveRestrictedPath(skill.baseDir, path, SKILL_FILE_OPTIONS);
         const expected = await realpath(skill.filePath);
         if (target !== expected) {
           throw new WebUiBadRequestError(`Skill file path is outside the skill directory: ${path}`);
         }
-        const file = await readSkillFile(skill.baseDir, path);
+        const file = await readRestrictedFile(skill.baseDir, path, SKILL_FILE_OPTIONS);
         return { path: basename(file.path), content: file.content };
       }
 
-      const file = await readSkillFile(skill.baseDir, path);
+      const file = await readRestrictedFile(skill.baseDir, path, SKILL_FILE_OPTIONS);
       return { path: toPosixPath(relative(skill.baseDir, file.path)), content: file.content };
     } catch (error) {
-      if (!(error instanceof SkillFileError)) throw error;
+      if (!(error instanceof RestrictedFileError)) throw error;
       if (error.reason === "missing" || error.reason === "not-file") return undefined;
       if (error.reason === "unsafe") {
         throw new WebUiBadRequestError(`Skill file path is outside the skill directory: ${path}`, {
@@ -174,6 +178,11 @@ export class PiSkillReader implements SkillReader {
     };
   }
 }
+
+const SKILL_FILE_OPTIONS = {
+  subject: "Skill file",
+  rootSubject: "Skills directory",
+} as const;
 
 function isExistingDirectory(path: string): boolean {
   try {

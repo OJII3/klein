@@ -15,6 +15,7 @@ import { createWorkerTools } from "@agents/discord/tools/worker";
 import { createAuthRequestTools } from "@agents/tools/auth-requests";
 import { createSecretTools } from "@agents/tools/secrets";
 import { createSiteLoginTools } from "@agents/tools/site-login";
+import { createAgentBrowserEnvironment } from "@klein/pi-agent-browser-mcp";
 import { createPiCodingBackend } from "@modules/coding/infrastructure/pi/pi-coding-backend";
 import { CodingBackendRegistry } from "@modules/coding/application/coding-backend-registry";
 import {
@@ -26,12 +27,20 @@ import { CdpSiteLoginBrowser } from "@modules/site-login/infrastructure/cdp-site
 import { NodeSha1Hasher } from "@modules/site-login/infrastructure/node-sha1-hasher";
 import { FileSiteLoginStore } from "@modules/site-login/infrastructure/file-site-login-store";
 import {
-  createAgentBrowserEnvironment,
   agentBrowserProfileDirectory,
+  agentBrowserSessionName,
 } from "@runtime/pi/agent-browser-mcp";
-import { runSandboxedCommand } from "@runtime/pi/user-shell-sandbox";
-import type { ShellCommandOptions, ShellCommandResult } from "@runtime/pi/user-shell-sandbox";
-import { hostHomeDirectory, resolveWorkerShell, runHostCommand } from "@runtime/pi/worker-shell";
+import {
+  runHostCommand,
+  runSandboxedCommand,
+  type ShellCommandOptions,
+  type ShellCommandResult,
+} from "@klein/pi-sandboxed-shell";
+import {
+  hostHomeDirectory,
+  resolveWorkerShell,
+  workerSandboxCommandOptions,
+} from "@runtime/pi/worker-shell";
 import { resolveConfiguredModel } from "@runtime/pi/pi-agent-runtime";
 import { deletePiSessionDirectory } from "@runtime/pi/pi-session-manager";
 import type { AppConfig } from "./config-schema";
@@ -254,17 +263,22 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
       const runCommand: WorkerCommandRunner = (command, options) =>
         workerShell?.kind === "host"
           ? runHostCommand(workerShell.homeDirectory, command, options, environment)
-          : runSandboxedCommand(workerEnvironment, command, options, environment);
+          : runSandboxedCommand(
+              workerEnvironment,
+              command,
+              workerSandboxCommandOptions(workerEnvironment, options),
+              environment,
+            );
       workerCommandRunners.set(workerId, runCommand);
       const siteLoginService = new SiteLoginService({
         logins: siteLoginStore,
         sha1Hasher: new NodeSha1Hasher(),
         browser: new CdpSiteLoginBrowser({
-          environment: createAgentBrowserEnvironment(
-            workerUserId,
-            agentBrowserProfileDirectory(workerEnvironment),
-            browserDisplay?.display,
-          ),
+          environment: createAgentBrowserEnvironment({
+            session: agentBrowserSessionName(workerUserId),
+            profileDirectory: agentBrowserProfileDirectory(workerEnvironment),
+            display: browserDisplay?.display,
+          }),
           hostEnvironment: environment,
         }),
         logger,

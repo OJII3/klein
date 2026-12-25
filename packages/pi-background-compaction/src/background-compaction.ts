@@ -1,38 +1,26 @@
 import {
   buildSessionProjection,
   compact,
-  convertToLlm,
+  DEFAULT_COMPACTION_SETTINGS,
   findCutPoint,
   getLatestCompactionEntry,
-  serializeConversation,
   sessionEntryToContextMessages,
   type CompactionResult,
+  type CompactionSettings,
   type ExtensionContext,
   type ExtensionFactory,
   type FileOperations,
+  type SessionBeforeCompactEvent,
   type SessionEntry,
-  SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import { uuidv7, type ProviderHeaders } from "@earendil-works/pi-ai";
-import type { Logger } from "pino";
-import { toApiModel } from "./pi-model-runtime";
-import {
-  buildHandoffSummaryRequest,
-  extractHandoffSummaryResponse,
-  HANDOFF_SUMMARY_MAX_TOKENS,
-} from "./handoff-summary";
+import type { Api, Model, ProviderHeaders, RetryPolicy } from "@earendil-works/pi-ai";
 
 export const BACKGROUND_COMPACTION_LEAD_TOKENS = 32_768;
 
-export interface BackgroundCompactionOptions {
-  readonly handoff?: {
-    readonly instructions: string;
-    readonly characterName: string;
-  };
-  readonly leadTokens?: number;
-  readonly logger?: Logger;
-  readonly summarize?: BackgroundCompactionSummarizer;
-}
+export type BackgroundCompactionPreparation = SessionBeforeCompactEvent["preparation"];
+
+type ResolvedCompactionSettings = BackgroundCompactionPreparation["settings"];
+type UnknownApiModel = Omit<Model<Api>, "api" | "compat"> & { readonly api: unknown };
 
 export type BackgroundCompactionSummarizer = (
   preparation: BackgroundCompactionPreparation,
@@ -40,19 +28,27 @@ export type BackgroundCompactionSummarizer = (
   signal: AbortSignal,
 ) => Promise<CompactionResult | undefined>;
 
-type ContextMessages = ReturnType<typeof sessionEntryToContextMessages>;
-type ResolvedCompactionSettings = ReturnType<SettingsManager["getCompactionSettings"]>;
+export interface BackgroundCompactionHandoff {
+  readonly instructions: string;
+  readonly summarize: BackgroundCompactionSummarizer;
+}
 
-/** External: Local copy of the preparation shape because Pi does not export that type. */
-export interface BackgroundCompactionPreparation {
-  readonly firstKeptEntryId: string;
-  readonly messagesToSummarize: ContextMessages;
-  readonly turnPrefixMessages: ContextMessages;
-  readonly isSplitTurn: boolean;
-  readonly tokensBefore: number;
-  readonly previousSummary?: string;
-  readonly fileOps: FileOperations;
-  readonly settings: ResolvedCompactionSettings;
+export interface BackgroundCompactionLogger {
+  child(bindings: Record<string, unknown>): BackgroundCompactionLogger;
+  error(meta: Record<string, unknown>, message: string): void;
+}
+
+export interface BackgroundCompactionSettings {
+  getCompactionSettings(): CompactionSettings;
+  getRetrySettings(): RetryPolicy;
+}
+
+export interface BackgroundCompactionOptions {
+  readonly settings: BackgroundCompactionSettings;
+  readonly handoff?: BackgroundCompactionHandoff;
+  readonly leadTokens?: number;
+  readonly logger?: BackgroundCompactionLogger;
+  readonly summarize?: BackgroundCompactionSummarizer;
 }
 
 interface PendingCompaction {
@@ -73,18 +69,23 @@ interface CompactionState {
  * session_before_compact hook, keeping Pi's history and lifecycle events intact.
  */
 export function createBackgroundCompactionExtension(
-  settingsManager: SettingsManager,
-  options: BackgroundCompactionOptions = {},
+  options: BackgroundCompactionOptions,
 ): ExtensionFactory {
-  const state: CompactionState = {};
   const leadTokens = options.leadTokens ?? BACKGROUND_COMPACTION_LEAD_TOKENS;
   const logger = options.logger?.child({ component: "pi-background-compaction" });
   const summarize =
     options.summarize ??
     ((preparation, context, signal) =>
-      summarizeWithPi(preparation, context, signal, settingsManager));
+      summarizeWithPi(preparation, context, signal, options.settings));
+  const handoff = options.handoff;
 
   return (pi) => {
+    /*
+     * Why: Scope pending work to each extension instance so reloads and
+     * re-instantiation never share or cancel another instance's summary.
+     */
+    const state: CompactionState = {};
+
     pi.on("turn_end", (_event, context) => {
       const branchEntries = context.sessionManager.getBranch();
       const editBaseline = state.pending;
@@ -97,7 +98,9 @@ export function createBackgroundCompactionExtension(
       ) {
         cancelPending(state, editBaseline);
       }
-      const compactionSettings = settingsManager.getCompactionSettings();
+      const compactionSettings = resolveCompactionSettings(
+        options.settings.getCompactionSettings(),
+      );
       const contextUsage = context.getContextUsage();
       if (
         !compactionSettings.enabled ||
@@ -163,17 +166,10 @@ export function createBackgroundCompactionExtension(
     pi.on("session_before_compact", (event, context) => {
       const pending = state.pending;
 
-      if (
-        options.handoff !== undefined &&
-        event.customInstructions === options.handoff.instructions
-      ) {
+      if (handoff !== undefined && event.customInstructions === handoff.instructions) {
         if (pending) cancelPending(state, pending);
-        return summarizeHandoff(
-          event.preparation,
-          context,
-          event.signal,
-          options.handoff.characterName,
-        )
+        return handoff
+          .summarize(event.preparation, context, event.signal)
           .then((compaction) => (compaction ? { compaction } : { cancel: true }))
           .catch((error: unknown) => {
             logger?.error(
@@ -208,39 +204,6 @@ export function createBackgroundCompactionExtension(
     pi.on("session_shutdown", () => {
       if (state.pending) cancelPending(state, state.pending);
     });
-  };
-}
-
-async function summarizeHandoff(
-  preparation: BackgroundCompactionPreparation,
-  context: ExtensionContext,
-  signal: AbortSignal,
-  characterName: string,
-): Promise<CompactionResult | undefined> {
-  const model = context.model;
-  if (!model) throw new Error("Cannot summarize handoff without a configured model");
-
-  const userMessages = context.sessionManager
-    .buildSessionProjection()
-    .messages.filter((message) => "role" in message && message.role === "user");
-  const userMessagesText = serializeConversation(convertToLlm(userMessages));
-  const response = await context.modelRegistry.complete(
-    model,
-    buildHandoffSummaryRequest(characterName, userMessagesText, preparation.previousSummary),
-    {
-      maxTokens: HANDOFF_SUMMARY_MAX_TOKENS,
-      signal,
-      cacheRetention: "none",
-      sessionId: uuidv7(),
-    },
-  );
-  if (signal.aborted) return undefined;
-
-  return {
-    summary: extractHandoffSummaryResponse(response, characterName),
-    firstKeptEntryId: preparation.firstKeptEntryId,
-    tokensBefore: preparation.tokensBefore,
-    usage: response.usage,
   };
 }
 
@@ -320,7 +283,7 @@ async function summarizeWithPi(
   preparation: BackgroundCompactionPreparation,
   context: ExtensionContext,
   signal: AbortSignal,
-  settingsManager: SettingsManager,
+  settings: BackgroundCompactionSettings,
 ): Promise<CompactionResult | undefined> {
   const model = context.model ? toApiModel(context.model) : undefined;
   if (!model) return undefined;
@@ -341,10 +304,15 @@ async function summarizeWithPi(
     context.thinkingLevel,
     undefined,
     auth.env,
-    settingsManager.getRetrySettings(),
+    settings.getRetrySettings(),
     undefined,
     context.sessionManager.getSessionId(),
   );
+}
+
+function toApiModel(model: UnknownApiModel): Model<Api> | undefined {
+  if (typeof model.api !== "string") return undefined;
+  return { ...model, api: model.api };
 }
 
 function prepareBackgroundCompaction(
@@ -397,6 +365,14 @@ function prepareBackgroundCompaction(
     previousSummary: previousCompaction?.summary,
     fileOps: emptyFileOperations(),
     settings,
+  };
+}
+
+function resolveCompactionSettings(settings: CompactionSettings): ResolvedCompactionSettings {
+  return {
+    enabled: settings.enabled ?? DEFAULT_COMPACTION_SETTINGS.enabled,
+    reserveTokens: settings.reserveTokens ?? DEFAULT_COMPACTION_SETTINGS.reserveTokens,
+    keepRecentTokens: settings.keepRecentTokens ?? DEFAULT_COMPACTION_SETTINGS.keepRecentTokens,
   };
 }
 

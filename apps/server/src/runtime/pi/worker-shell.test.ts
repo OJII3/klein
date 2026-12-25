@@ -1,17 +1,24 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { delimiter, resolve } from "node:path";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import test from "node:test";
 
-import { ShellCommandTimeoutError } from "@shared/kernel/shell-command-error";
-import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/io/user-environment";
-import { createTempDir } from "../../testing/temp-dir";
-import { createStubExtensionToolContext } from "./pi-test-helpers";
 import {
-  createWorkerShellTool,
-  hostShellEnvironment,
+  ensureUserEnvironment,
+  resolveUserEnvironment,
+  userEnvironmentKey,
+} from "@shared/io/user-environment";
+import { createTempDir } from "../../testing/temp-dir";
+import {
+  createStubExtensionToolContext,
+  getRegisteredToolDefinition,
+  loadTestExtension,
+} from "./pi-test-helpers";
+import {
+  createWorkerShellBashExtension,
   resolveWorkerShell,
-  runHostCommand,
+  workerSandboxCommandOptions,
+  workerShellUserName,
 } from "./worker-shell";
 
 test("gives owner workers a host shell and other linked workers a sandbox", async () => {
@@ -52,129 +59,91 @@ test("gives owner workers a host shell and other linked workers a sandbox", asyn
   );
 });
 
-test("builds a host shell environment from an allowlist", () => {
-  const environment = hostShellEnvironment(
-    {
-      HOME: "/home/other",
-      PATH: "/usr/bin:/bin:",
-      LANG: "ja_JP.UTF-8",
-      TMPDIR: "/var/tmp/owner",
-      PI_SESSION_ID: "session-1",
-      PI_CODING_AGENT_DIR: "/srv/klein",
-      DISCORD_BOT_TOKEN: "discord-token",
-      OPENCODE_API_KEY: "opencode-key",
-      TUNNEL_TOKEN: "tunnel-token",
-      CONFIG_PATH: "/srv/klein/config.json",
-    },
-    "/home/klein",
-  );
+test("scopes sandbox shell users and secret mounts with Klein policy", () => {
+  const environment = resolveUserEnvironment("/tmp/agent", "user/../456");
+  const userName = workerShellUserName(environment);
 
-  assert.equal(environment.HOME, "/home/klein");
-  assert.equal(environment.LANG, "ja_JP.UTF-8");
-  assert.equal(environment.TERM, "dumb");
-  assert.equal(environment.TMPDIR, "/var/tmp/owner");
-  assert.equal(environment.PI_SESSION_ID, "session-1");
-  assert.equal(environment.PATH?.split(delimiter)[0], resolve("/home/klein", ".local", "bin"));
-  assert.ok(!environment.PATH?.split(delimiter).includes(""));
-  for (const name of [
-    "DISCORD_BOT_TOKEN",
-    "OPENCODE_API_KEY",
-    "TUNNEL_TOKEN",
-    "CONFIG_PATH",
-    "PI_CODING_AGENT_DIR",
-  ]) {
-    assert.equal(environment[name], undefined);
-  }
-});
-
-test("adds the browser profile and display to the host shell environment", () => {
-  const environment = hostShellEnvironment(
-    { PATH: "/usr/bin:/bin" },
-    "/home/klein",
-    {},
+  assert.equal(userName, `discord-${userEnvironmentKey("user/../456")}`);
+  assert.equal(userName.includes("/"), false);
+  assert.deepEqual(workerSandboxCommandOptions(environment), {
+    userName,
+    secretMountPath: "/run/klein/secrets.env",
+  });
+  assert.deepEqual(
+    workerSandboxCommandOptions(environment, {
+      timeoutSeconds: 5,
+      secretEnvironment: { KLEIN_SECRET_TEST: "value" },
+    }),
     {
-      AGENT_BROWSER_PROFILE: "/home/klein/.klein/browser",
-      DISPLAY: ":98",
+      timeoutSeconds: 5,
+      secretEnvironment: { KLEIN_SECRET_TEST: "value" },
+      userName,
+      secretMountPath: "/run/klein/secrets.env",
     },
   );
-
-  assert.equal(environment.AGENT_BROWSER_PROFILE, "/home/klein/.klein/browser");
-  assert.equal(environment.DISPLAY, ":98");
 });
 
-test("runs host commands in the home with only allowed variables", async () => {
-  await using temp = await createTempDir("klein-host-shell-");
-  const previousToken = process.env.DISCORD_BOT_TOKEN;
-  process.env.DISCORD_BOT_TOKEN = "host-token";
-  try {
-    const result = await runHostCommand(
-      temp.path,
-      [
-        "pwd",
-        'printf "HOME=%s\\n" "$HOME"',
-        'printf "SECRET=%s\\n" "$KLEIN_SECRET_TEST_TOKEN"',
-        'printf "DISCORD=%s\\n" "${DISCORD_BOT_TOKEN-missing}"',
-      ].join("\n"),
-      { secretEnvironment: { KLEIN_SECRET_TEST_TOKEN: "secret-value" } },
-    );
-
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.truncated, false);
-    const lines = result.output.split("\n");
-    assert.equal(lines[0], temp.path);
-    assert.ok(lines.includes(`HOME=${temp.path}`));
-    assert.ok(lines.includes("SECRET=secret-value"));
-    assert.ok(lines.includes("DISCORD=missing"));
-  } finally {
-    if (previousToken === undefined) delete process.env.DISCORD_BOT_TOKEN;
-    else process.env.DISCORD_BOT_TOKEN = previousToken;
-  }
-});
-
-test("uses the injected host environment for host commands", async () => {
-  await using temp = await createTempDir("klein-host-shell-injected-");
-  const previousLang = process.env.LANG;
-  const previousToken = process.env.DISCORD_BOT_TOKEN;
-  process.env.LANG = "C";
-  process.env.DISCORD_BOT_TOKEN = "process-token";
-  try {
-    const result = await runHostCommand(
-      temp.path,
-      ['printf "LANG=%s\\n" "$LANG"', 'printf "DISCORD=%s\\n" "${DISCORD_BOT_TOKEN-missing}"'].join(
-        "\n",
-      ),
-      {},
+test("passes the injected host environment and browser environment to the host bash extension", async () => {
+  await using temp = await createTempDir("klein-host-shell-tool-");
+  const extension = await loadTestExtension(
+    createWorkerShellBashExtension(
+      { kind: "host", homeDirectory: temp.path },
       {
-        PATH: process.env.PATH,
-        LANG: "ja_JP.UTF-8",
-        DISCORD_BOT_TOKEN: "injected-token",
+        hostEnvironment: {
+          PATH: process.env.PATH,
+          LANG: "ja_JP.UTF-8",
+          CUSTOM_VALUE: "custom",
+          TZ: "Asia/Tokyo",
+          DISCORD_BOT_TOKEN: "secret",
+        },
+        workerEnvironment: {
+          AGENT_BROWSER_PROFILE: "/home/klein/.klein/browser",
+          DISPLAY: ":98",
+        },
+        hostEnvironmentVariables: ["CUSTOM_VALUE"],
       },
-    );
-
-    assert.equal(result.exitCode, 0);
-    assert.match(result.output, /LANG=ja_JP\.UTF-8/u);
-    assert.match(result.output, /DISCORD=missing/u);
-  } finally {
-    if (previousLang === undefined) delete process.env.LANG;
-    else process.env.LANG = previousLang;
-    if (previousToken === undefined) delete process.env.DISCORD_BOT_TOKEN;
-    else process.env.DISCORD_BOT_TOKEN = previousToken;
-  }
+    ),
+  );
+  const tool = getRegisteredToolDefinition(extension.tools, "bash");
+  const result = await tool.execute(
+    "call",
+    {
+      command:
+        'printf "%s|%s|%s|%s|%s|%s" "$LANG" "$CUSTOM_VALUE" "$TZ" "$AGENT_BROWSER_PROFILE" "$DISPLAY" "${DISCORD_BOT_TOKEN-missing}"',
+    },
+    undefined,
+    undefined,
+    createStubExtensionToolContext(),
+  );
+  const text = result.content.find((block) => block.type === "text");
+  assert.equal(
+    text?.type === "text" ? text.text : undefined,
+    "ja_JP.UTF-8|custom||/home/klein/.klein/browser|:98|missing",
+  );
 });
 
-test("passes the injected host environment to the sandbox shell tool", async () => {
+test("passes the injected host environment and Klein sandbox policy to the sandbox bash extension", async () => {
   await using temp = await createTempDir("klein-sandbox-shell-tool-");
   const environment = ensureUserEnvironment(resolveUserEnvironment(temp.path, "123"));
   const hostBin = resolve(temp.path, "host-bin");
-  const marker = resolve(temp.path, "sandbox-ran");
+  const marker = resolve(temp.path, "sandbox-args");
   await mkdir(hostBin, { recursive: true });
   await writeFile(resolve(hostBin, "bwrap"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   await writeFile(
     resolve(hostBin, "pasta"),
-    `#!/bin/sh\nprintf ran > '${marker.replaceAll("'", "'\\''")}'\n`,
+    `#!/bin/sh\nprintf '%s\\n' "$@" > '${marker.replaceAll("'", "'\\''")}'\n`,
     { mode: 0o755 },
   );
-  const tool = createWorkerShellTool({ kind: "sandbox", environment }, {}, { PATH: hostBin });
+  const extension = await loadTestExtension(
+    createWorkerShellBashExtension(
+      { kind: "sandbox", environment },
+      {
+        hostEnvironment: { PATH: hostBin },
+        secretEnvironment: { KLEIN_SECRET_TEST_TOKEN: "secret-value" },
+      },
+    ),
+  );
+  const tool = getRegisteredToolDefinition(extension.tools, "bash");
 
   await tool.execute(
     "call",
@@ -184,38 +153,13 @@ test("passes the injected host environment to the sandbox shell tool", async () 
     createStubExtensionToolContext(),
   );
 
-  assert.equal(await readFile(marker, "utf8"), "ran");
-});
-
-test("uses the injected host environment for host shell tools", async () => {
-  await using temp = await createTempDir("klein-host-shell-tool-");
-  const tool = createWorkerShellTool(
-    { kind: "host", homeDirectory: temp.path },
-    {},
-    { PATH: process.env.PATH, LANG: "ja_JP.UTF-8" },
-  );
-
-  const result = await tool.execute(
-    "call",
-    { command: 'printf "%s" "$LANG"' },
-    undefined,
-    undefined,
-    createStubExtensionToolContext(),
-  );
-  const text = result.content.find((block) => block.type === "text");
-  assert.equal(text?.type === "text" ? text.text : undefined, "ja_JP.UTF-8");
-});
-
-test("reports a host command timeout as a typed shell command timeout", async () => {
-  await using temp = await createTempDir("klein-host-shell-timeout-");
-
-  await assert.rejects(
-    runHostCommand(temp.path, "sleep 10", { timeoutSeconds: 0.2 }),
-    (error: unknown) => {
-      assert.ok(error instanceof ShellCommandTimeoutError);
-      assert.equal(error.code, "timeout");
-      assert.equal(error.message, "timeout:0.2");
-      return true;
-    },
-  );
+  const rawArgs = await readFile(marker, "utf8");
+  const args = rawArgs.split("\n");
+  const userName = workerShellUserName(environment);
+  assert.equal(args[args.indexOf("USER") + 1], userName);
+  assert.equal(args[args.indexOf("LOGNAME") + 1], userName);
+  assert.ok(args.includes("/run/klein/secrets.env"));
+  assert.ok(rawArgs.includes(". /run/klein/secrets.env"));
+  assert.ok(!args.some((argument) => argument.includes("secret-value")));
+  assert.deepEqual(await readdir(resolve(environment.credentialsDirectory, "secret-runtime")), []);
 });

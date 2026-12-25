@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Type } from "typebox";
-import { createStubExtensionApi, type RegisteredToolSummary } from "./pi-test-helpers";
 import { ToolAuthorization } from "./tool-permissions";
 
 test("permission levels distinguish public, linked-user, and owner sessions", () => {
@@ -63,29 +61,6 @@ test("MCP resource calls check session permissions for exact servers and listing
     assert.equal(auth.allowsResource({ server: "blocked" }), false);
     assert.equal(auth.allowsResource({}), true);
   }
-});
-
-test("registered MCP tools use namespace authorization despite truncation and name collisions", async () => {
-  const auth = new ToolAuthorization("public", { mcp: { servers: { "private-vault": "allow" } } });
-  auth.rememberServers(["private-vault", "private_vault"]);
-  let definition: RegisteredToolSummary | undefined;
-  const pi = createStubExtensionApi({
-    onRegisterTool: (tool) => {
-      definition = tool;
-    },
-  });
-  await auth.wrap((api) =>
-    api.registerTool({
-      name: "mcp__private_vault__truncated_1234",
-      namespace: { name: "mcp__private_vault" },
-      label: "Note",
-      description: "Note",
-      parameters: Type.Object({}),
-      execute: async () => ({ content: [], details: {} }),
-    }),
-  )(pi);
-  assert.equal(definition?.exposure, "hidden");
-  assert.equal(auth.allowsTool("mcp__private_vault__truncated_1234"), false);
 });
 
 test("public MCP resource listings exclude servers the session cannot connect to", () => {

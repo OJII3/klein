@@ -1,13 +1,14 @@
 import { appendFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
-import type { Message } from "@earendil-works/pi-ai";
 import {
   parseSessionEntries,
-  type AgentSession,
+  type ExtensionContext,
+  type ExtensionFactory,
   type FileEntry,
   type SessionEntry,
   type SessionHeader,
+  type TurnEndEvent,
 } from "@earendil-works/pi-coding-agent";
 import type { Logger } from "pino";
 
@@ -547,88 +548,56 @@ export class SessionEvalCaseStore {
   }
 }
 
-export interface SessionSentMessageObserverContext {
+export interface EvalFeedbackExtensionContext {
   readonly sessionKey: string;
   readonly ownerFeaturesAllowed?: boolean;
-  readonly logger?: Logger;
 }
 
-export interface ObservableEvalSession {
-  subscribe: AgentSession["subscribe"];
-  readonly sessionManager: Pick<
-    AgentSession["sessionManager"],
-    "getBranch" | "getSessionId" | "getSessionFile"
-  >;
-}
-
-export function observeSessionSentMessages(
+export function createEvalFeedbackExtension(
   index: SentMessageSessionIndex,
-  session: ObservableEvalSession,
-  context: SessionSentMessageObserverContext,
-): () => void {
-  return session.subscribe((event) => {
-    if (event.type !== "turn_end") return;
-    recordTurnEndDiscordMessages(index, session, event.toolResults, context);
-  });
+  context: EvalFeedbackExtensionContext,
+  logger?: Logger,
+): ExtensionFactory {
+  return (pi) => {
+    pi.on("turn_end", (event, ctx) => {
+      recordTurnEndDiscordMessages(index, event, ctx, context, logger);
+    });
+  };
 }
 
 function recordTurnEndDiscordMessages(
   index: SentMessageSessionIndex,
-  session: ObservableEvalSession,
-  toolResults: readonly Message[],
-  context: SessionSentMessageObserverContext,
+  event: TurnEndEvent,
+  ctx: Pick<ExtensionContext, "sessionManager">,
+  context: EvalFeedbackExtensionContext,
+  logger?: Logger,
 ): void {
-  const sentToolResults = toolResults.filter((message) => {
-    if (message.role !== "toolResult" || message.toolName !== "discord_send" || message.isError) {
-      return false;
+  if (event.message.role !== "assistant") return;
+
+  const sentCalls = new Map<string, string>();
+  for (const block of event.message.content) {
+    if (block.type === "toolCall" && block.name === "discord_send") {
+      sentCalls.set(
+        block.id,
+        typeof block.arguments?.content === "string" ? block.arguments.content : "",
+      );
     }
-    return extractMessageIds(message.details).length > 0;
-  });
-  if (sentToolResults.length === 0) return;
+  }
+  if (sentCalls.size === 0) return;
 
-  const branch = session.sessionManager.getBranch();
-  const byId = new Map(branch.map((entry) => [entry.id, entry]));
-  const sessionId = session.sessionManager.getSessionId();
-  const sessionFile = session.sessionManager.getSessionFile();
+  const sessionId = ctx.sessionManager.getSessionId();
+  const sessionFile = ctx.sessionManager.getSessionFile();
   const channelId = parseDiscordChannelId(context.sessionKey) ?? context.sessionKey;
-
   const records: SentDiscordMessageRecord[] = [];
-  for (const toolResult of sentToolResults) {
-    if (toolResult.role !== "toolResult") continue;
+  for (const entryId of event.toolResultEntryIds) {
+    const entry = ctx.sessionManager.getEntry(entryId);
+    if (!entry || entry.type !== "message" || entry.message.role !== "toolResult") continue;
+    const toolResult = entry.message;
+    if (toolResult.toolName !== "discord_send" || toolResult.isError) continue;
+    const originalContent = sentCalls.get(toolResult.toolCallId);
+    if (originalContent === undefined) continue;
     const messageIds = extractMessageIds(toolResult.details);
     if (messageIds.length === 0) continue;
-
-    const toolResultEntry = branch
-      .toReversed()
-      .find(
-        (entry) =>
-          entry.type === "message" &&
-          entry.message.role === "toolResult" &&
-          entry.message.toolCallId === toolResult.toolCallId,
-      );
-    if (!toolResultEntry) continue;
-
-    let cursorId = toolResultEntry.parentId;
-    let assistantEntryId: string | undefined;
-    let originalContent = "";
-    while (cursorId) {
-      const candidate = byId.get(cursorId);
-      if (!candidate) break;
-      if (candidate.type === "message" && candidate.message.role === "assistant") {
-        const call = candidate.message.content.find(
-          (block) => block.type === "toolCall" && block.id === toolResult.toolCallId,
-        );
-        if (call && call.type === "toolCall") {
-          assistantEntryId = candidate.id;
-          if (typeof call.arguments?.content === "string") {
-            originalContent = call.arguments.content;
-          }
-          break;
-        }
-      }
-      cursorId = candidate.parentId;
-    }
-    if (!assistantEntryId) continue;
 
     const sentContent = extractSentContent(toolResult.details) ?? originalContent;
     for (const discordMessageId of messageIds) {
@@ -638,10 +607,10 @@ function recordTurnEndDiscordMessages(
         sessionKey: context.sessionKey,
         sessionId,
         ...(sessionFile ? { sessionFile } : {}),
-        assistantEntryId,
-        toolResultEntryId: toolResultEntry.id,
+        assistantEntryId: event.messageEntryId,
+        toolResultEntryId: entry.id,
         toolCallId: toolResult.toolCallId,
-        sentAt: toolResultEntry.timestamp,
+        sentAt: entry.timestamp,
         content: sentContent,
         ...(sentContent !== originalContent ? { originalContent } : {}),
         ownerFeaturesAllowed: context.ownerFeaturesAllowed === true,
@@ -651,7 +620,7 @@ function recordTurnEndDiscordMessages(
 
   for (const record of records) {
     void index.record(record).catch((error: unknown) => {
-      context.logger?.warn(
+      logger?.warn(
         { err: error, event: "eval_sent_message_index_failed" },
         "Failed to record sent Discord message ID for evaluation",
       );
@@ -723,10 +692,7 @@ export function createDiscordReactionFeedbackHandler(
 export interface EvalFeedbackObserver {
   readonly index: SentMessageSessionIndex;
   readonly store: SessionEvalCaseStore;
-  observeSession(
-    session: ObservableEvalSession,
-    context: Pick<SessionSentMessageObserverContext, "sessionKey" | "ownerFeaturesAllowed">,
-  ): () => void;
+  createExtension(context: EvalFeedbackExtensionContext): ExtensionFactory;
   handleReaction(reaction: DiscordReactionEvent): Promise<void>;
   flush(): Promise<void>;
 }
@@ -753,12 +719,8 @@ export function createEvalFeedbackObserver(options: {
   return {
     index,
     store,
-    observeSession(session, context) {
-      return observeSessionSentMessages(index, session, {
-        sessionKey: context.sessionKey,
-        ownerFeaturesAllowed: context.ownerFeaturesAllowed,
-        logger: options.logger,
-      });
+    createExtension(context) {
+      return createEvalFeedbackExtension(index, context, options.logger);
     },
     handleReaction,
     flush() {

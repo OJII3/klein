@@ -190,10 +190,7 @@ export async function createModelRuntime(dependencies: ModelRuntimeDependencies)
     environment,
     watchToolCatalog,
     resolveBrowserDisplay,
-    onSessionCreated: (session, context) =>
-      context.role.kind === "conversation"
-        ? evalFeedbackObserver.observeSession(session, context)
-        : undefined,
+    evalFeedbackObserver,
   });
   const voiceChatAgentFactory = voiceChatConfig?.llm
     ? createPiAgentFactory({

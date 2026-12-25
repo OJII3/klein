@@ -1,16 +1,6 @@
-import type {
-  ExtensionAPI,
-  ExtensionFactory,
-  ExtensionToolContext,
-  ToolLoadout,
-} from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import { createToolGate, type ToolGate, type ToolGatePolicy } from "@klein/pi-tool-gate";
 import { isRecord } from "@shared/kernel/type-guards";
-
-const MCP_RESOURCE_TOOLS = new Set([
-  "list_mcp_resources",
-  "list_mcp_resource_templates",
-  "read_mcp_resource",
-]);
 
 export type ToolSessionAccess = "public" | "user" | "owner";
 
@@ -30,14 +20,25 @@ export interface ToolPermissions {
 /** Security: Session permissions are trusted application metadata, never model arguments. */
 export class ToolAuthorization {
   private readonly servers = new Set<string>();
+  private readonly gate: ToolGate;
+  readonly extension: ExtensionFactory;
   constructor(
     readonly sessionAccess: ToolSessionAccess,
     private readonly permissions: ToolPermissions = {},
     private readonly alwaysAllowedTools: ReadonlySet<string> = new Set(),
     private readonly builtinServerAccess: Readonly<Record<string, ToolAccess>> = {},
-  ) {}
+  ) {
+    const policy: ToolGatePolicy = {
+      isToolAllowed: (name) => this.allowsTool(name),
+      isServerAllowed: (name) => this.allowsServer(name),
+      isResourceAllowed: (input) => this.allowsResource(input),
+    };
+    this.gate = createToolGate({ policy });
+    this.extension = this.gate.extension;
+  }
   rememberServers(names: readonly string[]): void {
     for (const name of names) this.servers.add(name);
+    this.gate.rememberServers(names);
   }
   allowsResource(input: unknown): boolean {
     if (isRecord(input) && typeof input.server === "string") {
@@ -77,100 +78,24 @@ export class ToolAuthorization {
     if (access === "user") return this.sessionAccess !== "public";
     return this.sessionAccess === "owner";
   }
-  extension: ExtensionFactory = (pi) => {
-    pi.on("before_agent_start", () => {
-      pi.setActiveTools(pi.getActiveTools().filter((name) => this.allowsTool(name)));
-    });
-    pi.on("tool_call", (event) => {
-      if (
-        !this.allowsTool(event.toolName) ||
-        (MCP_RESOURCE_TOOLS.has(event.toolName) && !this.allowsResource(event.input))
-      ) {
-        return { block: true, reason: "This tool is not permitted for this input." };
-      }
-      return undefined;
-    });
-  };
   wrap(factory: ExtensionFactory): ExtensionFactory {
-    return (pi) => factory(this.wrapApi(pi));
+    return (pi) => this.gate.wrap(factory)(this.recordServers(pi));
   }
-  private wrapApi(pi: ExtensionAPI): ExtensionAPI {
-    const allowed = (name: string) => this.allowsTool(name);
-    const filterLoadout = (loadout: ToolLoadout): ToolLoadout => ({
-      ...loadout,
-      declared: loadout.declared.filter((tool) => allowed(tool.name)),
-      callable: loadout.callable.filter((tool) => allowed(tool.name)),
-      registered: loadout.registered.filter((tool) => allowed(tool.name)),
+  private recordServers(pi: ExtensionAPI): ExtensionAPI {
+    return new Proxy(pi, {
+      get: (target, property) => {
+        if (property === "getMcpServers") {
+          return () => {
+            const servers = target.getMcpServers();
+            this.rememberServers(servers.map((server) => server.name));
+            return servers;
+          };
+        }
+        const value = Reflect.get(target, property, target) as unknown;
+        return typeof value === "function"
+          ? (...args: unknown[]): unknown => Reflect.apply(value, target, args) as unknown
+          : value;
+      },
     });
-    return {
-      ...pi,
-      getAllTools: () => pi.getAllTools().filter((tool) => allowed(tool.name)),
-      getMcpServers: () => {
-        const servers = pi.getMcpServers();
-        this.rememberServers(servers.map((server) => server.name));
-        return servers.filter((server) => this.allowsServer(server.name));
-      },
-      setActiveTools: (names) => pi.setActiveTools(names.filter((name) => allowed(name))),
-      registerTool: (tool) => {
-        const prepareLoadout = tool.prepareLoadout;
-        pi.registerTool({
-          ...tool,
-          exposure: allowed(tool.name) ? tool.exposure : "hidden",
-          prepareLoadout: prepareLoadout
-            ? (loadout) => prepareLoadout(filterLoadout(loadout))
-            : undefined,
-          execute: (id, params, signal, update, ctx) => {
-            if (
-              !this.allowsTool(tool.name) ||
-              (MCP_RESOURCE_TOOLS.has(tool.name) && !this.allowsResource(params))
-            )
-              throw new Error("This tool is not permitted for this input.");
-            const filteredContext: ExtensionToolContext = {
-              get ui() {
-                return ctx.ui;
-              },
-              get mode() {
-                return ctx.mode;
-              },
-              get hasUI() {
-                return ctx.hasUI;
-              },
-              get cwd() {
-                return ctx.cwd;
-              },
-              get sessionManager() {
-                return ctx.sessionManager;
-              },
-              get modelRegistry() {
-                return ctx.modelRegistry;
-              },
-              get model() {
-                return ctx.model;
-              },
-              get scopedModels() {
-                return ctx.scopedModels;
-              },
-              get thinkingLevel() {
-                return ctx.thinkingLevel;
-              },
-              get signal() {
-                return ctx.signal;
-              },
-              isIdle: () => ctx.isIdle(),
-              isProjectTrusted: () => ctx.isProjectTrusted(),
-              abort: () => ctx.abort(),
-              hasPendingMessages: () => ctx.hasPendingMessages(),
-              shutdown: () => ctx.shutdown(),
-              getContextUsage: () => ctx.getContextUsage(),
-              compact: (options) => ctx.compact(options),
-              getSystemPrompt: () => ctx.getSystemPrompt(),
-              tools: ctx.tools.filter((candidate) => allowed(candidate.name)),
-              executeTool: (name, args, options) => ctx.executeTool(name, args, options),
-            };
-            return tool.execute(id, params, signal, update, filteredContext);
-          },
-        });
-      },
-    };
   }
 }

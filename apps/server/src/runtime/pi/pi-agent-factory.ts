@@ -26,12 +26,16 @@ import {
 import { sharedBrowserDisplayManager, type BrowserDisplay } from "@runtime/browser/display";
 import { setPiCodingAgentDir } from "../pi-coding-agent-dir";
 import { accessScopeUserId, parseAccessScope } from "@shared/kernel/access";
+import { parseDiscordChannelId } from "@shared/kernel/discord-channel-session-key";
 import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/io/user-environment";
 import type { WatchToolCatalog } from "@modules/scheduling/ports/watch-tool";
 import {
   AGENT_BROWSER_MCP_SERVER_NAME,
   createAgentBrowserMcpExtension,
   createAgentBrowserShellEnvironment,
+} from "@klein/pi-agent-browser-mcp";
+import {
+  agentBrowserSessionName,
   enablesAgentBrowser,
   migrateLegacyAgentBrowserProfile,
 } from "./agent-browser-mcp";
@@ -51,15 +55,15 @@ import {
 } from "./pi-surface-text-rewriter";
 import type { PiTool } from "./pi-tool";
 import { excludedSkillNamesFor } from "./skill-availability";
-import { createSkillReadTool } from "./skill-read-tool";
 import type { SurfaceTextRewriteMode } from "./surface-text-rewrite-extension";
 import { ToolAuthorization, type ToolPermissions } from "./tool-permissions";
 import {
-  createWorkerShellTool,
+  createWorkerShellBashExtension,
   hostHomeDirectory,
   resolveWorkerShell,
   workerShellCwd,
 } from "./worker-shell";
+import type { EvalFeedbackObserver } from "./session-eval-store";
 import { createInheritedPiSessionManager, createPiSessionManager } from "./pi-session-manager";
 import { DEFAULT_SKILLS_DIRECTORIES, createResourceLoader } from "./pi-resource-loader";
 import {
@@ -120,6 +124,7 @@ export interface PiAgentFactoryOptions {
   readonly watchToolCatalog?: WatchToolCatalog;
   readonly resolveBrowserDisplay?: () => Promise<BrowserDisplay>;
   readonly extraExtensions?: readonly ExtensionFactory[];
+  readonly evalFeedbackObserver?: Pick<EvalFeedbackObserver, "createExtension">;
   readonly onSessionCreated?: (
     session: AgentSession,
     context: AgentCreationOptions,
@@ -150,6 +155,7 @@ export function createPiAgentFactory({
   watchToolCatalog,
   resolveBrowserDisplay = () => sharedBrowserDisplayManager.ensure(),
   extraExtensions,
+  evalFeedbackObserver,
   onSessionCreated,
 }: PiAgentFactoryOptions): AgentFactory<PiTool> {
   const resolvedCharacterName = characterName.trim();
@@ -165,8 +171,7 @@ export function createPiAgentFactory({
   const surfaceTextModel = surfaceTextRewrite
     ? resolveConfiguredModel(surfaceTextRewrite.provider, surfaceTextRewrite.model, modelRuntime)
     : undefined;
-  const skillReadTool =
-    skillsDirectories.length > 0 ? createSkillReadTool(skillsDirectories) : undefined;
+  const restrictedReadAvailable = skillsDirectories.length > 0;
 
   return {
     async create(
@@ -284,7 +289,7 @@ export function createPiAgentFactory({
       const authorization = new ToolAuthorization(
         options.ownerFeaturesAllowed === true ? "owner" : linkedUserId ? "user" : "public",
         permissions,
-        skillReadTool ? new Set([skillReadTool.name]) : undefined,
+        restrictedReadAvailable ? new Set(["read"]) : undefined,
         linkedUserId ? { [AGENT_BROWSER_MCP_SERVER_NAME]: "user" } : undefined,
       );
       const sessionBrowserAvailable =
@@ -303,24 +308,27 @@ export function createPiAgentFactory({
         sessionBrowserAvailable && userEnvironment
           ? migrateLegacyAgentBrowserProfile(agentDir, userEnvironment)
           : undefined;
-      const workerShellTool = workerShell
-        ? createWorkerShellTool(
-            workerShell,
-            browserProfileDirectory
+      const workerBashExtension = workerShell
+        ? createWorkerShellBashExtension(workerShell, {
+            hostEnvironment: environment,
+            workerEnvironment: browserProfileDirectory
               ? createAgentBrowserShellEnvironment(browserProfileDirectory, browserDisplay?.display)
               : {},
-            environment,
-          )
+          })
         : undefined;
-      const allowedTools = filterAuthorizedTools(
-        [
-          ...createTools(toolContext),
-          ...(skillReadTool ? [skillReadTool] : []),
-          ...(workerShellTool ? [workerShellTool] : []),
-        ],
-        authorization,
-        { role: options.role, linkedUserId },
-      );
+      const evalFeedbackExtension =
+        evalFeedbackObserver &&
+        options.role.kind === "conversation" &&
+        parseDiscordChannelId(options.sessionKey) !== undefined
+          ? evalFeedbackObserver.createExtension({
+              sessionKey: options.sessionKey,
+              ownerFeaturesAllowed: options.ownerFeaturesAllowed === true,
+            })
+          : undefined;
+      const allowedTools = filterAuthorizedTools(createTools(toolContext), authorization, {
+        role: options.role,
+        linkedUserId,
+      });
       const watchToolSection = watchToolCatalog
         ? renderWatchToolSection(watchToolCatalog, {
             ownerFeaturesAllowed: options.ownerFeaturesAllowed === true,
@@ -408,15 +416,18 @@ export function createPiAgentFactory({
               surfaceTextRewriteMode,
               backgroundCompactionLeadTokens: llm.compaction?.backgroundTokens,
               excludedSkillNames,
+              workerBashExtension,
               extraExtensions: [
                 ...(extraExtensions ?? []),
+                ...(evalFeedbackExtension ? [evalFeedbackExtension] : []),
                 ...(sessionBrowserAvailable && userEnvironment && browserProfileDirectory
                   ? [
-                      createAgentBrowserMcpExtension(
-                        userEnvironment.userId,
-                        browserProfileDirectory,
-                        browserDisplay?.display,
-                      ),
+                      createAgentBrowserMcpExtension({
+                        session: agentBrowserSessionName(userEnvironment.userId),
+                        profileDirectory: browserProfileDirectory,
+                        display: browserDisplay?.display,
+                        namespace: "klein",
+                      }),
                     ]
                   : []),
               ],
@@ -437,8 +448,8 @@ export function createPiAgentFactory({
         customTools,
         thinkingLevel: sessionThinkingLevel,
         excludeTools: [
-          ...(skillReadTool ? [] : ["read"]),
-          ...(workerShellTool ? [] : ["bash"]),
+          ...(restrictedReadAvailable ? [] : ["read"]),
+          ...(workerShell ? [] : ["bash"]),
           "edit",
           "write",
           "grep",

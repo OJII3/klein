@@ -10,18 +10,19 @@ import {
   createToolSearchExtension,
   type ExtensionFactory,
 } from "@earendil-works/pi-coding-agent";
+import { createBackgroundCompactionExtension } from "@klein/pi-background-compaction";
+import { createFxtwitterFetchExtension } from "@klein/pi-fxtwitter";
+import { createRestrictedReadExtension } from "@klein/pi-restricted-read";
+import type { PiRuntimeTrace } from "@klein/pi-runtime-trace";
 import webAccessExtension from "pi-web-access";
 
 import type { AgentTool } from "@agents/core/agent-tool";
 import type { SurfaceTextRewriter } from "@agents/core/surface-text-rewriter";
-import { createBackgroundCompactionExtension } from "./background-compaction";
-import { createFxtwitterFetchExtension } from "./fxtwitter-fetch";
-import { HANDOFF_COMPACTION_INSTRUCTIONS } from "./handoff-summary";
+import { createHandoffSummarizer, HANDOFF_COMPACTION_INSTRUCTIONS } from "./handoff-summary";
 import { createAssistantTextContextExtension } from "./pi-assistant-text-normalizer";
 import { loadKleinMcpConfig } from "./pi-mcp-config";
 import { setEmbeddedQuickJSWasmPath } from "./pi-internals";
 import { createTurnContextExtension } from "./pi-turn-context";
-import type { PiRuntimeTrace } from "./pi-runtime-trace";
 import { resolveQuickJsWasmPath } from "./quickjs-wasm";
 import {
   createSurfaceTextRewriteExtension,
@@ -91,15 +92,20 @@ export function createResourceLoader(
     readonly backgroundCompactionLeadTokens?: number;
     readonly extraExtensions?: readonly ExtensionFactory[];
     readonly excludedSkillNames?: ReadonlySet<string>;
+    readonly workerBashExtension?: ExtensionFactory;
   },
 ): DefaultResourceLoader {
   setEmbeddedQuickJSWasmPath(resolveQuickJsWasmPath());
   const wrap = (factory: ExtensionFactory) =>
     authorization ? authorization.wrap(factory) : factory;
+  const characterName = options?.characterName?.trim();
   const excludedSkillNames = options?.excludedSkillNames;
-  const additionalSkillPaths = skillsDirectories
-    .map((directory) => resolve(process.cwd(), directory))
-    .filter((directory) => existsSync(directory));
+  const resolvedSkillsDirectories = skillsDirectories.map((directory) =>
+    resolve(process.cwd(), directory),
+  );
+  const additionalSkillPaths = resolvedSkillsDirectories.filter((directory) =>
+    existsSync(directory),
+  );
   return createDefaultPiResourceLoader({
     cwd: process.cwd(),
     agentDir,
@@ -130,19 +136,38 @@ export function createResourceLoader(
             : undefined,
         ),
       ),
-      createBackgroundCompactionExtension(settingsManager, {
-        ...(options?.characterName?.trim()
+      createBackgroundCompactionExtension({
+        settings: settingsManager,
+        handoff: characterName
           ? {
-              handoff: {
-                instructions: HANDOFF_COMPACTION_INSTRUCTIONS,
-                characterName: options.characterName.trim(),
-              },
+              instructions: HANDOFF_COMPACTION_INSTRUCTIONS,
+              summarize: createHandoffSummarizer(characterName),
             }
-          : {}),
+          : undefined,
         leadTokens: options?.backgroundCompactionLeadTokens,
         logger,
       }),
       createFxtwitterFetchExtension(),
+      ...(resolvedSkillsDirectories.length > 0
+        ? [
+            wrap(
+              createRestrictedReadExtension({
+                roots: resolvedSkillsDirectories,
+                label: "Read Skill File",
+                description:
+                  "Read a text file from the configured skills directories. Use this to load a skill's SKILL.md and its references. Paths outside the skills directories are rejected.",
+                promptSnippet:
+                  "Read a skill's SKILL.md and references from the configured skills directories.",
+                promptGuidelines: [
+                  "Use read only for files under the configured skills directories.",
+                ],
+                subject: "Skill file",
+                rootSubject: "Skills directory",
+              }),
+            ),
+          ]
+        : []),
+      ...(options?.workerBashExtension ? [wrap(options.workerBashExtension)] : []),
       ...(trace ? [trace.extension] : []),
       ...(authorization ? [authorization.extension] : []),
       ...(options?.surfaceTextRewriter
