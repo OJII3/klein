@@ -74,6 +74,20 @@ export interface DiscordAgentToolsOptions {
   readonly onMessageSent?: () => void;
 }
 
+type DiscordToolProvider = () => readonly ToolDefinition[];
+
+/**
+ * Why: this gate checks `=== undefined`, so it is meant for object/function dependencies only;
+ * a future falsy dependency (`""`, `0`, `false`, `null`) would be gated differently from the
+ * previous truthiness checks.
+ */
+function whenAvailable<TDependency>(
+  dependency: TDependency | undefined,
+  create: (dependency: TDependency) => readonly ToolDefinition[],
+): DiscordToolProvider {
+  return () => (dependency === undefined ? [] : create(dependency));
+}
+
 /** Why: call from the composition root, not from the agent itself. */
 export function createDiscordAgentTools(
   options: DiscordAgentToolsOptions,
@@ -113,110 +127,121 @@ export function createDiscordAgentTools(
           ? ({ kind: "self", requesterUserId: options.requesterUserId } as const)
           : undefined
       : undefined;
-  return [
-    ...(options.workers
-      ? createWorkerControlTools(
-          options.workers,
+  /**
+   * Why: tool declaration order shapes the LLM-facing prompt prefix cache, so availability and
+   * position of every group live in this single ordered list.
+   */
+  const toolProviders: readonly DiscordToolProvider[] = [
+    whenAvailable(options.workers, (workers) =>
+      createWorkerControlTools(
+        workers,
+        options.channelId,
+        accessScope,
+        ownerFeaturesAllowed,
+        options.sessionFilePath,
+      ),
+    ),
+    () => [
+      createDiscordReadTool(
+        options.channelApi,
+        options.channelId,
+        createDiscordImageAnalysis(options.analyzeImage),
+        ownerUserId !== undefined ? { userId: ownerUserId } : undefined,
+      ),
+      createDiscordChannelHistoryTool(
+        options.channelApi,
+        options.channelId,
+        channelHistoryStore,
+        ownerUserId !== undefined ? { userId: ownerUserId } : undefined,
+      ),
+      createDiscordChannelHistoryContentTool(channelHistoryStore),
+    ],
+    whenAvailable(options.requesterUserId, (requesterUserId) => [
+      createDiscordAskTool(
+        options.channelApi,
+        options.channelId,
+        requesterUserId,
+        options.onMessageSent,
+      ),
+    ]),
+    () =>
+      options.speak
+        ? [createDiscordSpeakTool(options.speak, options.onMessageSent)]
+        : [
+            createDiscordSendTool(
+              options.channelApi,
+              options.channelId,
+              promiseGuard,
+              options.onMessageSent,
+            ),
+          ],
+    () => [createDiscordSilentTool()],
+    whenAvailable(!options.speak ? options.tts : undefined, (tts) => [
+      createDiscordVoiceTool(options.channelApi, options.channelId, tts, options.onMessageSent),
+    ]),
+    () => [
+      createDiscordSendImageTool(
+        options.channelApi,
+        options.channelId,
+        promiseGuard,
+        options.onMessageSent,
+      ),
+    ],
+    whenAvailable(
+      !ownerScopeWithoutFeatures ? options.scheduledTaskStore : undefined,
+      (scheduledTaskStore) => [
+        ...createReminderTools(
+          scheduledTaskStore,
           options.channelId,
           accessScope,
           ownerFeaturesAllowed,
-          options.sessionFilePath,
-        )
-      : []),
-    createDiscordReadTool(
-      options.channelApi,
-      options.channelId,
-      createDiscordImageAnalysis(options.analyzeImage),
-      ownerUserId !== undefined ? { userId: ownerUserId } : undefined,
-    ),
-    createDiscordChannelHistoryTool(
-      options.channelApi,
-      options.channelId,
-      channelHistoryStore,
-      ownerUserId !== undefined ? { userId: ownerUserId } : undefined,
-    ),
-    createDiscordChannelHistoryContentTool(channelHistoryStore),
-    ...(options.requesterUserId
-      ? [
-          createDiscordAskTool(
-            options.channelApi,
-            options.channelId,
-            options.requesterUserId,
-            options.onMessageSent,
-          ),
-        ]
-      : []),
-    ...(options.speak
-      ? [createDiscordSpeakTool(options.speak, options.onMessageSent)]
-      : [
-          createDiscordSendTool(
-            options.channelApi,
-            options.channelId,
-            promiseGuard,
-            options.onMessageSent,
-          ),
-        ]),
-    createDiscordSilentTool(),
-    ...(!options.speak && options.tts
-      ? [
-          createDiscordVoiceTool(
-            options.channelApi,
-            options.channelId,
-            options.tts,
-            options.onMessageSent,
-          ),
-        ]
-      : []),
-    createDiscordSendImageTool(
-      options.channelApi,
-      options.channelId,
-      promiseGuard,
-      options.onMessageSent,
-    ),
-    ...(options.scheduledTaskStore && !ownerScopeWithoutFeatures
-      ? createReminderTools(
-          options.scheduledTaskStore,
-          options.channelId,
-          accessScope,
-          ownerFeaturesAllowed,
-        )
-      : []),
-    ...(options.scheduledTaskStore && !ownerScopeWithoutFeatures
-      ? createWatchTools(
-          options.scheduledTaskStore,
+        ),
+        ...createWatchTools(
+          scheduledTaskStore,
           options.channelId,
           accessScope,
           options.watchCheckRunner,
           undefined,
           ownerFeaturesAllowed,
-        )
-      : []),
-    ...(options.userMemoryStore && options.discordUserDirectory && userMemoryAccess
-      ? createUserMemoryTools(
-          options.userMemoryStore,
-          options.discordUserDirectory,
-          userMemoryAccess,
-        )
-      : []),
-    ...(options.proactive && !ownerScopeWithoutFeatures
-      ? createProactiveTools(
-          options.proactive,
+        ),
+      ],
+    ),
+    whenAvailable(
+      options.userMemoryStore && options.discordUserDirectory && userMemoryAccess
+        ? {
+            store: options.userMemoryStore,
+            directory: options.discordUserDirectory,
+            access: userMemoryAccess,
+          }
+        : undefined,
+      ({ store, directory, access }) => createUserMemoryTools(store, directory, access),
+    ),
+    whenAvailable(
+      !ownerScopeWithoutFeatures ? options.proactive : undefined,
+      (proactiveOperations) =>
+        createProactiveTools(
+          proactiveOperations,
           options.channelId,
           accessScope,
           ownerFeaturesAllowed,
-        )
-      : []),
-    ...(options.initiative && accessScope !== PUBLIC_ACCESS_SCOPE && !ownerScopeWithoutFeatures
-      ? createInitiativeTools(
-          options.initiative,
-          options.channelId,
-          accessScope,
-          ownerFeaturesAllowed,
-        )
-      : []),
-    ...(options.location && ownerUserId ? createLocationTools(options.location) : []),
-    ...(options.location && options.map && ownerUserId
-      ? createRouteMapTools(options.location, options.map)
-      : []),
+        ),
+    ),
+    whenAvailable(
+      options.initiative && accessScope !== PUBLIC_ACCESS_SCOPE && !ownerScopeWithoutFeatures
+        ? options.initiative
+        : undefined,
+      (initiative) =>
+        createInitiativeTools(initiative, options.channelId, accessScope, ownerFeaturesAllowed),
+    ),
+    whenAvailable(options.location && ownerUserId ? options.location : undefined, (location) =>
+      createLocationTools(location),
+    ),
+    whenAvailable(
+      options.location && options.map && ownerUserId
+        ? { location: options.location, map: options.map }
+        : undefined,
+      ({ location, map }) => createRouteMapTools(location, map),
+    ),
   ];
+  return toolProviders.flatMap((createTools) => createTools());
 }
