@@ -219,12 +219,18 @@ function resolveTargets(request: WebFetchRequest): string[] {
   const hasUrl = single !== undefined && single.length > 0;
   const hasUrls = urls.length > 0;
   if (hasUrl && hasUrls) {
-    throw new Error("Provide either `url` or `urls`, not both.");
+    throw new Error(
+      `Provide either \`url\` or \`urls\`, not both. Pass one URL in \`url\` or up to ${MAX_FETCH_URLS} URLs in \`urls\`.`,
+    );
   }
   const targets = hasUrls ? urls : hasUrl && single ? [single] : [];
-  if (targets.length === 0) throw new Error("Provide at least one URL to fetch.");
+  if (targets.length === 0) {
+    throw new Error("Provide at least one URL to fetch. Pass a URL in `url` or `urls`.");
+  }
   if (targets.length > MAX_FETCH_URLS) {
-    throw new Error(`fetch_content supports at most ${MAX_FETCH_URLS} URLs per call.`);
+    throw new Error(
+      `fetch_content supports at most ${MAX_FETCH_URLS} URLs per call. Split the URLs across multiple calls.`,
+    );
   }
   return targets;
 }
@@ -247,7 +253,7 @@ async function fetchOne(
   try {
     parsed = new URL(target);
   } catch {
-    return fail(`Invalid URL: ${target}`);
+    return fail(`Invalid URL: ${target}. Pass a full http:// or https:// URL.`);
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     return fail(
@@ -263,7 +269,7 @@ async function fetchOne(
   try {
     fetchUrl = new URL(fetchTarget);
   } catch {
-    return fail(`Invalid URL: ${target}`);
+    return fail(`Invalid URL: ${target}. Pass a full http:// or https:// URL.`);
   }
 
   const timeout = createTimeoutSignal(options.timeoutMs, parentSignal);
@@ -385,13 +391,21 @@ async function validateFetchUrl(
 ): Promise<readonly DnsAddress[]> {
   if (signal.aborted) throw abortReason(signal);
   const host = normalizeHost(url.hostname).replace(/\.$/u, "");
-  if (host.length === 0) throw new FetchFailure("Invalid URL: missing hostname");
+  if (host.length === 0) {
+    throw new FetchFailure("Invalid URL: missing hostname. Pass a full http:// or https:// URL.");
+  }
   if (host === "localhost" || host.endsWith(".localhost")) {
-    throw new FetchFailure(`Blocked local hostname: ${host}`);
+    throw new FetchFailure(
+      `Blocked local hostname: ${host}. Only public http:// or https:// URLs can be fetched.`,
+    );
   }
   const literalFamily = isIP(host);
   if (literalFamily !== 0) {
-    if (options.validateAddress(host)) throw new FetchFailure(`Blocked private address: ${host}`);
+    if (options.validateAddress(host)) {
+      throw new FetchFailure(
+        `Blocked private address: ${host}. Only public http:// or https:// URLs can be fetched.`,
+      );
+    }
     return [{ address: host, family: literalFamily }];
   }
   let addresses: readonly DnsAddress[];
@@ -409,7 +423,9 @@ async function validateFetchUrl(
   }
   for (const entry of addresses) {
     if (options.validateAddress(entry.address)) {
-      throw new FetchFailure(`Blocked private address: ${host} resolves to ${entry.address}`);
+      throw new FetchFailure(
+        `Blocked private address: ${host} resolves to ${entry.address}. Only public http:// or https:// URLs can be fetched.`,
+      );
     }
   }
   return addresses;

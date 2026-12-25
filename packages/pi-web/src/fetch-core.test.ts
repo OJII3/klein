@@ -225,7 +225,10 @@ test("validates fetch requests", async () => {
   await assert.rejects(core.fetchContent(badModeRequest), /mode must be "raw" or "readable"/u);
 
   const invalid = await core.fetchContent({ url: "not a url" });
-  assert.equal(invalid.urls[0]?.error, "Invalid URL: not a url");
+  assert.equal(
+    invalid.urls[0]?.error,
+    "Invalid URL: not a url. Pass a full http:// or https:// URL.",
+  );
 
   const scheme = await core.fetchContent({ url: "file:///etc/passwd" });
   assert.match(scheme.urls[0]?.error ?? "", /Only http and https URLs are supported/u);
@@ -280,7 +283,7 @@ test("blocks DNS results that are not public", async () => {
   });
   assert.equal(
     result.urls[0]?.error,
-    "Blocked private address: internal.example resolves to 10.0.0.5",
+    "Blocked private address: internal.example resolves to 10.0.0.5. Only public http:// or https:// URLs can be fetched.",
   );
 
   const mixed = await createTestCore({ fetch, lookup: MIXED_LOOKUP }).fetchContent({
@@ -344,7 +347,10 @@ test("follows public redirects and validates every hop", async () => {
   const blocked = await createTestCore({ fetch: blockedRedirect.fetch }).fetchContent({
     url: "https://example.com/redirect",
   });
-  assert.equal(blocked.urls[0]?.error, "Blocked private address: 127.0.0.1");
+  assert.equal(
+    blocked.urls[0]?.error,
+    "Blocked private address: 127.0.0.1. Only public http:// or https:// URLs can be fetched.",
+  );
   assert.equal(blockedRedirect.calls.length, 1);
 
   const loop = createFetchSpy((url) =>

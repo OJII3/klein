@@ -99,7 +99,7 @@ export function createWatchFetchToolFromCore(
   return {
     name: "fetch_content",
     description:
-      "Fetch URLs as text with a plain HTTP GET. This is the watch subset of the session's `fetch_content`: only `url`, `urls`, and `mode` (`raw` or `readable`) are accepted. No auth, cookies, proxy, JavaScript, or prompt/answer modes. X/Twitter status URLs are fetched through their public API. Returns `{ urls: [{ url, title, content, status, error }] }`; `content` is truncated to 64 KiB per URL, per-URL failures are in `error`, and the call fails only when every URL fails.",
+      "Fetch URLs as text with a plain HTTP GET. This is the watch subset of the session's `fetch_content`: only `url`, `urls`, and `mode` (`raw` or `readable`) are accepted. No auth, cookies, proxy, JavaScript, or prompt/answer modes. X/Twitter status URLs are supported. Returns `{ urls: [{ url, title, content, status, error }] }`; `content` is truncated to 64 KiB per URL, per-URL failures are in `error`, and the call fails only when every URL fails.",
     inputSchema: fetchContentSchema,
     outputSchema: fetchContentOutputSchema,
     async execute(args, { signal }) {
