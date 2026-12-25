@@ -15,7 +15,7 @@ import {
   type DiscordTurnContext,
 } from "./discord-message-agent-turn";
 import { BOT_MESSAGE_GUIDANCE, BYSTANDER_MESSAGE_GUIDANCE } from "./prompt-policy";
-import type { AccessScope } from "@shared/kernel/access";
+import { resolveConversationPrincipal, type AccessScope } from "@shared/kernel/access";
 
 export interface DiscordAgentToolHooks {
   readonly onMessageSent: () => void;
@@ -57,7 +57,12 @@ export class DiscordAgent implements DiscordConversationAgent {
     systemPrompt: string,
     options: DiscordAgentCreateOptions = {},
   ): Promise<DiscordAgent> {
-    const ownerFeaturesAllowed = options.ownerFeaturesAllowed === true && !!options.ownerUserId;
+    const principal = resolveConversationPrincipal({
+      accessScope: options.accessScope,
+      ownerUserId: options.ownerUserId,
+      ownerFeaturesAllowed: options.ownerFeaturesAllowed === true,
+    });
+    const ownerFeaturesAllowed = principal.ownerFeaturesAllowed;
     const sentMessages = { count: 0 };
     const runtime = await agentFactory.create(
       {
@@ -86,7 +91,7 @@ export class DiscordAgent implements DiscordConversationAgent {
       runtime,
       channelId,
       sentMessages,
-      options.ownerUserId,
+      principal.ownerUserId,
       ownerFeaturesAllowed,
     );
   }

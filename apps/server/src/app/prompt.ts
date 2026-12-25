@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import { PUBLIC_ACCESS_SCOPE, type AccessScope } from "@shared/kernel/access";
+import { resolveConversationPrincipal, type AccessScope } from "@shared/kernel/access";
 
 export const DEFAULT_SYSTEM_PROMPT_PATH = "config/klein/SOUL.md";
 export const PROACTIVITY_PROMPT_PATH = "config/PROACTIVITY.md";
@@ -173,26 +173,27 @@ export function renderConversationSystemPrompt(
 
 export function resolveConversationPromptCapabilities(options: {
   readonly ownerFeaturesAllowed: boolean;
+  readonly ownerUserId: string | undefined;
   readonly accessScope: AccessScope | undefined;
   readonly proactivityEnabled: boolean;
   readonly initiativeAvailable: boolean;
   readonly selfDirectedCheckInsEnabled: boolean;
 }): ConversationPromptCapabilities {
-  const nonPublicScope =
-    options.accessScope !== undefined && options.accessScope !== PUBLIC_ACCESS_SCOPE;
-  // Security: Bystanders share the owner access scope but must not receive owner-only prompts.
-  const ownerScopeWithoutFeatures =
-    options.accessScope?.startsWith("owner:") === true && !options.ownerFeaturesAllowed;
+  const principal = resolveConversationPrincipal({
+    accessScope: options.accessScope,
+    ownerUserId: options.ownerUserId,
+    ownerFeaturesAllowed: options.ownerFeaturesAllowed,
+  });
   return {
-    owner: options.ownerFeaturesAllowed,
+    owner: principal.ownerFeaturesAllowed,
     initiative:
       options.proactivityEnabled &&
       options.initiativeAvailable &&
-      nonPublicScope &&
-      !ownerScopeWithoutFeatures,
+      principal.hasPrivateScope &&
+      !principal.ownerScopeWithoutFeatures,
     selfDirected:
       options.proactivityEnabled &&
-      options.ownerFeaturesAllowed &&
+      principal.ownerFeaturesAllowed &&
       options.selfDirectedCheckInsEnabled,
   };
 }

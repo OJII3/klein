@@ -51,6 +51,7 @@ import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
 import {
   isOwnerAccessScope,
   parseAccessScope,
+  resolveConversationPrincipal,
   resolveAccessScopeUserId,
   type AccessScope,
 } from "@shared/kernel/access";
@@ -298,9 +299,15 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
       );
     },
     createTools: (conversationKey, accessScope, ownerFeaturesAllowed, workerId, toolContext) => {
+      const principal = resolveConversationPrincipal({
+        accessScope,
+        ownerUserId,
+        ownerFeaturesAllowed,
+      });
       const ownerRequester =
-        ownerUserId && ownerFeaturesAllowed && isOwnerAccessScope(accessScope, ownerUserId)
-          ? { userId: ownerUserId }
+        principal.ownerUserId !== undefined &&
+        isOwnerAccessScope(accessScope, principal.ownerUserId)
+          ? { userId: principal.ownerUserId }
           : undefined;
       const workerTools = createWorkerTools(
         discordService,

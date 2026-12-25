@@ -42,7 +42,7 @@ import type { RouteMapService } from "@modules/map/ports/map-sources";
 import type { ProactiveToolOperations } from "@modules/proactivity/ports/proactive-operations";
 import type { ResolvedProactivityConfig } from "@modules/proactivity/application/proactive-config";
 import type { InitiativeGoalTools } from "@modules/initiative/ports/initiative-operations";
-import { parseAccessScope } from "@shared/kernel/access";
+import { parseAccessScope, resolveConversationPrincipal } from "@shared/kernel/access";
 import type { PiAgentFactory } from "./bootstrap-model-runtime";
 import {
   renderConversationSystemPrompt,
@@ -179,13 +179,17 @@ export function createDiscordRuntime(dependencies: DiscordRuntimeDependencies) {
     accessScope?: string,
     ownerFeaturesAllowed = false,
   ) => {
-    // Security: Owner capabilities come from the admission decision, never from the shared owner scope alone.
-    const ownerFeatures = ownerFeaturesAllowed && ownerUserId !== undefined;
-    const scope = parseAccessScope(accessScope);
+    const principal = resolveConversationPrincipal({
+      accessScope: parseAccessScope(accessScope),
+      ownerUserId,
+      ownerFeaturesAllowed,
+    });
+    const scope = principal.accessScope;
     const systemPrompt = renderConversationSystemPrompt(
       conversationPrompt,
       resolveConversationPromptCapabilities({
-        ownerFeaturesAllowed: ownerFeatures,
+        ownerFeaturesAllowed: principal.ownerFeaturesAllowed,
+        ownerUserId: principal.ownerUserId,
         accessScope: scope,
         proactivityEnabled: proactivityConfig.enabled,
         initiativeAvailable: initiativeCoordinator !== undefined,
@@ -195,8 +199,8 @@ export function createDiscordRuntime(dependencies: DiscordRuntimeDependencies) {
     return DiscordAgent.create(piAgentFactory, channelId, systemPrompt, {
       accessScope: scope,
       handoffContext,
-      ownerFeaturesAllowed: ownerFeatures,
-      ownerUserId,
+      ownerFeaturesAllowed: principal.ownerFeaturesAllowed,
+      ownerUserId: principal.ownerUserId,
       sessionKey,
       tools: (toolContext, hooks) =>
         createDiscordAgentTools({
@@ -205,8 +209,8 @@ export function createDiscordRuntime(dependencies: DiscordRuntimeDependencies) {
           channelApi: discordService,
           channelId,
           discordUserDirectory,
-          ownerFeaturesAllowed: ownerFeatures,
-          ownerUserId,
+          ownerFeaturesAllowed: principal.ownerFeaturesAllowed,
+          ownerUserId: principal.ownerUserId,
           requesterUserId: toolContext.requesterId,
           scheduledTaskStore,
           sessionFilePath: toolContext.sessionFilePath,
@@ -217,7 +221,7 @@ export function createDiscordRuntime(dependencies: DiscordRuntimeDependencies) {
           promiseGuard: { mode: proactivityConfig.promiseGuard, logger },
           ...(proactiveCoordinator ? { proactive: proactiveCoordinator } : {}),
           ...(initiativeCoordinator ? { initiative: initiativeCoordinator } : {}),
-          ...(ownerFeatures ? { location, map } : {}),
+          ...(principal.ownerFeaturesAllowed ? { location, map } : {}),
           onMessageSent: hooks.onMessageSent,
         }),
     });
