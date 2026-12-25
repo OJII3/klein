@@ -1,0 +1,24 @@
+{
+  "name": "@klein/pi-web",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "typecheck": "bun check"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "linkedom": "^0.16.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typebox": "^1.4.9"
+  }
+}

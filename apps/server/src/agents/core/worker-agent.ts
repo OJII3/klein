@@ -41,6 +41,15 @@ export function renderWorkerDelegationSection(options: WorkerDelegationPromptOpt
     ...(options.secretsAvailable ? [] : ["asking the linked user for secrets"]),
   ];
 
+  const repositoryOrShellDelegation =
+    options.codingAvailable && options.shell !== undefined
+      ? "- Cloning or inspecting a GitHub repository (files, history, issues, pull requests) and other repository or shell work."
+      : options.codingAvailable
+        ? "- Cloning or inspecting a GitHub repository (files, history, issues, pull requests) and other repository work."
+        : options.shell !== undefined
+          ? "- Shell work on this machine."
+          : undefined;
+
   const lines = [
     "## Workers (`worker_start`)",
     "",
@@ -57,6 +66,7 @@ export function renderWorkerDelegationSection(options: WorkerDelegationPromptOpt
     "",
     "Delegate to `worker_start` (or `worker_send` for the same ongoing topic) for:",
     "- Multi-step web research, reading long pages or multiple sources, comparisons, or verifying primary documentation.",
+    ...(repositoryOrShellDelegation ? [repositoryOrShellDelegation] : []),
     "- `codemode` pipelines, MCP tool exploration, or tasks needing several tool calls.",
     ...(options.watchAvailable
       ? [

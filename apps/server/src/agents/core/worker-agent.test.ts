@@ -22,6 +22,10 @@ test("renders browser, coding, and shell capabilities when enabled", () => {
   assert.match(section, /watch_add/);
   assert.match(section, /any repository on this machine/);
   assert.match(section, /Klein's own code, dotfiles, and machine settings/);
+  assert.match(
+    section,
+    /Cloning or inspecting a GitHub repository \(files, history, issues, pull requests\) and other repository or shell work/,
+  );
   assert.match(section, /Hand off roughly in a short line/);
   assert.match(section, /active workers is limited/i);
   assert.match(section, /improving Klein itself/);
@@ -65,6 +69,32 @@ test("tells the conversation agent to speak as the one who did the work", () => 
   assert.match(section, /speak as the one who did the work/);
   assert.match(section, /never say you had, let, or made a worker do something/);
   assert.match(section, /「ワーカーに調べさせる」/);
+  assert.doesNotMatch(section, /Cloning or inspecting a GitHub repository/);
+});
+
+test("scopes repository and shell delegation wording to available capabilities", () => {
+  const codingOnly = renderWorkerDelegationSection({
+    browserAvailable: false,
+    codingAvailable: true,
+    secretsAvailable: false,
+    watchAvailable: false,
+  });
+  assert.match(
+    codingOnly,
+    /Cloning or inspecting a GitHub repository \(files, history, issues, pull requests\) and other repository work/,
+  );
+  assert.doesNotMatch(codingOnly, /repository or shell work/);
+  assert.doesNotMatch(codingOnly, /Shell work on this machine/);
+
+  const shellOnly = renderWorkerDelegationSection({
+    browserAvailable: false,
+    codingAvailable: false,
+    shell: "sandbox",
+    secretsAvailable: false,
+    watchAvailable: false,
+  });
+  assert.match(shellOnly, /Shell work on this machine/);
+  assert.doesNotMatch(shellOnly, /Cloning or inspecting a GitHub repository/);
 });
 
 test("notes disabled capabilities without claiming owner permissions", () => {

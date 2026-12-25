@@ -80,7 +80,6 @@ const DEFAULT_EXTENSION_TOOL_NAMES = [
   "codemode",
   "web_search",
   "fetch_content",
-  "get_search_content",
   "tool_search",
 ] as const;
 
@@ -456,7 +455,6 @@ export function createPiAgentFactory({
           "find",
           "ls",
           "powershell",
-          "source_check",
         ],
         // Why: PiAgentRuntime attaches the trace when it wraps the session.
         attachTrace: false,
