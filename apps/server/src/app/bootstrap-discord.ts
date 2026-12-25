@@ -49,6 +49,7 @@ import {
   resolveConversationPromptCapabilities,
   type ConversationPromptSources,
 } from "./prompt";
+import { pickDefined } from "./feature-wiring";
 
 export interface DiscordStores {
   readonly channelRuleStore: DiscordChannelRuleStore;
@@ -219,8 +220,10 @@ export function createDiscordRuntime(dependencies: DiscordRuntimeDependencies) {
           watchCheckRunner,
           workers: workerAgentCoordinator,
           promiseGuard: { mode: proactivityConfig.promiseGuard, logger },
-          ...(proactiveCoordinator ? { proactive: proactiveCoordinator } : {}),
-          ...(initiativeCoordinator ? { initiative: initiativeCoordinator } : {}),
+          ...pickDefined({
+            proactive: proactiveCoordinator,
+            initiative: initiativeCoordinator,
+          }),
           ...(principal.ownerFeaturesAllowed ? { location, map } : {}),
           onMessageSent: hooks.onMessageSent,
         }),
@@ -255,23 +258,23 @@ export function createDiscordRuntime(dependencies: DiscordRuntimeDependencies) {
           userMemoryCoordinator,
         });
 
+  const voiceChat =
+    voiceChatConfig && voiceChatCoordinator
+      ? {
+          asr: new WebSocketAsrClient(voiceChatConfig.asrServerUrl),
+          characterName,
+          conversationFactory: voiceChatCoordinator,
+          createVad: createDefaultVad,
+          language: voiceChatConfig.language,
+          tts,
+        }
+      : undefined;
   const discordService = new DiscordJsService({
     token,
     accessPolicy,
     logger,
     operatingState,
-    ...(voiceChatConfig && voiceChatCoordinator
-      ? {
-          voiceChat: {
-            asr: new WebSocketAsrClient(voiceChatConfig.asrServerUrl),
-            characterName,
-            conversationFactory: voiceChatCoordinator,
-            createVad: createDefaultVad,
-            language: voiceChatConfig.language,
-            tts,
-          },
-        }
-      : {}),
+    ...pickDefined({ voiceChat }),
     channelRuleStore,
     accessRuleStore: discordAccessRuleStore,
     ownerUserId,

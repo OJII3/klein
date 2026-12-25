@@ -2,6 +2,7 @@ import type { AppConfig } from "./config-schema";
 import { resolveVoiceChatConfig } from "@modules/discord/application/voice-chat-config";
 import { resolveSharedMemoryConfig } from "@modules/shared-memory/application/shared-memory-config";
 import { resolveUserMemoryConfig } from "@modules/user-memory/application/user-memory-config";
+import { whenEnabled } from "./feature-wiring";
 
 export interface ConfiguredModel {
   readonly provider: string;
@@ -20,10 +21,12 @@ export function collectModelsInUse(config: AppConfig): ConfiguredModel[] {
   });
   const voiceChat = resolveVoiceChatConfig(config.features.voiceChat);
   const proactivity = config.features.proactivity;
-  const initiative =
-    proactivity?.enabled && proactivity.initiative?.enabled
-      ? (proactivity.initiative.llm ?? config.llm)
-      : undefined;
+  const initiative = whenEnabled(proactivity, (proactivityConfig) =>
+    whenEnabled(
+      proactivityConfig.initiative,
+      (initiativeConfig) => initiativeConfig.llm ?? config.llm,
+    ),
+  );
   const models: (ConfiguredModel | undefined)[] = [
     config.llm,
     config.llm.image,
@@ -31,8 +34,8 @@ export function collectModelsInUse(config: AppConfig): ConfiguredModel[] {
     config.llm.worker,
     config.llm.workerResultTranslate,
     voiceChat?.llm,
-    memory.enabled ? memory.llm : undefined,
-    userMemory?.enabled ? userMemory.llm : undefined,
+    whenEnabled(memory, (memoryConfig) => memoryConfig.llm),
+    whenEnabled(userMemory, (userMemoryConfig) => userMemoryConfig.llm),
     initiative,
   ];
 
