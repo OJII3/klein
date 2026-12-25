@@ -30,12 +30,14 @@ import {
 } from "./pi-agent-runtime";
 import {
   createStubAssistantMessage,
+  createStubExtensionToolContext,
   createStubModel,
   createStubPiRuntimeSession,
   createStubSessionBeforeCompactEvent,
   createStubTurnEndEvent,
   loadTestExtension,
 } from "./pi-test-helpers";
+import { ToolAuthorization } from "./tool-permissions";
 
 test("resolves DeepSeek V4.1 Flash from the catalog", () => {
   const model = resolveConfiguredModel("opencode-go", "deepseek-v4.1-flash");
@@ -162,7 +164,7 @@ test("loads yachiyo profile and shared skills without diagnostics", async () => 
   assert.deepEqual(loader.getSkills().diagnostics, []);
 });
 
-test("loads Pi web access tools", async () => {
+test("loads self-managed Pi web tools", async () => {
   const loader = createResourceLoader(
     resolvePath(".runtime/pi"),
     "Test system prompt",
@@ -172,14 +174,67 @@ test("loads Pi web access tools", async () => {
   await loader.reload();
 
   assert.deepEqual(loader.getExtensions().errors, []);
-  const webAccess = loader
+  const webTools = loader
     .getExtensions()
     .extensions.find((extension) => extension.tools.has("web_search"));
 
-  assert.ok(webAccess);
-  assert.deepEqual(
-    [...webAccess.tools.keys()],
-    ["web_search", "source_check", "fetch_content", "get_search_content", "web_enable"],
+  assert.ok(webTools);
+  assert.deepEqual([...webTools.tools.keys()].toSorted(), ["fetch_content", "web_search"]);
+  assert.equal(webTools.tools.has("source_check"), false);
+  assert.equal(webTools.tools.has("get_search_content"), false);
+  assert.equal(webTools.tools.has("web_enable"), false);
+});
+
+test("hides and blocks web tools denied by permissions", async () => {
+  const authorization = new ToolAuthorization("owner", {
+    tools: { overrides: { web_search: "deny", fetch_content: "deny" } },
+  });
+  const loader = createResourceLoader(
+    resolvePath(".runtime/pi"),
+    "Test system prompt",
+    SettingsManager.inMemory(),
+    undefined,
+    undefined,
+    undefined,
+    authorization,
+  );
+
+  await loader.reload();
+
+  assert.deepEqual(loader.getExtensions().errors, []);
+  const webTools = loader
+    .getExtensions()
+    .extensions.find(
+      (extension) => extension.tools.has("web_search") && extension.tools.has("fetch_content"),
+    );
+  assert.ok(webTools);
+  const searchTool = webTools.tools.get("web_search")?.definition;
+  const fetchTool = webTools.tools.get("fetch_content")?.definition;
+  assert.ok(searchTool);
+  assert.ok(fetchTool);
+  assert.equal(searchTool.exposure, "hidden");
+  assert.equal(fetchTool.exposure, "hidden");
+  assert.throws(
+    () =>
+      searchTool.execute(
+        "call",
+        { query: "test" },
+        undefined,
+        undefined,
+        createStubExtensionToolContext(),
+      ),
+    /not permitted/u,
+  );
+  assert.throws(
+    () =>
+      fetchTool.execute(
+        "call",
+        { url: "https://example.com" },
+        undefined,
+        undefined,
+        createStubExtensionToolContext(),
+      ),
+    /not permitted/u,
   );
 });
 

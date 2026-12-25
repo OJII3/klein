@@ -11,10 +11,9 @@ import {
   type ExtensionFactory,
 } from "@earendil-works/pi-coding-agent";
 import { createBackgroundCompactionExtension } from "@klein/pi-background-compaction";
-import { createFxtwitterFetchExtension } from "@klein/pi-fxtwitter";
 import { createRestrictedReadExtension } from "@klein/pi-restricted-read";
 import type { PiRuntimeTrace } from "@klein/pi-runtime-trace";
-import webAccessExtension from "pi-web-access";
+import { createWebToolsExtension } from "@klein/pi-web";
 
 import type { AgentTool } from "@agents/core/agent-tool";
 import type { SurfaceTextRewriter } from "@agents/core/surface-text-rewriter";
@@ -111,8 +110,8 @@ export function createResourceLoader(
     agentDir,
     settingsManager,
     extensionFactories: [
-      webAccessExtension,
       wrap(createCodemodeExtension({ mode: "on", models: false })),
+      wrap(createWebToolsExtension()),
       ...(options?.normalizeAssistantText === false
         ? []
         : [createAssistantTextContextExtension(options?.surfaceTools)]),
@@ -147,7 +146,6 @@ export function createResourceLoader(
         leadTokens: options?.backgroundCompactionLeadTokens,
         logger,
       }),
-      createFxtwitterFetchExtension(),
       ...(resolvedSkillsDirectories.length > 0
         ? [
             wrap(

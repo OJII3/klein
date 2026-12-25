@@ -33,17 +33,15 @@ test("maps successful fetches to the watch result shape", async () => {
   const tool = createWatchFetchToolFromCore(
     coreReturning(
       {
-        structuredContent: {
-          urls: [
-            {
-              url: "https://example.com",
-              title: "Example",
-              content: "body",
-              status: 200,
-              error: null,
-            },
-          ],
-        },
+        urls: [
+          {
+            url: "https://example.com",
+            title: "Example",
+            content: "body",
+            status: 200,
+            error: null,
+          },
+        ],
       },
       calls,
     ),
@@ -67,17 +65,15 @@ test("maps successful fetches to the watch result shape", async () => {
 test("keeps per-URL errors when another URL succeeds", async () => {
   const tool = createWatchFetchToolFromCore(
     coreReturning({
-      structuredContent: {
-        urls: [
-          { url: "https://example.com/ok", title: "", content: "ok", error: null },
-          {
-            url: "https://example.com/fail",
-            title: "",
-            content: "",
-            error: "HTTP 500",
-          },
-        ],
-      },
+      urls: [
+        { url: "https://example.com/ok", title: "", content: "ok", error: null },
+        {
+          url: "https://example.com/fail",
+          title: "",
+          content: "",
+          error: "HTTP 500",
+        },
+      ],
     }),
   );
 
@@ -94,16 +90,14 @@ test("keeps per-URL errors when another URL succeeds", async () => {
 test("fails when every URL fails", async () => {
   const tool = createWatchFetchToolFromCore(
     coreReturning({
-      structuredContent: {
-        urls: [
-          {
-            url: "https://example.com/fail",
-            title: "",
-            content: "",
-            error: "timed out",
-          },
-        ],
-      },
+      urls: [
+        {
+          url: "https://example.com/fail",
+          title: "",
+          content: "",
+          error: "timed out",
+        },
+      ],
     }),
   );
 
@@ -111,7 +105,7 @@ test("fails when every URL fails", async () => {
 });
 
 test("rejects non-http URLs and unsupported modes", async () => {
-  const tool = createWatchFetchToolFromCore(coreReturning({}));
+  const tool = createWatchFetchToolFromCore(coreReturning({ urls: [] }));
   await assert.rejects(tool.execute({ url: "file:///etc/passwd" }, { signal }), /http/u);
   await assert.rejects(
     tool.execute({ url: "https://example.com", mode: "answer" }, { signal }),
@@ -119,13 +113,19 @@ test("rejects non-http URLs and unsupported modes", async () => {
   );
 });
 
+test("rejects requests with both url and urls", async () => {
+  const tool = createWatchFetchToolFromCore(coreReturning({ urls: [] }));
+  await assert.rejects(
+    tool.execute({ url: "https://example.com", urls: ["https://example.com/other"] }, { signal }),
+    /either `url` or `urls`, not both/u,
+  );
+});
+
 test("truncates fetched content by UTF-8 bytes", async () => {
   const content = "あ".repeat(40_000);
   const tool = createWatchFetchToolFromCore(
     coreReturning({
-      structuredContent: {
-        urls: [{ url: "https://example.com", title: "", content, error: null }],
-      },
+      urls: [{ url: "https://example.com", title: "", content, error: null }],
     }),
   );
   const urls = extractUrls(await tool.execute({ url: "https://example.com" }, { signal }));
@@ -143,9 +143,7 @@ test("retries loading the fetch core after a transient failure", async () => {
       attempts += 1;
       if (attempts === 1) throw new Error("load failed");
       return coreReturning({
-        structuredContent: {
-          urls: [{ url: "https://example.com", title: "", content: "ok", error: null }],
-        },
+        urls: [{ url: "https://example.com", title: "", content: "ok", error: null }],
       });
     },
   });

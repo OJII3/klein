@@ -1,28 +1,21 @@
 import type { CodemodeJsonSchema } from "@earendil-works/pi-codemode";
 
-import { setPiCodingAgentDir } from "../pi-coding-agent-dir";
 import type { WatchTool } from "@modules/scheduling/ports/watch-tool";
 import { isRecord } from "@shared/kernel/type-guards";
 
 const MAX_URLS = 10;
 const MAX_CONTENT_BYTES = 64 * 1_024;
 
+export interface WatchFetchEntry {
+  readonly url: string;
+  readonly title: string;
+  readonly content: string;
+  readonly status?: number;
+  readonly error: string | null;
+}
+
 export interface WatchFetchCoreResult {
-  readonly content?: readonly { readonly type: string; readonly text?: string }[];
-  readonly structuredContent?:
-    | {
-        readonly urls?: readonly {
-          readonly url?: string;
-          readonly title?: string;
-          readonly content?: string;
-          readonly status?: number;
-          readonly error?: string | null;
-        }[];
-      }
-    | {
-        readonly queries: readonly unknown[];
-        readonly urls?: never;
-      };
+  readonly urls: readonly WatchFetchEntry[];
 }
 
 export interface WatchFetchCore {
@@ -46,7 +39,7 @@ const fetchContentSchema: CodemodeJsonSchema = {
       type: "string",
       enum: ["raw", "readable"],
       description:
-        "raw returns the exact text; readable extracts Markdown. Watch scripts default to raw.",
+        "raw returns the exact text; readable extracts the main article text from HTML. Watch scripts default to raw.",
     },
   },
   additionalProperties: false,
@@ -82,8 +75,8 @@ export interface WatchFetchToolOptions {
 }
 
 /**
- * External: The watch-script fetch tool. It reuses pi-web-access's standalone fetch core,
- * which is GET-only and applies its SSRF, domain, redirect, and size policies.
+ * External: The watch-script fetch tool. It reuses the self-managed web fetch core,
+ * which is GET-only and applies its SSRF, redirect, and size policies.
  * The core loads on the first watch check, so normal sessions do not pay for it.
  */
 export function createWatchFetchTool(options: WatchFetchToolOptions): WatchTool {
@@ -106,16 +99,15 @@ export function createWatchFetchToolFromCore(
   return {
     name: "fetch_content",
     description:
-      "Fetch URLs as text with pi-web-access (HTTP GET only). This is the watch subset of the session's `fetch_content`: only `url`, `urls`, and `mode` (`raw` or `readable`) are accepted. `auth`, `proxy`, `prompt`, `answer`, `extract`, video, and other modes are unavailable. Returns `{ urls: [{ url, title, content, status, error }] }`; `content` is truncated to 64 KiB per URL, per-URL failures are in `error`, and the call fails only when every URL fails.",
+      "Fetch URLs as text with a plain HTTP GET. This is the watch subset of the session's `fetch_content`: only `url`, `urls`, and `mode` (`raw` or `readable`) are accepted. No auth, cookies, proxy, JavaScript, or prompt/answer modes. X/Twitter status URLs are fetched through their public API. Returns `{ urls: [{ url, title, content, status, error }] }`; `content` is truncated to 64 KiB per URL, per-URL failures are in `error`, and the call fails only when every URL fails.",
     inputSchema: fetchContentSchema,
     outputSchema: fetchContentOutputSchema,
     async execute(args, { signal }) {
       const params = normalizeFetchArgs(args);
       const result = await (await getCore()).fetchContent(params, signal);
-      const structured = result.structuredContent;
-      const entries = structured && "urls" in structured ? structured.urls : undefined;
-      if (!entries || entries.length === 0) {
-        throw new Error(textOf(result) || "fetch_content returned no content.");
+      const entries = result.urls;
+      if (entries.length === 0) {
+        throw new Error("fetch_content returned no content.");
       }
       const urls = entries.map((entry) => {
         const item: {
@@ -125,10 +117,10 @@ export function createWatchFetchToolFromCore(
           status?: number;
           error: string | null;
         } = {
-          url: entry.url ?? params.url ?? params.urls?.[0] ?? "",
-          title: entry.title ?? "",
-          content: truncateUtf8(entry.content ?? "", MAX_CONTENT_BYTES),
-          error: entry.error ?? null,
+          url: entry.url || params.url || params.urls?.[0] || "",
+          title: entry.title,
+          content: truncateUtf8(entry.content, MAX_CONTENT_BYTES),
+          error: entry.error,
         };
         if (entry.status !== undefined) {
           item.status = entry.status;
@@ -158,7 +150,12 @@ function normalizeFetchArgs(value: unknown): {
         typeof entry === "string" && entry.trim() ? [entry.trim()] : [],
       )
     : undefined;
-  const targets = urls && urls.length > 0 ? urls : url ? [url] : [];
+  const hasUrl = url !== undefined && url.length > 0;
+  const hasUrls = urls !== undefined && urls.length > 0;
+  if (hasUrl && hasUrls) {
+    throw new Error("fetch_content accepts either `url` or `urls`, not both.");
+  }
+  const targets = hasUrls && urls ? urls : hasUrl && url ? [url] : [];
   if (targets.length === 0) {
     throw new Error("fetch_content requires either `url` or `urls`.");
   }
@@ -181,7 +178,7 @@ function normalizeFetchArgs(value: unknown): {
     throw new Error('fetch_content mode must be "raw" or "readable".');
   }
   return {
-    ...(urls && urls.length > 0 ? { urls } : url ? { url } : {}),
+    ...(hasUrls && urls ? { urls } : hasUrl && url ? { url } : {}),
     mode,
   };
 }
@@ -192,15 +189,7 @@ function truncateUtf8(text: string, maxBytes: number): string {
   return truncated.replace(/\uFFFD$/u, "");
 }
 
-function textOf(result: WatchFetchCoreResult): string {
-  return (result.content ?? [])
-    .flatMap((item) => (item.type === "text" && item.text ? [item.text] : []))
-    .join("\n")
-    .trim();
-}
-
-async function loadWatchFetchCore(agentDir: string): Promise<WatchFetchCore> {
-  setPiCodingAgentDir(agentDir);
-  const { createStandaloneWebToolCore } = await import("pi-web-access/web-tool-core.ts");
-  return createStandaloneWebToolCore();
+async function loadWatchFetchCore(_agentDir: string): Promise<WatchFetchCore> {
+  const { createWebFetchCore } = await import("@klein/pi-web");
+  return createWebFetchCore();
 }
