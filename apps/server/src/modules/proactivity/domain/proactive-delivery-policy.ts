@@ -19,12 +19,13 @@ export interface ProactivePolicyDefaults {
   readonly publicChannels: boolean;
 }
 
-const MODE_BY_URGENCY: Readonly<Record<Exclude<ProactiveUrgency, "today">, ProactiveDeliveryMode>> =
-  {
-    now: "interrupt",
-    digest: "digest",
-    silent: "silent",
-  };
+export const MODE_BY_URGENCY: Readonly<
+  Record<Exclude<ProactiveUrgency, "today">, ProactiveDeliveryMode>
+> = {
+  now: "interrupt",
+  digest: "digest",
+  silent: "silent",
+};
 
 export function decideDelivery(input: {
   signal: ProactiveSignal;
