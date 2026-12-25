@@ -22,6 +22,8 @@ import {
   type AccessScope,
 } from "@shared/kernel/access";
 import type { DiscordUserResolver } from "@modules/discord/ports/discord-user-resolver";
+import type { LocationReader } from "@modules/location/ports/location-store";
+import type { RouteMapService } from "@modules/map/ports/map-sources";
 import type { UserMemoryStore } from "@modules/user-memory/ports/user-memory-store";
 import type { ProactiveToolOperations } from "@modules/proactivity/ports/proactive-operations";
 import type { InitiativeGoalTools } from "@modules/initiative/ports/initiative-operations";
@@ -887,4 +889,141 @@ test("exposes no owner-only tools when owner features lack an owner id", () => {
       `owner features without an owner id should not get ${name}`,
     );
   }
+});
+
+const stubLocationReader: LocationReader = {
+  async latest() {
+    return null;
+  },
+  async recent() {
+    return [];
+  },
+};
+
+const stubRouteMapService: RouteMapService = {
+  async createRouteMap() {
+    throw new Error("Unexpected createRouteMap call in test stub");
+  },
+};
+
+const stubUserMemoryStore: UserMemoryStore = {
+  async read() {
+    return undefined;
+  },
+  async ensure() {
+    throw new Error("Unexpected ensure call in test stub");
+  },
+  async update() {
+    throw new Error("Unexpected update call in test stub");
+  },
+};
+
+const stubDiscordUserDirectory: DiscordUserResolver = {
+  resolve() {
+    return undefined;
+  },
+};
+
+test("composes the full owner tool set in a stable order", () => {
+  const tools = createDiscordAgentTools({
+    ...createOwnerToolsOptions(true, "owner-1"),
+    discordUserDirectory: stubDiscordUserDirectory,
+    location: stubLocationReader,
+    map: stubRouteMapService,
+    requesterUserId: () => "user-123",
+    tts: createStubTextToSpeech(),
+    userMemoryStore: stubUserMemoryStore,
+  });
+
+  assert.deepEqual(
+    tools.map((tool) => tool.name),
+    [
+      "worker_start",
+      "worker_send",
+      "worker_close",
+      "worker_list",
+      "discord_read",
+      "discord_channel_history",
+      "discord_channel_history_content",
+      "discord_ask",
+      "discord_send",
+      "discord_silent",
+      "discord_voice",
+      "discord_send_image",
+      "reminder_add",
+      "reminder_list",
+      "reminder_delete",
+      "watch_add",
+      "watch_update",
+      "watch_list",
+      "watch_get",
+      "watch_delete",
+      "user_memory_get",
+      "follow_up_create",
+      "follow_up_list",
+      "follow_up_close",
+      "proactive_signal_list",
+      "proactive_signal_dismiss",
+      "goal_create",
+      "goal_list",
+      "goal_dismiss",
+      "location_read",
+      "route_map",
+    ],
+  );
+});
+
+test("keeps the voice-mode tool order and excludes send and voice", () => {
+  const names = createDiscordAgentTools({
+    ...createOwnerToolsOptions(true, "owner-1"),
+    requesterUserId: () => "user-123",
+    speak: async () => {},
+    tts: createStubTextToSpeech(),
+  }).map((tool) => tool.name);
+
+  assert.deepEqual(names.slice(0, 12), [
+    "worker_start",
+    "worker_send",
+    "worker_close",
+    "worker_list",
+    "discord_read",
+    "discord_channel_history",
+    "discord_channel_history_content",
+    "discord_ask",
+    "discord_speak",
+    "discord_silent",
+    "discord_send_image",
+    "reminder_add",
+  ]);
+  assert.ok(!names.includes("discord_send"));
+  assert.ok(!names.includes("discord_voice"));
+});
+
+test("exposes location tools only for an owner session and route_map only with a map service", () => {
+  const locationOnly = new Set(
+    createDiscordAgentTools({
+      ...createOwnerToolsOptions(true, "owner-1"),
+      location: stubLocationReader,
+    }).map((tool) => tool.name),
+  );
+  const withMap = new Set(
+    createDiscordAgentTools({
+      ...createOwnerToolsOptions(true, "owner-1"),
+      location: stubLocationReader,
+      map: stubRouteMapService,
+    }).map((tool) => tool.name),
+  );
+  const withoutOwnerId = new Set(
+    createDiscordAgentTools({
+      ...createOwnerToolsOptions(true, undefined),
+      location: stubLocationReader,
+      map: stubRouteMapService,
+    }).map((tool) => tool.name),
+  );
+
+  assert.ok(locationOnly.has("location_read"));
+  assert.ok(!locationOnly.has("route_map"));
+  assert.ok(withMap.has("route_map"));
+  assert.ok(!withoutOwnerId.has("location_read"));
+  assert.ok(!withoutOwnerId.has("route_map"));
 });
