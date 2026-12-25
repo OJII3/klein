@@ -18,6 +18,7 @@ import type { FollowUpStore } from "@modules/proactivity/ports/follow-up-store";
 import type { ProactiveSignalStore } from "@modules/proactivity/ports/proactive-signal-store";
 import type { InitiativeGoalStore } from "@modules/initiative/ports/initiative-goal-store";
 import type { LocationStore } from "@modules/location/ports/location-store";
+import { pickDefined } from "./feature-wiring";
 
 export interface WebUiRuntimeDependencies {
   readonly config: AppConfig;
@@ -76,18 +77,18 @@ export async function createWebUiRuntime(dependencies: WebUiRuntimeDependencies)
     ),
     channelNameSource: channelSessionStateStore,
     guildNameSource: discordService,
-    ...(sharedMemoryCoordinator ? { sharedMemory: sharedMemoryCoordinator } : {}),
-    ...(userMemoryStore ? { userMemory: userMemoryStore } : {}),
-    ...(proactivity
-      ? {
-          proactivity: {
+    ...pickDefined({
+      sharedMemory: sharedMemoryCoordinator,
+      userMemory: userMemoryStore,
+      proactivity: proactivity
+        ? {
             preferenceStore: proactivity.preferenceStore,
             followUpStore: proactivity.followUpStore,
             signalStore: proactivity.signalStore,
-            ...(proactivity.goalStore ? { goalStore: proactivity.goalStore } : {}),
-          },
-        }
-      : {}),
+            ...pickDefined({ goalStore: proactivity.goalStore }),
+          }
+        : undefined,
+    }),
     location,
     logger,
   });

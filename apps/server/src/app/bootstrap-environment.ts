@@ -21,6 +21,7 @@ import { resolveProactivityConfig } from "@modules/proactivity/infrastructure/pr
 import { resolveInitiativeConfig } from "@modules/initiative/infrastructure/initiative-config";
 import { resolveUserMemoryConfig } from "@modules/user-memory/application/user-memory-config";
 import { resolveLogDirectory } from "@modules/webui/infrastructure/webui-config";
+import { pickDefined, whenEnabled } from "./feature-wiring";
 
 export interface BootstrapProcessInput {
   readonly args: readonly string[];
@@ -45,14 +46,14 @@ export async function loadBootstrapEnvironment(input: BootstrapProcessInput) {
     userMemory: config.features.userMemory,
     llm: config.llm,
   });
+  const extraDirectories = whenEnabled(userMemoryConfig, (userMemory) =>
+    userMemory.directory === undefined ? ["user-memory"] : [],
+  );
   await migrateStateDirectories({
     agentDir,
     stateDir,
     logger,
-    extraDirectories:
-      userMemoryConfig?.enabled === true && userMemoryConfig.directory === undefined
-        ? ["user-memory"]
-        : [],
+    ...pickDefined({ extraDirectories }),
   });
   const proactivityConfig = resolveProactivityConfig(config.features.proactivity, stateDir);
   const initiativeConfig = resolveInitiativeConfig(
@@ -60,9 +61,10 @@ export async function loadBootstrapEnvironment(input: BootstrapProcessInput) {
     stateDir,
     proactivityConfig.enabled,
   );
+  const proactivityPromptFile = whenEnabled(proactivityConfig, () => PROACTIVITY_PROMPT_PATH);
   const conversationPrompt = await loadConversationPromptSources({
     systemPromptFile: profile.systemPromptFile,
-    ...(proactivityConfig.enabled ? { proactivityPromptFile: PROACTIVITY_PROMPT_PATH } : {}),
+    ...pickDefined({ proactivityPromptFile }),
   });
   const voiceChatConfig = resolveVoiceChatConfig(config.features.voiceChat);
   const sharedMemoryConfig = resolveSharedMemoryConfig({

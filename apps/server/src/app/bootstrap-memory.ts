@@ -16,6 +16,7 @@ import type { SharedMemoryConfig } from "@modules/shared-memory/application/shar
 import { MarkdownSharedMemoryStore } from "@modules/shared-memory/infrastructure/markdown-shared-memory-store";
 import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
 import type { PiModelRuntime } from "./bootstrap-model-runtime";
+import { pickDefined, whenEnabled } from "./feature-wiring";
 
 export interface MemoryRuntimeDependencies {
   readonly sharedMemoryConfig: SharedMemoryConfig;
@@ -44,67 +45,55 @@ export function createMemoryRuntime(dependencies: MemoryRuntimeDependencies) {
     relevanceFilter,
   } = dependencies;
 
-  const userMemoryCoordinator =
-    userMemoryConfig?.enabled === true && userMemoryStore && userMemoryDirectory
-      ? new UserMemoryCoordinator({
-          store: userMemoryStore,
-          processor: new PiUserMemoryAgent({
-            directory: userMemoryDirectory,
-            factory: createPiMinimalAgentFactory({
-              runner: sessionRunner,
-              model: resolveConfiguredModel(
-                userMemoryConfig.llm.provider,
-                userMemoryConfig.llm.model,
-                modelRuntime,
-              ),
-              cwd: userMemoryDirectory,
-              ...(userMemoryConfig.llm.thinkingLevel
-                ? { thinkingLevel: userMemoryConfig.llm.thinkingLevel }
-                : {}),
-            }),
-          }),
-          logger,
-          taskCoordinator,
-        })
-      : undefined;
+  const userMemoryCoordinator = whenEnabled(userMemoryConfig, (config) => {
+    if (!userMemoryStore || !userMemoryDirectory) return undefined;
+    return new UserMemoryCoordinator({
+      store: userMemoryStore,
+      processor: new PiUserMemoryAgent({
+        directory: userMemoryDirectory,
+        factory: createPiMinimalAgentFactory({
+          runner: sessionRunner,
+          model: resolveConfiguredModel(config.llm.provider, config.llm.model, modelRuntime),
+          cwd: userMemoryDirectory,
+          ...(config.llm.thinkingLevel ? { thinkingLevel: config.llm.thinkingLevel } : {}),
+        }),
+      }),
+      logger,
+      taskCoordinator,
+    });
+  });
 
   const memorySessionId = `memory-${randomUUID()}`;
-  const sharedMemoryCoordinator = sharedMemoryConfig.enabled
-    ? new SharedMemoryCoordinator({
-        store: new MarkdownSharedMemoryStore(sharedMemoryConfig.directory),
-        idleSeconds: sharedMemoryConfig.idleSeconds,
-        logger,
-        maxBatchAgeSeconds: sharedMemoryConfig.maxBatchAgeSeconds,
-        maxBatchMessages: sharedMemoryConfig.maxBatchMessages,
-        processor: new PiSharedMemoryAgent({
-          directory: sharedMemoryConfig.directory,
-          sessionId: memorySessionId,
-          createFactory: (directory) =>
-            createPiMinimalAgentFactory({
-              runner: sessionRunner,
-              model: resolveConfiguredModel(
-                sharedMemoryConfig.llm.provider,
-                sharedMemoryConfig.llm.model,
-                modelRuntime,
-              ),
-              cwd: directory,
-              ...(sharedMemoryConfig.llm.thinkingLevel
-                ? { thinkingLevel: sharedMemoryConfig.llm.thinkingLevel }
-                : {}),
-            }),
-        }),
-        taskCoordinator,
-        ...(relevanceConfiguration && relevanceFilter
-          ? {
-              relevance: {
-                filter: relevanceFilter,
-                maxCandidates: relevanceConfiguration.maxCandidates,
-                mode: relevanceConfiguration.mode,
-              },
-            }
-          : {}),
-      })
-    : undefined;
+  const sharedMemoryCoordinator = whenEnabled(sharedMemoryConfig, (config) => {
+    const relevance =
+      relevanceConfiguration && relevanceFilter
+        ? {
+            filter: relevanceFilter,
+            maxCandidates: relevanceConfiguration.maxCandidates,
+            mode: relevanceConfiguration.mode,
+          }
+        : undefined;
+    return new SharedMemoryCoordinator({
+      store: new MarkdownSharedMemoryStore(config.directory),
+      idleSeconds: config.idleSeconds,
+      logger,
+      maxBatchAgeSeconds: config.maxBatchAgeSeconds,
+      maxBatchMessages: config.maxBatchMessages,
+      processor: new PiSharedMemoryAgent({
+        directory: config.directory,
+        sessionId: memorySessionId,
+        createFactory: (directory) =>
+          createPiMinimalAgentFactory({
+            runner: sessionRunner,
+            model: resolveConfiguredModel(config.llm.provider, config.llm.model, modelRuntime),
+            cwd: directory,
+            ...(config.llm.thinkingLevel ? { thinkingLevel: config.llm.thinkingLevel } : {}),
+          }),
+      }),
+      taskCoordinator,
+      ...pickDefined({ relevance }),
+    });
+  });
 
   return { sharedMemoryCoordinator, userMemoryCoordinator };
 }

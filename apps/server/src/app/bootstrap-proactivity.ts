@@ -34,6 +34,7 @@ import type { WorkerControl } from "@shared/contracts/worker-control";
 import type { ProactiveCheckInChannel } from "@modules/proactivity/ports/proactive-check-in-channel";
 import type { PiModelRuntime } from "./bootstrap-model-runtime";
 import type { AgentCoordinator } from "./agent-coordinator";
+import { whenEnabled } from "./feature-wiring";
 
 type ProactiveCheckInDiscord = ProactiveCheckInChannel & {
   readonly selfUserId: string | undefined;
@@ -83,14 +84,16 @@ export function createProactivityRuntime(dependencies: ProactivityRuntimeDepende
   const proactiveFollowUpStore = new FileFollowUpStore(proactivityConfig.followUpDirectory);
   const proactiveSignalStore = new FileProactiveSignalStore(proactivityConfig.signalDirectory);
   const initiative = createDeferredValue<InitiativeCoordinator>();
-  const proactiveCoordinator = proactivityConfig.enabled
-    ? new ProactiveCoordinator({
+  const proactiveCoordinator = whenEnabled(
+    proactivityConfig,
+    (config) =>
+      new ProactiveCoordinator({
         preferenceStore: proactivePreferenceStore,
         followUpStore: proactiveFollowUpStore,
         signalStore: proactiveSignalStore,
         watcherLookup: new ScheduledTaskWatcherLookup(scheduledTaskStore),
         workers: workerAgentCoordinator,
-        defaults: proactivityConfig.defaults,
+        defaults: config.defaults,
         titleGenerator: new PiSignalTitleGenerator(
           modelRuntime,
           resolveConfiguredModel(signalTitleLlm.provider, signalTitleLlm.model, modelRuntime),
@@ -100,52 +103,49 @@ export function createProactivityRuntime(dependencies: ProactivityRuntimeDepende
           await initiative.peek()?.markResultDelivered(signal.source.ref, now);
         },
         logger,
-      })
-    : undefined;
-  const initiativeGoalStore = initiativeConfig.enabled
-    ? new FileInitiativeGoalStore(initiativeConfig.goalsDirectory)
-    : undefined;
-  const initiativePlannerStateStore = initiativeConfig.enabled
-    ? new FilePlannerStateStore(initiativeConfig.plannerStateDirectory)
-    : undefined;
-  const initiativeCoordinator =
-    initiativeConfig.enabled &&
-    initiativePlanner &&
-    initiativeGoalStore &&
-    initiativePlannerStateStore &&
-    proactiveCoordinator
-      ? new InitiativeCoordinator({
-          config: initiativeConfig,
-          goalStore: initiativeGoalStore,
-          plannerStateStore: initiativePlannerStateStore,
-          channelStateStore: channelSessionStateStore,
-          transcriptReader: new PiConversationTranscriptReader(agentDir),
-          preferenceStore: proactivePreferenceStore,
-          planner: initiativePlanner,
-          proactive: proactiveCoordinator,
-          workers: workerAgentCoordinator,
-          operatingState: discordOperatingState,
-          ...(userMemoryStore
-            ? {
-                getUserMemoryContext: async (userId: string) => {
-                  const memory = await userMemoryStore.read(userId);
-                  return memory === undefined
-                    ? undefined
-                    : renderUserMemoryForContext(memory, { fullReadHint: false });
-                },
-              }
-            : {}),
-          getChannelLocation,
-          getSharedMemory: (location) =>
-            sharedMemoryCoordinator?.getContext(location) ?? Promise.resolve(undefined),
-          ...(ownerUserId ? { ownerUserId } : {}),
-          logger,
-        })
-      : undefined;
+      }),
+  );
+  const initiativeRuntime = whenEnabled(initiativeConfig, (config) => {
+    const goalStore = new FileInitiativeGoalStore(config.goalsDirectory);
+    const plannerStateStore = new FilePlannerStateStore(config.plannerStateDirectory);
+    const coordinator =
+      initiativePlanner && proactiveCoordinator
+        ? new InitiativeCoordinator({
+            config,
+            goalStore,
+            plannerStateStore,
+            channelStateStore: channelSessionStateStore,
+            transcriptReader: new PiConversationTranscriptReader(agentDir),
+            preferenceStore: proactivePreferenceStore,
+            planner: initiativePlanner,
+            proactive: proactiveCoordinator,
+            workers: workerAgentCoordinator,
+            operatingState: discordOperatingState,
+            ...(userMemoryStore
+              ? {
+                  getUserMemoryContext: async (userId: string) => {
+                    const memory = await userMemoryStore.read(userId);
+                    return memory === undefined
+                      ? undefined
+                      : renderUserMemoryForContext(memory, { fullReadHint: false });
+                  },
+                }
+              : {}),
+            getChannelLocation,
+            getSharedMemory: (location) =>
+              sharedMemoryCoordinator?.getContext(location) ?? Promise.resolve(undefined),
+            ...(ownerUserId ? { ownerUserId } : {}),
+            logger,
+          })
+        : undefined;
+    return { goalStore, coordinator };
+  });
+  const initiativeGoalStore = initiativeRuntime?.goalStore;
+  const initiativeCoordinator = initiativeRuntime?.coordinator;
   if (initiativeCoordinator) {
     initiative.resolve(initiativeCoordinator);
   }
-  if (initiativeConfig.enabled && !initiativeCoordinator) {
+  if (initiativeRuntime && !initiativeCoordinator) {
     logger.warn(
       { event: "initiative_disabled_missing_dependencies" },
       "Initiative is enabled but its dependencies are unavailable",
@@ -186,21 +186,27 @@ export function createProactiveCheckInRuntime(
     agentCoordinator,
     logger,
   } = dependencies;
-  if (!proactivityConfig.checkIns.enabled || !ownerUserId) return undefined;
+  if (!ownerUserId) return undefined;
 
-  return new ProactiveCheckInCoordinator({
-    config: proactivityConfig.checkIns,
-    stateStore: new FileProactiveCheckInStateStore(resolve(stateDir, "proactive/check-ins.json")),
-    clock: new SystemCheckInClock(),
-    operatingState: discordOperatingState,
-    channelApi: discordService,
-    ownerUserId,
-    listBotChannels: createBotChannelLister({
-      linkStore: discordChannelLinkStore,
-      getSelfUserId: () => discordService.selfUserId,
-      getChannelLocation: (channelId) => discordService.getChannelLocation(channelId),
-    }),
-    promptEvent: (input) => agentCoordinator.promptEvent(input),
-    logger,
-  });
+  return whenEnabled(
+    proactivityConfig.checkIns,
+    (checkIns) =>
+      new ProactiveCheckInCoordinator({
+        config: checkIns,
+        stateStore: new FileProactiveCheckInStateStore(
+          resolve(stateDir, "proactive/check-ins.json"),
+        ),
+        clock: new SystemCheckInClock(),
+        operatingState: discordOperatingState,
+        channelApi: discordService,
+        ownerUserId,
+        listBotChannels: createBotChannelLister({
+          linkStore: discordChannelLinkStore,
+          getSelfUserId: () => discordService.selfUserId,
+          getChannelLocation: (channelId) => discordService.getChannelLocation(channelId),
+        }),
+        promptEvent: (input) => agentCoordinator.promptEvent(input),
+        logger,
+      }),
+  );
 }

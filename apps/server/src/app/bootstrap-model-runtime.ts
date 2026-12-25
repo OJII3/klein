@@ -23,6 +23,7 @@ import type { ResolvedInitiativeConfig } from "@modules/initiative/application/i
 import type { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import type { resolveVoiceChatConfig } from "@modules/discord/application/voice-chat-config";
 import type { BrowserDisplay } from "@runtime/browser/display";
+import { whenEnabled } from "./feature-wiring";
 
 export type PiModelRuntime = Awaited<ReturnType<typeof createPiModelRuntime>>;
 export type PiAgentFactory = ReturnType<typeof createPiAgentFactory>;
@@ -105,16 +106,10 @@ export async function createModelRuntime(dependencies: ModelRuntimeDependencies)
         },
       )
     : undefined;
-  const initiativeModel = initiativeConfig.enabled
-    ? resolveConfiguredModel(
-        initiativeConfig.llm.provider,
-        initiativeConfig.llm.model,
-        modelRuntime,
-      )
-    : undefined;
-  const initiativePlanner = initiativeModel
-    ? new PiInitiativePlanner(modelRuntime, initiativeModel, initiativeConfig.llm.thinkingLevel)
-    : undefined;
+  const initiativePlanner = whenEnabled(initiativeConfig, (config) => {
+    const model = resolveConfiguredModel(config.llm.provider, config.llm.model, modelRuntime);
+    return new PiInitiativePlanner(modelRuntime, model, config.llm.thinkingLevel);
+  });
   const sessionRunner = new PiStandaloneSessionRunner({
     agentDir,
     logger,
@@ -136,9 +131,7 @@ export async function createModelRuntime(dependencies: ModelRuntimeDependencies)
   const transcriptQueueSelector = classifierModel
     ? new PiVoiceTranscriptQueueSelector(modelRuntime, classifierModel)
     : undefined;
-  const relevanceConfiguration = sharedMemoryConfig.enabled
-    ? sharedMemoryConfig.relevance
-    : undefined;
+  const relevanceConfiguration = whenEnabled(sharedMemoryConfig, (config) => config.relevance);
   const relevanceModel = relevanceConfiguration
     ? modelRuntime.getModelOfType(
         "classifier",

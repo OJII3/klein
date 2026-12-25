@@ -29,6 +29,7 @@ import {
 } from "@modules/map/infrastructure/valhalla-route-planner";
 import { Sbv2Tts } from "@modules/tts/infrastructure/sbv2-tts";
 import type { AppConfig } from "./config-schema";
+import { whenEnabled } from "./feature-wiring";
 
 export interface ApplicationStoreDependencies {
   readonly agentDir: string;
@@ -46,7 +47,7 @@ export async function createApplicationStores(dependencies: ApplicationStoreDepe
 
   const taskCoordinator = new TaskCoordinator();
   const conversationInbox = new ConversationInbox(stateDir);
-  const tts = ttsConfig?.enabled ? new Sbv2Tts(ttsConfig.serverUrl) : undefined;
+  const tts = whenEnabled(ttsConfig, (config) => new Sbv2Tts(config.serverUrl));
   const discordUserDirectory = new DiscordUserDirectory(
     new FileDiscordUserStore(resolve(stateDir, "discord-users.json")),
     logger,
@@ -81,12 +82,9 @@ export async function createApplicationStores(dependencies: ApplicationStoreDepe
     tools: watchToolCatalog.tools,
   });
   const discordStores = await createDiscordStores(stateDir);
-  const userMemoryDirectory =
-    userMemoryConfig?.enabled === true
-      ? userMemoryConfig.directory
-        ? resolve(userMemoryConfig.directory)
-        : resolve(stateDir, "user-memory")
-      : undefined;
+  const userMemoryDirectory = whenEnabled(userMemoryConfig, (config) =>
+    config.directory ? resolve(config.directory) : resolve(stateDir, "user-memory"),
+  );
   const userMemoryStore = userMemoryDirectory
     ? new MarkdownUserMemoryStore(userMemoryDirectory)
     : undefined;

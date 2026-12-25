@@ -18,6 +18,7 @@ import {
   type DiscordServicePort,
   type WorkerOutcomePort,
 } from "./application-ports";
+import { pickDefined, whenEnabled } from "./feature-wiring";
 import { flushLogger } from "./logger";
 import { createShutdownRunner } from "./shutdown";
 import { BrowserDisplayManager, type BrowserDisplayOptions } from "@runtime/browser/display";
@@ -195,7 +196,7 @@ async function runApplication(
     initiativeConfig,
     initiativePlanner,
     modelRuntime,
-    signalTitleLlm: initiativeConfig.enabled ? initiativeConfig.llm : config.llm,
+    signalTitleLlm: whenEnabled(initiativeConfig, (initiative) => initiative.llm) ?? config.llm,
     scheduledTaskStore,
     workerAgentCoordinator,
     discordOperatingState: operatingState.status,
@@ -262,15 +263,17 @@ async function runApplication(
     discordUserDirectory,
     sharedMemoryCoordinator,
     operatingState: operatingState.status,
-    ...(proactiveCoordinator ? { proactive: proactiveCoordinator } : {}),
-    ...(initiativeCoordinator ? { initiative: initiativeCoordinator } : {}),
+    ...pickDefined({
+      proactive: proactiveCoordinator,
+      initiative: initiativeCoordinator,
+    }),
     scheduledTaskStore,
     userMemoryCoordinator,
     userMemoryStore,
     inbox: conversationInbox,
     watchCheckRunner,
     taskCoordinator,
-    ...(workerResultTranslator ? { workerResultTranslator } : {}),
+    ...pickDefined({ workerResultTranslator }),
     ...(workerResultTranslateConfig?.targetLanguage
       ? { workerResultTranslateTargetLanguage: workerResultTranslateConfig.targetLanguage }
       : {}),
@@ -312,14 +315,12 @@ async function runApplication(
     ownerUserId,
     tunnelToken: credentials.tunnelToken,
     environment: environmentVariables,
-    proactivity: proactivityConfig.enabled
-      ? {
-          preferenceStore: proactivePreferenceStore,
-          followUpStore: proactiveFollowUpStore,
-          signalStore: proactiveSignalStore,
-          goalStore: initiativeGoalStore,
-        }
-      : undefined,
+    proactivity: whenEnabled(proactivityConfig, () => ({
+      preferenceStore: proactivePreferenceStore,
+      followUpStore: proactiveFollowUpStore,
+      signalStore: proactiveSignalStore,
+      goalStore: initiativeGoalStore,
+    })),
     location,
   });
 
