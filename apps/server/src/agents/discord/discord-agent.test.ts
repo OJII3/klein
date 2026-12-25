@@ -981,7 +981,7 @@ test("keeps the voice-mode tool order and excludes send and voice", () => {
     tts: createStubTextToSpeech(),
   }).map((tool) => tool.name);
 
-  assert.deepEqual(names.slice(0, 12), [
+  assert.deepEqual(names, [
     "worker_start",
     "worker_send",
     "worker_close",
@@ -994,6 +994,21 @@ test("keeps the voice-mode tool order and excludes send and voice", () => {
     "discord_silent",
     "discord_send_image",
     "reminder_add",
+    "reminder_list",
+    "reminder_delete",
+    "watch_add",
+    "watch_update",
+    "watch_list",
+    "watch_get",
+    "watch_delete",
+    "follow_up_create",
+    "follow_up_list",
+    "follow_up_close",
+    "proactive_signal_list",
+    "proactive_signal_dismiss",
+    "goal_create",
+    "goal_list",
+    "goal_dismiss",
   ]);
   assert.ok(!names.includes("discord_send"));
   assert.ok(!names.includes("discord_voice"));

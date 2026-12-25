@@ -76,6 +76,11 @@ export interface DiscordAgentToolsOptions {
 
 type DiscordToolProvider = () => readonly ToolDefinition[];
 
+/**
+ * Why: this gate checks `=== undefined`, so it is meant for object/function dependencies only;
+ * a future falsy dependency (`""`, `0`, `false`, `null`) would be gated differently from the
+ * previous truthiness checks.
+ */
 function whenAvailable<TDependency>(
   dependency: TDependency | undefined,
   create: (dependency: TDependency) => readonly ToolDefinition[],
@@ -123,8 +128,8 @@ export function createDiscordAgentTools(
           : undefined
       : undefined;
   /**
-   * Why: tool declaration order shapes the LLM-facing prompt prefix and provider cache, so
-   * availability and position of every group live in this single ordered list.
+   * Why: tool declaration order shapes the LLM-facing prompt prefix cache, so availability and
+   * position of every group live in this single ordered list.
    */
   const toolProviders: readonly DiscordToolProvider[] = [
     whenAvailable(options.workers, (workers) =>
