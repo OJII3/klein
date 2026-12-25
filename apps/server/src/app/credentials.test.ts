@@ -69,6 +69,71 @@ test("requires the OpenKodo API key only when an OpenKodo model is in use", () =
   assert.equal(credentials.openKodoApiKey, "openkodo-key");
 });
 
+test("requires the Fireworks Nexus API key only when a Fireworks Nexus model is in use", () => {
+  assert.doesNotThrow(() =>
+    resolveCredentials({
+      modelsInUse: [{ provider: "google", model: "main-model" }],
+      environment: { DISCORD_BOT_TOKEN: BOT_TOKEN },
+    }),
+  );
+
+  assert.throws(
+    () =>
+      resolveCredentials({
+        modelsInUse: [{ provider: "fireworks-nexus", model: "auto" }],
+        environment: { DISCORD_BOT_TOKEN: BOT_TOKEN },
+      }),
+    /FIREWORKS_NEXUS_API_KEY or FIREWORKS_API_KEY is required/,
+  );
+
+  assert.doesNotThrow(() =>
+    resolveCredentials({
+      modelsInUse: [{ provider: "fireworks-nexus", model: "auto" }],
+      environment: { DISCORD_BOT_TOKEN: BOT_TOKEN, FIREWORKS_NEXUS_API_KEY: "nexus-key" },
+    }),
+  );
+
+  assert.doesNotThrow(() =>
+    resolveCredentials({
+      modelsInUse: [{ provider: "fireworks-nexus", model: "auto" }],
+      environment: { DISCORD_BOT_TOKEN: BOT_TOKEN, FIREWORKS_API_KEY: "fireworks-key" },
+    }),
+  );
+
+  assert.doesNotThrow(() =>
+    resolveCredentials({
+      modelsInUse: [{ provider: "fireworks-nexus", model: "auto" }],
+      environment: {
+        DISCORD_BOT_TOKEN: BOT_TOKEN,
+        FIREWORKS_NEXUS_API_KEY: "nexus-key",
+        FIREWORKS_API_KEY: "fireworks-key",
+      },
+    }),
+  );
+
+  assert.throws(
+    () =>
+      resolveCredentials({
+        modelsInUse: [{ provider: "fireworks-nexus", model: "auto" }],
+        environment: {
+          DISCORD_BOT_TOKEN: BOT_TOKEN,
+          FIREWORKS_NEXUS_API_KEY: "",
+          FIREWORKS_API_KEY: "",
+        },
+      }),
+    /FIREWORKS_NEXUS_API_KEY or FIREWORKS_API_KEY is required/,
+  );
+
+  assert.throws(
+    () =>
+      resolveCredentials({
+        modelsInUse: [{ provider: "fireworks-nexus", model: "auto" }],
+        environment: { DISCORD_BOT_TOKEN: BOT_TOKEN, FIREWORKS_NEXUS_API_KEY: "" },
+      }),
+    /FIREWORKS_NEXUS_API_KEY or FIREWORKS_API_KEY is required/,
+  );
+});
+
 test("treats empty values as missing", () => {
   assert.throws(
     () => resolveCredentials({ modelsInUse: [], environment: { DISCORD_BOT_TOKEN: "" } }),

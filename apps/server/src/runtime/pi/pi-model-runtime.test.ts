@@ -116,3 +116,31 @@ test("resolves a configured OpenKodo model from the built-in catalog", () => {
   assert.equal(model.maxTokens, 65_536);
   assert.equal(model.thinkingLevelMap?.off, "none");
 });
+
+test("resolves configured Fireworks Nexus models from the built-in catalog", () => {
+  const auto = resolveConfiguredModel("fireworks-nexus", "auto");
+
+  assert.equal(auto.provider, "fireworks-nexus");
+  assert.equal(auto.id, "auto");
+  assert.equal(auto.name, "Nexus Auto");
+  assert.equal(auto.reasoning, true);
+  assert.deepEqual(auto.input, ["text", "image"]);
+  assert.equal(auto.contextWindow, 1_048_575);
+  assert.equal(auto.maxTokens, 131_072);
+  assert.equal(auto.thinkingLevelMap?.off, null);
+  assert.equal(auto.thinkingLevelMap?.low, "low");
+  assert.equal(auto.thinkingLevelMap?.medium, null);
+
+  const ultrafast = resolveConfiguredModel(
+    "fireworks-nexus",
+    "accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast",
+  );
+
+  assert.equal(ultrafast.provider, "fireworks-nexus");
+  assert.equal(ultrafast.id, "accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast");
+  assert.equal(ultrafast.reasoning, true);
+  assert.equal(ultrafast.contextWindow, 1_048_576);
+  assert.equal(ultrafast.maxTokens, 384_000);
+  assert.equal(ultrafast.cost.input, 0.375);
+  assert.equal(ultrafast.cost.output, 1.5);
+});

@@ -39,6 +39,13 @@ export function resolveCredentials({
     throw new Error("OPENKODO_API_KEY is required");
   }
 
+  const fireworksNexusApiKey =
+    optionalValue(environment, "FIREWORKS_NEXUS_API_KEY") ??
+    optionalValue(environment, "FIREWORKS_API_KEY");
+  if (!fireworksNexusApiKey && modelsInUse.some((model) => model.provider === "fireworks-nexus")) {
+    throw new Error("FIREWORKS_NEXUS_API_KEY or FIREWORKS_API_KEY is required");
+  }
+
   const tunnelToken = optionalValue(environment, "TUNNEL_TOKEN");
 
   return {
