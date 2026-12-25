@@ -12,6 +12,7 @@ import type {
   InitiativeGoalResult,
   InitiativeWorkerResultHandler,
 } from "@modules/initiative/ports/initiative-operations";
+import { describeDeliveryMode } from "@modules/proactivity/domain/proactive-delivery-mode";
 import type {
   ProactiveDeliveryOperations,
   ProactiveDigestBatch,
@@ -133,7 +134,7 @@ export class AgentResultDelivery {
     });
   }
   private async deliverInitiativeResult(result: InitiativeGoalResult): Promise<void> {
-    if (result.decision.mode !== "interrupt") return;
+    if (!describeDeliveryMode(result.decision.mode).interrupts) return;
     const { result: deliveredResult, translation } =
       await this.deps.translation.translateInitiativeResult(result);
     const conversationKey = { kind: "discord", channelId: result.goal.channelId } as const;
