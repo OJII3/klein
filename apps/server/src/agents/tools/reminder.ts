@@ -21,6 +21,7 @@ export function createReminderTools(
   store: ScheduledTaskStore,
   channelId: string,
   accessScope: ScheduledTaskAccessScope,
+  ownerFeaturesAllowed = false,
 ) {
   return [
     defineTool({
@@ -40,6 +41,7 @@ export function createReminderTools(
           id: randomUUID(),
           channelId,
           accessScope,
+          ownerFeaturesAllowed,
           message: params.message.trim(),
           createdAt: new Date(now).toISOString(),
           schedule: resolved.schedule,

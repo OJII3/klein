@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "bun:test";
 
 import type { WorkerControl, WorkerInfo } from "@shared/contracts/worker-control";
+import type { AccessScope } from "@shared/kernel/access";
 import { InMemoryScheduledTaskStore } from "../../../testing/test-stubs";
 import type {
   ReminderTask,
@@ -14,12 +15,15 @@ import { createTempDir } from "../../../testing/temp-dir";
 
 import type { FollowUp } from "../domain/follow-up";
 import type { ProactivePolicyDefaults } from "../domain/proactive-delivery-policy";
+import type { ProactiveDeliveryMode } from "../domain/proactive-preference";
 import { markSignalSurfaced, type ProactiveSignal } from "../domain/proactive-signal";
 import { FileFollowUpStore } from "../infrastructure/file-follow-up-store";
 import { FileProactivePreferenceStore } from "../infrastructure/file-proactive-preference-store";
 import { FileProactiveSignalStore } from "../infrastructure/file-proactive-signal-store";
 import { ScheduledTaskWatcherLookup } from "../infrastructure/scheduled-task-watcher-lookup";
 import type { SignalTitleInput } from "../ports/signal-title-generator";
+import type { FollowUpStore } from "../ports/follow-up-store";
+import type { ProactiveSignalStore } from "../ports/proactive-signal-store";
 import type { ProactivePreferenceStore } from "../ports/proactive-preference-store";
 import { ProactiveCoordinator, type ProactiveCoordinatorOptions } from "./proactive-coordinator";
 
@@ -148,6 +152,60 @@ async function withCoordinator(
     signalStore,
     scheduledTaskStore,
     workers,
+  });
+}
+
+class RacingFollowUpStore extends FileFollowUpStore {
+  onListForScope?: () => Promise<void>;
+
+  override async listForScope(
+    channelId: string,
+    accessScope: AccessScope,
+  ): Promise<readonly FollowUp[]> {
+    const result = await super.listForScope(channelId, accessScope);
+    await this.onListForScope?.();
+    return result;
+  }
+}
+
+class RacingSignalStore extends FileProactiveSignalStore {
+  onListQueued?: () => Promise<void>;
+  beforeMutate?: () => Promise<void>;
+
+  override async listQueued(
+    channelId: string,
+    accessScope: AccessScope,
+    mode?: ProactiveDeliveryMode,
+  ): Promise<readonly ProactiveSignal[]> {
+    const result = await super.listQueued(channelId, accessScope, mode);
+    await this.onListQueued?.();
+    return result;
+  }
+
+  override async mutate(
+    id: string,
+    mutate: Parameters<FileProactiveSignalStore["mutate"]>[1],
+  ): Promise<ProactiveSignal | undefined> {
+    const hook = this.beforeMutate;
+    this.beforeMutate = undefined;
+    if (hook) await hook();
+    return super.mutate(id, mutate);
+  }
+}
+
+function createCoordinatorWithStores(options: {
+  readonly preferenceStore: ProactivePreferenceStore;
+  readonly followUpStore: FollowUpStore;
+  readonly signalStore: ProactiveSignalStore;
+}): ProactiveCoordinator {
+  return new ProactiveCoordinator({
+    preferenceStore: options.preferenceStore,
+    followUpStore: options.followUpStore,
+    signalStore: options.signalStore,
+    watcherLookup: new ScheduledTaskWatcherLookup(new InMemoryScheduledTaskStore([watchTask])),
+    workers: { list: () => [] },
+    defaults: DEFAULT_POLICY_DEFAULTS,
+    now: () => NOW,
   });
 }
 
@@ -679,6 +737,7 @@ test("marks signals surfaced and notifies only active follow-ups watching them",
     await followUpStore.create(followUp({ id: "active" }));
     await followUpStore.create(followUp({ id: "already-done", status: "done" }));
     const signal = makeSignal("signal-1");
+    await signalStore.create(signal);
 
     await coordinator.markSignalsSurfaced([signal], "attach", NOW);
 
@@ -694,7 +753,9 @@ test("marks signals surfaced and notifies only active follow-ups watching them",
     assert.equal((await followUpStore.get("already-done"))?.status, "done");
 
     await followUpStore.create(followUp({ id: "silent-follow-up" }));
-    await coordinator.markSignalsSurfaced([makeSignal("signal-2")], "silent", NOW);
+    const silentSignal = makeSignal("signal-2");
+    await signalStore.create(silentSignal);
+    await coordinator.markSignalsSurfaced([silentSignal], "silent", NOW);
     assert.equal((await followUpStore.get("silent-follow-up"))?.status, "active");
   });
 });
@@ -702,19 +763,15 @@ test("marks signals surfaced and notifies only active follow-ups watching them",
 test("notifies the surfaced hook for goal signals but not for silent signals", async () => {
   const surfaced: { readonly id: string; readonly mode: string }[] = [];
   await withCoordinator(
-    async ({ coordinator }) => {
-      await coordinator.markSignalsSurfaced(
-        [makeSignal("goal-1", { source: { kind: "goal", ref: "goal-1" } })],
-        "attach",
-        NOW,
-      );
+    async ({ coordinator, signalStore }) => {
+      const attachSignal = makeSignal("goal-1", { source: { kind: "goal", ref: "goal-1" } });
+      await signalStore.create(attachSignal);
+      await coordinator.markSignalsSurfaced([attachSignal], "attach", NOW);
       assert.deepEqual(surfaced, [{ id: "goal-1", mode: "attach" }]);
 
-      await coordinator.markSignalsSurfaced(
-        [makeSignal("goal-2", { source: { kind: "goal", ref: "goal-2" } })],
-        "silent",
-        NOW,
-      );
+      const silentSignal = makeSignal("goal-2", { source: { kind: "goal", ref: "goal-2" } });
+      await signalStore.create(silentSignal);
+      await coordinator.markSignalsSurfaced([silentSignal], "silent", NOW);
       assert.deepEqual(surfaced, [{ id: "goal-1", mode: "attach" }]);
     },
     {
@@ -979,4 +1036,93 @@ test("does not count silent deliveries toward the daily limit", async () => {
     },
     { defaults: { ...DEFAULT_POLICY_DEFAULTS, maxPerDay: 5 } },
   );
+});
+
+test("persists ownerFeaturesAllowed on signals created from watches", async () => {
+  await withCoordinator(async ({ coordinator, signalStore }) => {
+    const owner = await coordinator.ingestWatchSignal({
+      watch: { ...watchTask, ownerFeaturesAllowed: true },
+      output: "owner output",
+      now: NOW,
+    });
+    assert.equal(owner.signal.ownerFeaturesAllowed, true);
+    assert.equal((await signalStore.get(owner.signal.id))?.ownerFeaturesAllowed, true);
+
+    const bystander = await coordinator.ingestWatchSignal({
+      watch: { ...watchTask, id: "watch-2", ownerFeaturesAllowed: false },
+      output: "bystander output",
+      now: NOW,
+    });
+    assert.equal(bystander.signal.ownerFeaturesAllowed, undefined);
+    assert.equal((await signalStore.get(bystander.signal.id))?.ownerFeaturesAllowed, undefined);
+  });
+});
+
+test("keeps a concurrently written follow-up field when expiring it", async () => {
+  await using temp = await createTempDir("klein-proactive-coordinator-");
+  const followUpStore = new RacingFollowUpStore(join(temp.path, "follow-ups"));
+  const coordinator = createCoordinatorWithStores({
+    preferenceStore: new FileProactivePreferenceStore(join(temp.path, "preferences")),
+    followUpStore,
+    signalStore: new FileProactiveSignalStore(join(temp.path, "signals")),
+  });
+  await followUpStore.create(followUp({ id: "overdue", expiresAt: "2026-11-20T00:00:00.000Z" }));
+  followUpStore.onListForScope = async () => {
+    await followUpStore.mutate("overdue", (current) => ({
+      ...current,
+      lastNotifiedAt: "2026-11-20T01:00:00.000Z",
+    }));
+  };
+
+  await coordinator.getContext({ channelId: "channel-a", accessScope: "owner:123" });
+
+  const stored = await followUpStore.get("overdue");
+  assert.equal(stored?.status, "expired");
+  assert.equal(stored?.lastNotifiedAt, "2026-11-20T01:00:00.000Z");
+});
+
+test("keeps a concurrently written signal field when expiring it", async () => {
+  await using temp = await createTempDir("klein-proactive-coordinator-");
+  const signalStore = new RacingSignalStore(join(temp.path, "signals"));
+  const coordinator = createCoordinatorWithStores({
+    preferenceStore: new FileProactivePreferenceStore(join(temp.path, "preferences")),
+    followUpStore: new FileFollowUpStore(join(temp.path, "follow-ups")),
+    signalStore,
+  });
+  await signalStore.create(
+    makeSignal("expired", {
+      expiresAt: new Date(NOW).toISOString(),
+      delivery: { mode: "attach" },
+    }),
+  );
+  signalStore.onListQueued = async () => {
+    await signalStore.mutate("expired", (current) => ({ ...current, requestedMode: "digest" }));
+  };
+
+  await coordinator.listQueuedSignals("channel-a", "owner:123");
+
+  const stored = await signalStore.get("expired");
+  assert.equal(stored?.status, "expired");
+  assert.equal(stored?.requestedMode, "digest");
+});
+
+test("keeps a concurrently written signal field when marking it surfaced", async () => {
+  await using temp = await createTempDir("klein-proactive-coordinator-");
+  const signalStore = new RacingSignalStore(join(temp.path, "signals"));
+  const coordinator = createCoordinatorWithStores({
+    preferenceStore: new FileProactivePreferenceStore(join(temp.path, "preferences")),
+    followUpStore: new FileFollowUpStore(join(temp.path, "follow-ups")),
+    signalStore,
+  });
+  const signal = makeSignal("signal-1");
+  await signalStore.create(signal);
+  signalStore.beforeMutate = async () => {
+    await signalStore.mutate(signal.id, (current) => ({ ...current, requestedMode: "digest" }));
+  };
+
+  await coordinator.markSignalsSurfaced([signal], "attach", NOW);
+
+  const stored = await signalStore.get(signal.id);
+  assert.equal(stored?.status, "surfaced");
+  assert.equal(stored?.requestedMode, "digest");
 });

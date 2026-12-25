@@ -61,6 +61,7 @@ export function createSecretRequest(): SecretRequest {
     label: "GitHub",
     reason: "Issueを確認するため",
     fields: [{ key: "token", label: "トークン", env: "GH_TOKEN" }],
+    allowedCommands: ["gh auth status"],
     createdAt: "2026-11-24T00:00:00.000Z",
     expiresAt: "2026-11-24T00:15:00.000Z",
   };

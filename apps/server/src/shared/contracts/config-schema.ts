@@ -239,10 +239,37 @@ const WebUiConfigurationSchema = Type.Object(
     enabled: Type.Boolean(),
     host: Type.Optional(Type.String({ minLength: 1 })),
     port: Type.Optional(Type.Integer({ minimum: 1, maximum: 65535 })),
+    allowedHosts: Type.Optional(
+      Type.Array(
+        Type.String({
+          minLength: 1,
+          maxLength: 253,
+          pattern: "^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$",
+        }),
+        { minItems: 1, maxItems: 16 },
+      ),
+    ),
     cloudflared: Type.Optional(
       Type.Object(
         {
           enabled: Type.Boolean(),
+          teamDomain: Type.Optional(
+            Type.String({
+              minLength: 1,
+              maxLength: 253,
+              pattern: "^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$",
+              description:
+                "Cloudflare Access team domain (for example myteam.cloudflareaccess.com). Required when cloudflared.enabled is true.",
+            }),
+          ),
+          audience: Type.Optional(
+            Type.String({
+              minLength: 1,
+              maxLength: 512,
+              description:
+                "Cloudflare Access application AUD tag expected in the Access JWT. Required when cloudflared.enabled is true.",
+            }),
+          ),
         },
         { additionalProperties: false },
       ),
@@ -291,6 +318,13 @@ export const ConfigSchema = Type.Object(
     owner: Type.Optional(
       Type.Object(
         {
+          email: Type.Optional(
+            Type.String({
+              minLength: 3,
+              maxLength: 320,
+              pattern: "^[^@\\s]+@[^@\\s]+$",
+            }),
+          ),
           discord: Type.Object(
             {
               userId: DiscordIdSchema,

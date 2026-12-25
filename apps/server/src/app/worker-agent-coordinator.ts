@@ -19,6 +19,7 @@ import { isSameDiscordConversationKey } from "@shared/contracts/discord-conversa
 import type { WorkerStore } from "./worker-store";
 import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
 import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
+import { isTerminalInboxEventError } from "./conversation-inbox";
 
 export const WORKER_SYSTEM_PROMPT = `You are a worker for a Discord conversation. You work in your own session and never post in the conversation.
 
@@ -49,7 +50,13 @@ export function buildWorkerSystemPrompt(options?: {
 export const WORKER_IDLE_CLOSE_MS = 60 * 60 * 1_000;
 export const DEFAULT_MAX_WORKERS = 16;
 
-export interface WorkerDelivery extends WorkerScope {
+/**
+ * Why: WorkerResult.ownerFeaturesAllowed is the only owner-capability source for a
+ * delivered result, so the delivery carries no second flag that could diverge from it.
+ */
+export interface WorkerDelivery {
+  readonly conversationKey: DiscordConversationKey;
+  readonly accessScope: AccessScope;
   readonly result: WorkerResult;
 }
 
@@ -72,6 +79,7 @@ export interface WorkerAgentCoordinatorOptions {
   readonly createTools: (
     conversationKey: DiscordConversationKey,
     accessScope: AccessScope,
+    ownerFeaturesAllowed: boolean,
     workerId: string,
     toolContext: AgentToolContext,
   ) => readonly ToolDefinition[];
@@ -213,7 +221,13 @@ export class WorkerAgentCoordinator implements WorkerControl {
       const runtime = await this.options.factory.create(
         { systemPrompt: this.options.systemPrompt },
         (toolContext) =>
-          this.options.createTools(conversationKey, input.accessScope, id, toolContext),
+          this.options.createTools(
+            conversationKey,
+            input.accessScope,
+            input.ownerFeaturesAllowed,
+            id,
+            toolContext,
+          ),
         {
           role: { kind: "worker", workerId: id },
           sessionKey: id,
@@ -298,6 +312,16 @@ export class WorkerAgentCoordinator implements WorkerControl {
       }));
   }
 
+  scopeOf(workerId: string): WorkerScope | undefined {
+    const worker = this.workers.get(workerId);
+    if (!worker || worker.closed) return undefined;
+    return {
+      conversationKey: worker.conversationKey,
+      accessScope: worker.accessScope,
+      ownerFeaturesAllowed: worker.ownerFeaturesAllowed,
+    };
+  }
+
   async closeIdleWorkers(now = Date.now()): Promise<number> {
     if (this.disposed || this.idleCleanupRunning) return 0;
     this.idleCleanupRunning = true;
@@ -317,6 +341,7 @@ export class WorkerAgentCoordinator implements WorkerControl {
               id: worker.id,
               conversationKey: worker.conversationKey,
               accessScope: worker.accessScope,
+              ownerFeaturesAllowed: worker.ownerFeaturesAllowed,
             });
           } catch (error) {
             this.logger.warn(
@@ -431,6 +456,7 @@ export class WorkerAgentCoordinator implements WorkerControl {
       result = {
         workerId: worker.id,
         resultId: randomUUID(),
+        ownerFeaturesAllowed: worker.ownerFeaturesAllowed,
         status: "completed",
         text: output ?? "(no text returned)",
       };
@@ -444,6 +470,7 @@ export class WorkerAgentCoordinator implements WorkerControl {
       result = {
         workerId: worker.id,
         resultId: randomUUID(),
+        ownerFeaturesAllowed: worker.ownerFeaturesAllowed,
         status: "failed",
         text: "",
         error: message,
@@ -486,6 +513,14 @@ export class WorkerAgentCoordinator implements WorkerControl {
           result,
         });
       } catch (error) {
+        if (isTerminalInboxEventError(error)) {
+          this.logger.warn(
+            { err: error, event: "worker_result_delivery_abandoned", workerId: worker.id },
+            "Abandoned a worker result that can no longer be delivered; closing the worker",
+          );
+          await this.closeWorker(worker, "delivery_failed");
+          return false;
+        }
         this.logger.warn(
           { err: error, event: "worker_result_delivery_failed", workerId: worker.id },
           "Failed to deliver worker result",
@@ -517,6 +552,7 @@ export class WorkerAgentCoordinator implements WorkerControl {
         this.options.createTools(
           worker.conversationKey,
           worker.accessScope,
+          worker.ownerFeaturesAllowed,
           worker.id,
           toolContext,
         ),
@@ -538,7 +574,7 @@ export class WorkerAgentCoordinator implements WorkerControl {
 
   private async closeWorker(
     worker: Worker,
-    reason: "manual" | "after_result" | "idle",
+    reason: "manual" | "after_result" | "idle" | "delivery_failed",
   ): Promise<void> {
     if (worker.closed) return;
     worker.closed = true;
@@ -555,6 +591,7 @@ export class WorkerAgentCoordinator implements WorkerControl {
       id: worker.id,
       conversationKey: worker.conversationKey,
       accessScope: worker.accessScope,
+      ownerFeaturesAllowed: worker.ownerFeaturesAllowed,
     });
     this.logger.info({ event: "worker_closed", workerId: worker.id, reason }, "Closed worker");
   }
@@ -647,7 +684,8 @@ export class WorkerAgentCoordinator implements WorkerControl {
 function matchesScope(worker: Worker, scope: WorkerScope): boolean {
   return (
     isSameDiscordConversationKey(worker.conversationKey, scope.conversationKey) &&
-    worker.accessScope === scope.accessScope
+    worker.accessScope === scope.accessScope &&
+    worker.ownerFeaturesAllowed === scope.ownerFeaturesAllowed
   );
 }
 

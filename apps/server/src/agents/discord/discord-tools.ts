@@ -73,15 +73,16 @@ export interface DiscordAgentToolsOptions {
 export function createDiscordAgentTools(
   options: DiscordAgentToolsOptions,
 ): readonly ToolDefinition[] {
-  const ownerUserId =
-    options.ownerFeaturesAllowed && options.ownerUserId ? options.ownerUserId : undefined;
-  const ownerFeaturesAllowed = ownerUserId !== undefined;
+  const ownerFeaturesAllowed = options.ownerFeaturesAllowed && options.ownerUserId !== undefined;
+  const ownerUserId = ownerFeaturesAllowed ? options.ownerUserId : undefined;
   const accessScope =
     options.accessScope ??
     (ownerUserId !== undefined ? ownerAccessScope(ownerUserId) : PUBLIC_ACCESS_SCOPE);
+  // Security: Bystanders share the owner access scope but must not receive owner-only tools.
+  const ownerScopeWithoutFeatures = accessScope.startsWith("owner:") && !ownerFeaturesAllowed;
   const proactive = options.proactive;
   const promiseGuard =
-    proactive && options.promiseGuard
+    proactive && options.promiseGuard && !ownerScopeWithoutFeatures
       ? createPromiseGuard({
           mode: options.promiseGuard.mode,
           channelId: options.channelId,
@@ -93,6 +94,14 @@ export function createDiscordAgentTools(
         })
       : undefined;
   const channelHistoryStore = new DiscordChannelHistoryStore();
+  const userMemoryAccess =
+    options.userMemoryStore && options.discordUserDirectory
+      ? ownerFeaturesAllowed
+        ? ({ kind: "owner" } as const)
+        : accessScope !== PUBLIC_ACCESS_SCOPE && options.requesterUserId
+          ? ({ kind: "self", requesterUserId: options.requesterUserId } as const)
+          : undefined
+      : undefined;
   return [
     ...(options.workers
       ? createWorkerControlTools(
@@ -153,25 +162,46 @@ export function createDiscordAgentTools(
       promiseGuard,
       options.onMessageSent,
     ),
-    ...(options.scheduledTaskStore
-      ? createReminderTools(options.scheduledTaskStore, options.channelId, accessScope)
+    ...(options.scheduledTaskStore && !ownerScopeWithoutFeatures
+      ? createReminderTools(
+          options.scheduledTaskStore,
+          options.channelId,
+          accessScope,
+          ownerFeaturesAllowed,
+        )
       : []),
-    ...(options.scheduledTaskStore
+    ...(options.scheduledTaskStore && !ownerScopeWithoutFeatures
       ? createWatchTools(
           options.scheduledTaskStore,
           options.channelId,
           accessScope,
           options.watchCheckRunner,
+          undefined,
+          ownerFeaturesAllowed,
         )
       : []),
-    ...(options.userMemoryStore && options.discordUserDirectory
-      ? createUserMemoryTools(options.userMemoryStore, options.discordUserDirectory)
+    ...(options.userMemoryStore && options.discordUserDirectory && userMemoryAccess
+      ? createUserMemoryTools(
+          options.userMemoryStore,
+          options.discordUserDirectory,
+          userMemoryAccess,
+        )
       : []),
-    ...(options.proactive
-      ? createProactiveTools(options.proactive, options.channelId, accessScope)
+    ...(options.proactive && !ownerScopeWithoutFeatures
+      ? createProactiveTools(
+          options.proactive,
+          options.channelId,
+          accessScope,
+          ownerFeaturesAllowed,
+        )
       : []),
-    ...(options.initiative && accessScope !== PUBLIC_ACCESS_SCOPE
-      ? createInitiativeTools(options.initiative, options.channelId, accessScope)
+    ...(options.initiative && accessScope !== PUBLIC_ACCESS_SCOPE && !ownerScopeWithoutFeatures
+      ? createInitiativeTools(
+          options.initiative,
+          options.channelId,
+          accessScope,
+          ownerFeaturesAllowed,
+        )
       : []),
     ...(options.location && ownerUserId ? createLocationTools(options.location) : []),
     ...(options.location && options.map && ownerUserId

@@ -6,7 +6,7 @@ import {
   type ScheduledTask,
   type WatchTask,
 } from "../domain/scheduled-task";
-import type { ScheduledTaskStore } from "../ports/scheduled-task-store";
+import type { ScheduledTaskMutation, ScheduledTaskStore } from "../ports/scheduled-task-store";
 
 export class FileScheduledTaskStore implements ScheduledTaskStore {
   private readonly records: JsonRecordStore<ScheduledTask>;
@@ -21,6 +21,10 @@ export class FileScheduledTaskStore implements ScheduledTaskStore {
 
   async create(task: ScheduledTask): Promise<void> {
     await this.records.save(task);
+  }
+
+  get(taskId: string): Promise<ScheduledTask | undefined> {
+    return this.records.get(taskId);
   }
 
   async listDue(now: number): Promise<readonly ScheduledTask[]> {
@@ -66,15 +70,35 @@ export class FileScheduledTaskStore implements ScheduledTaskStore {
     accessScope: ScheduledTask["accessScope"],
     taskId: string,
   ): Promise<boolean> {
-    const task = await this.records.get(taskId);
-    if (task === undefined) return false;
-    if (task.kind !== kind || task.channelId !== channelId || task.accessScope !== accessScope) {
-      return false;
-    }
-    return this.records.delete(taskId);
+    const result = await this.records.update(taskId, (current) => {
+      if (current === undefined) return undefined;
+      if (
+        current.kind !== kind ||
+        current.channelId !== channelId ||
+        current.accessScope !== accessScope
+      ) {
+        return undefined;
+      }
+      return null;
+    });
+    return result.changed;
   }
 
+  /**
+   * Why: `update` replaces the whole record by contract; read-modify-write paths
+   * call `mutate` so they run against the latest stored fields.
+   */
   async update(task: ScheduledTask): Promise<void> {
-    await this.records.save(task);
+    await this.mutate(task.id, () => task);
+  }
+
+  async mutate(
+    taskId: string,
+    mutate: ScheduledTaskMutation,
+  ): Promise<ScheduledTask | null | undefined> {
+    const result = await this.records.update(taskId, (current) =>
+      current === undefined ? undefined : mutate(current),
+    );
+    return result.changed ? (result.record ?? null) : undefined;
   }
 }

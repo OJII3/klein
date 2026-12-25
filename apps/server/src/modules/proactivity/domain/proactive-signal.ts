@@ -75,6 +75,7 @@ export function parseProactiveSignal(value: unknown): ProactiveSignal {
   const {
     id,
     channelId,
+    ownerFeaturesAllowed,
     audience,
     source,
     topic,
@@ -101,6 +102,7 @@ export function parseProactiveSignal(value: unknown): ProactiveSignal {
     channelId.length === 0 ||
     accessScope === undefined ||
     (accessScope !== "public" && !/^(?:owner|user):\d+$/u.test(accessScope)) ||
+    (ownerFeaturesAllowed !== undefined && typeof ownerFeaturesAllowed !== "boolean") ||
     (audience !== "owner" && audience !== "public") ||
     !isSourceKind(sourceKind) ||
     (sourceRef !== undefined && (typeof sourceRef !== "string" || sourceRef.length === 0)) ||
@@ -124,6 +126,7 @@ export function parseProactiveSignal(value: unknown): ProactiveSignal {
     id,
     channelId,
     accessScope,
+    ...(ownerFeaturesAllowed !== undefined ? { ownerFeaturesAllowed } : {}),
     audience,
     source: {
       kind: sourceKind,

@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 
 import type { Logger } from "pino";
 
-import { createLateRef } from "./bootstrap-late-ref";
+import { createDeferredValue } from "./application-ports";
 import { ProactiveCheckInCoordinator } from "@modules/proactivity/application/proactive-check-in-coordinator";
 import { ProactiveCoordinator } from "@modules/proactivity/application/proactive-coordinator";
 import type { ResolvedProactivityConfig } from "@modules/proactivity/application/proactive-config";
@@ -18,35 +18,40 @@ import type { ResolvedInitiativeConfig } from "@modules/initiative/application/i
 import { FileInitiativeGoalStore } from "@modules/initiative/infrastructure/file-initiative-goal-store";
 import { FilePlannerStateStore } from "@modules/initiative/infrastructure/file-planner-state-store";
 import { PiConversationTranscriptReader } from "@modules/initiative/infrastructure/pi/pi-conversation-transcript-reader";
-import type { PiInitiativePlanner } from "@modules/initiative/infrastructure/pi/pi-initiative-planner";
+import type { InitiativePlanner } from "@modules/initiative/ports/initiative-planner";
 import type { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import type { DiscordChannelLocation } from "@modules/discord/ports/discord-channel-api";
 import { createBotChannelLister } from "@modules/discord/application/bot-channel-list";
-import type { FileDiscordChannelLinkStore } from "@modules/discord/infrastructure/file-discord-channel-link-store";
-import type { FileScheduledTaskStore } from "@modules/scheduling/infrastructure/file-scheduled-task-store";
-import type { FileChannelSessionStateStore } from "./channel-session-state-store";
+import type { DiscordChannelLinkStore } from "@modules/discord/ports/discord-channel-link-store";
+import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
+import type { ChannelSessionStateStore } from "@shared/contracts/channel-session-state";
 import { renderUserMemoryForContext } from "@modules/user-memory/application/user-memory-context-renderer";
-import type { MarkdownUserMemoryStore } from "@modules/user-memory/infrastructure/markdown-user-memory-store";
-import type { SharedMemoryCoordinator } from "@modules/shared-memory/application/shared-memory-coordinator";
+import type { UserMemoryStore } from "@modules/user-memory/ports/user-memory-store";
+import type { SharedMemoryConversation } from "@modules/shared-memory/ports/shared-memory-conversation";
 import type { ModelConfiguration } from "@shared/contracts/model-configuration";
 import { resolveConfiguredModel } from "@runtime/pi/pi-agent-runtime";
-import type { WorkerAgentCoordinator } from "./worker-agent-coordinator";
+import type { WorkerControl } from "@shared/contracts/worker-control";
+import type { ProactiveCheckInChannel } from "@modules/proactivity/ports/proactive-check-in-channel";
 import type { PiModelRuntime } from "./bootstrap-model-runtime";
-import type { DiscordJsService } from "@modules/discord/infrastructure/discord-js-service";
 import type { AgentCoordinator } from "./agent-coordinator";
+
+type ProactiveCheckInDiscord = ProactiveCheckInChannel & {
+  readonly selfUserId: string | undefined;
+  getChannelLocation(channelId: string): Promise<{ readonly channelName?: string }>;
+};
 
 export interface ProactivityRuntimeDependencies {
   readonly proactivityConfig: ResolvedProactivityConfig;
   readonly initiativeConfig: ResolvedInitiativeConfig;
-  readonly initiativePlanner: PiInitiativePlanner | undefined;
+  readonly initiativePlanner: InitiativePlanner | undefined;
   readonly modelRuntime: PiModelRuntime;
   readonly signalTitleLlm: ModelConfiguration;
-  readonly scheduledTaskStore: FileScheduledTaskStore;
-  readonly workerAgentCoordinator: WorkerAgentCoordinator;
+  readonly scheduledTaskStore: ScheduledTaskStore;
+  readonly workerAgentCoordinator: Pick<WorkerControl, "start" | "list">;
   readonly discordOperatingState: Pick<DiscordOperatingState, "isActive">;
-  readonly channelSessionStateStore: FileChannelSessionStateStore;
-  readonly userMemoryStore: MarkdownUserMemoryStore | undefined;
-  readonly sharedMemoryCoordinator: SharedMemoryCoordinator | undefined;
+  readonly channelSessionStateStore: Pick<ChannelSessionStateStore, "list">;
+  readonly userMemoryStore: Pick<UserMemoryStore, "read"> | undefined;
+  readonly sharedMemoryCoordinator: Pick<SharedMemoryConversation, "getContext"> | undefined;
   readonly ownerUserId: string | undefined;
   readonly agentDir: string;
   readonly logger: Logger;
@@ -77,7 +82,7 @@ export function createProactivityRuntime(dependencies: ProactivityRuntimeDepende
   );
   const proactiveFollowUpStore = new FileFollowUpStore(proactivityConfig.followUpDirectory);
   const proactiveSignalStore = new FileProactiveSignalStore(proactivityConfig.signalDirectory);
-  const initiativeCoordinatorRef = createLateRef<InitiativeCoordinator>("initiativeCoordinator");
+  const initiative = createDeferredValue<InitiativeCoordinator>();
   const proactiveCoordinator = proactivityConfig.enabled
     ? new ProactiveCoordinator({
         preferenceStore: proactivePreferenceStore,
@@ -92,7 +97,7 @@ export function createProactivityRuntime(dependencies: ProactivityRuntimeDepende
         ),
         onSignalSurfaced: async (signal, _mode, now) => {
           if (signal.source.kind !== "goal" || signal.source.ref === undefined) return;
-          await initiativeCoordinatorRef.peek()?.markResultDelivered(signal.source.ref, now);
+          await initiative.peek()?.markResultDelivered(signal.source.ref, now);
         },
         logger,
       })
@@ -138,7 +143,7 @@ export function createProactivityRuntime(dependencies: ProactivityRuntimeDepende
         })
       : undefined;
   if (initiativeCoordinator) {
-    initiativeCoordinatorRef.set(initiativeCoordinator);
+    initiative.resolve(initiativeCoordinator);
   }
   if (initiativeConfig.enabled && !initiativeCoordinator) {
     logger.warn(
@@ -161,8 +166,8 @@ export interface ProactiveCheckInRuntimeDependencies {
   readonly proactivityConfig: ResolvedProactivityConfig;
   readonly stateDir: string;
   readonly discordOperatingState: Pick<DiscordOperatingState, "isActive">;
-  readonly discordService: DiscordJsService;
-  readonly discordChannelLinkStore: FileDiscordChannelLinkStore;
+  readonly discordService: ProactiveCheckInDiscord;
+  readonly discordChannelLinkStore: Pick<DiscordChannelLinkStore, "listAllLinks">;
   readonly ownerUserId: string | undefined;
   readonly agentCoordinator: Pick<AgentCoordinator, "promptEvent">;
   readonly logger: Logger;

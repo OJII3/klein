@@ -485,6 +485,67 @@ test("injects user memory only when a user first speaks in a session", async () 
   }
 });
 
+test("derives the user memory full-read hint from the conversation scope", async () => {
+  const history = Array.from(
+    { length: 100 },
+    (_, index) =>
+      `- 2026-01-01: history entry ${String(index + 1).padStart(3, "0")} ${"x".repeat(20)}`,
+  ).join("\n");
+  const memory: UserMemory = {
+    discordId: "user",
+    displayName: "ユーザー",
+    summary: "",
+    impression: 0,
+    updatedAt: "2026-11-01T00:00:00.000Z",
+    facts: "なし",
+    history,
+    inCommon: "なし",
+    strengthening: "なし",
+    recent: "なし",
+  };
+  const userMemoryStore = {
+    async read() {
+      return memory;
+    },
+  };
+  const publicHarness = createHarness({ userMemoryStore });
+  const ownerHarness = createHarness({
+    accessPolicy: createDiscordAccessPolicy(
+      { default: "owner", directMessages: "deny" },
+      "owner-123",
+    ),
+    ownerUserId: "owner-123",
+    userMemoryStore,
+  });
+
+  try {
+    await publicHarness.agentCoordinator.handleDiscordMessage(
+      createMessage("channel-a", "message-a", "公開チャンネル", { guildId: "guild-123" }),
+    );
+    await ownerHarness.agentCoordinator.handleDiscordMessage(
+      createMessage("channel-a", "message-a", "オーナーチャンネル", {
+        guildId: "guild-123",
+        author: {
+          bot: false,
+          id: "owner-123",
+          username: "owner",
+          displayName: "オーナー",
+        },
+      }),
+    );
+
+    const publicMemory = publicHarness.prompts.get("channel-a")?.[0]?.context.userMemory ?? "";
+    const ownerMemory =
+      ownerHarness.prompts.get("channel-a:owner:owner-123")?.[0]?.context.userMemory ?? "";
+    assert.match(publicMemory, /earlier entries omitted/u);
+    assert.doesNotMatch(publicMemory, /user_memory_get/u);
+    assert.match(ownerMemory, /user_memory_get/u);
+  } finally {
+    await publicHarness.agentCoordinator.dispose();
+    await ownerHarness.agentCoordinator.dispose();
+  }
+});
+
 test("passes proactive preferences, waiting follow-ups, and pending signals to the turn", async () => {
   const calls: { channelId: string; accessScope: string }[] = [];
   const harness = createHarness({
@@ -762,6 +823,12 @@ test("delivers due digests to the conversation as proactive events", async () =>
     assert.equal(events?.[0]?.event.source, "proactivity");
     assert.equal(events?.[0]?.event.id, "proactive:digest:channel-a:signal-1");
     assert.match(eventText(events?.[0]?.event), /在庫が3個になりました/u);
+    const item = harness.inbox.get(
+      { kind: "discord", channelId: "channel-a" },
+      "proactive:digest:channel-a:signal-1",
+    );
+    assert.equal(item?.kind, "agent.event");
+    assert.equal(item?.status, "done");
   } finally {
     await harness.agentCoordinator.dispose();
   }
@@ -1007,8 +1074,11 @@ test("runs messages in a channel linked to the bot with owner equivalence and by
       }),
     );
 
-    assert.deepEqual(harness.createdSessionKeys, ["discord-channel:test-channel:owner:123"]);
-    assert.deepEqual(harness.ownerFeaturesAllowed, [true]);
+    assert.deepEqual(harness.createdSessionKeys, [
+      "discord-channel:test-channel:owner:123",
+      "discord-channel:test-channel:owner:123",
+    ]);
+    assert.deepEqual(harness.ownerFeaturesAllowed, [true, false]);
     const channelPrompts = harness.prompts.get("test-channel:owner:123") ?? [];
     assert.equal(channelPrompts.length, 2);
     assert.match(

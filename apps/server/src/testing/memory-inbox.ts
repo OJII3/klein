@@ -9,14 +9,23 @@ import type {
   InboxItemOutcome,
   NewInboxItem,
 } from "../app/conversation-inbox";
+import { MAX_INBOX_ATTEMPTS } from "../app/conversation-inbox";
 
 export class MemoryInbox implements ConversationInboxStore {
   private readonly items = new Map<string, InboxItem>();
 
   async enqueue(item: NewInboxItem): Promise<boolean> {
     const key = itemKey(item.conversationKey, item.id);
-    if (this.items.has(key)) return false;
-    this.items.set(key, { ...item, status: "pending", attempts: 0 });
+    const existing = this.items.get(key);
+    let inheritedAttempts = 0;
+    if (existing) {
+      // Why: A failed or interrupted attempt never completed its turn, so a producer retry may try again while carrying attempts forward.
+      if (existing.status !== "failed" && existing.status !== "interrupted") return false;
+      if (existing.attempts >= MAX_INBOX_ATTEMPTS) return false;
+      inheritedAttempts = existing.attempts;
+      this.items.delete(key);
+    }
+    this.items.set(key, { ...item, status: "pending", attempts: inheritedAttempts });
     return true;
   }
 
@@ -47,6 +56,13 @@ export class MemoryInbox implements ConversationInboxStore {
       finishedAt: new Date().toISOString(),
       ...(error === undefined ? {} : { error }),
     });
+  }
+
+  async getItem(
+    conversationKey: DiscordConversationKey,
+    id: string,
+  ): Promise<InboxItem | undefined> {
+    return this.items.get(itemKey(conversationKey, id));
   }
 
   async recoverClaims(): Promise<number> {

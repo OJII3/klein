@@ -22,6 +22,12 @@ test("parses a valid goal", () => {
   assert.deepEqual(parseInitiativeGoal(goal), goal);
 });
 
+test("round-trips ownerFeaturesAllowed and leaves legacy goals unset", () => {
+  const ownerGoal = { ...makeGoal(), ownerFeaturesAllowed: true };
+  assert.equal(parseInitiativeGoal(ownerGoal).ownerFeaturesAllowed, true);
+  assert.equal(parseInitiativeGoal(makeGoal()).ownerFeaturesAllowed, undefined);
+});
+
 test("rejects a goal with an invalid status", () => {
   assert.throws(
     () => parseInitiativeGoal({ ...makeGoal(), status: "pending" }),

@@ -15,6 +15,8 @@ import {
   SECRET_FIELD_KEY_PATTERN,
   SECRET_SERVICE_PATTERN,
   normalizeSecretLabel,
+  normalizeSecretCommand,
+  validateSecretAllowedCommands,
   validateSecretFields,
   type SecretSummary,
   type SecretValues,
@@ -50,14 +52,18 @@ const secretFileSchema = Type.Object(
     service: Type.String({ minLength: 1, pattern: SECRET_SERVICE_PATTERN.source }),
     label: Type.String({ minLength: 1, maxLength: 80 }),
     fields: Type.Array(fieldSchema, { minItems: 1, maxItems: 5 }),
+    allowedCommands: Type.Optional(
+      Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { maxItems: 10 }),
+    ),
     updatedAt: Type.String({ minLength: 1 }),
     encryption: EncryptedSecretPayloadSchema,
   },
   { additionalProperties: false },
 );
 
-interface SecretFile extends SecretSummary {
+interface SecretFile extends Omit<SecretSummary, "allowedCommands"> {
   readonly version: 1;
+  readonly allowedCommands?: readonly string[];
   readonly encryption: EncryptedSecretPayload & { readonly algorithm: "aes-256-gcm" };
 }
 
@@ -76,6 +82,8 @@ export class FileSecretStore implements SecretStore {
   async save(userId: string, input: SecretSaveInput): Promise<SecretSummary> {
     const fieldProblem = validateSecretFields(input.fields);
     if (fieldProblem) throw new Error(fieldProblem);
+    const commandProblem = validateSecretAllowedCommands(input.allowedCommands);
+    if (commandProblem) throw new Error(commandProblem);
     if (!SECRET_SERVICE_PATTERN.test(input.service)) {
       throw new Error(`Invalid service name: ${input.service}`);
     }
@@ -109,6 +117,7 @@ export class FileSecretStore implements SecretStore {
       service: input.service,
       label,
       fields,
+      allowedCommands: input.allowedCommands.map(normalizeSecretCommand),
       updatedAt: input.updatedAt,
       encryption: {
         algorithm: "aes-256-gcm",
@@ -238,6 +247,7 @@ function toSummary(file: SecretFile): SecretSummary {
     service: file.service,
     label: file.label,
     fields: file.fields,
+    allowedCommands: file.allowedCommands ?? [],
     updatedAt: file.updatedAt,
   };
 }

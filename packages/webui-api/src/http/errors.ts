@@ -30,6 +30,12 @@ export class WebUiUnauthorizedError extends WebUiHttpError {
   }
 }
 
+export class WebUiForbiddenError extends WebUiHttpError {
+  constructor(message = "Forbidden") {
+    super(403, "forbidden", message);
+  }
+}
+
 export class WebUiNotFoundError extends WebUiHttpError {
   constructor(message: string) {
     super(404, "not_found", message);

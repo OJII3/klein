@@ -15,7 +15,16 @@ import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-a
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
 import type { WorkerControl } from "@shared/contracts/worker-control";
-import type { AccessScope } from "@shared/kernel/access";
+import {
+  ownerAccessScope,
+  PUBLIC_ACCESS_SCOPE,
+  userAccessScope,
+  type AccessScope,
+} from "@shared/kernel/access";
+import type { DiscordUserResolver } from "@modules/discord/ports/discord-user-resolver";
+import type { UserMemoryStore } from "@modules/user-memory/ports/user-memory-store";
+import type { ProactiveToolOperations } from "@modules/proactivity/ports/proactive-operations";
+import type { InitiativeGoalTools } from "@modules/initiative/ports/initiative-operations";
 import { isRecord } from "@shared/kernel/type-guards";
 import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { AgentFactory, AgentToolContext } from "../core/agent-factory";
@@ -229,6 +238,68 @@ test("adds discord_ask only when a turn requester is available", () => {
   assert.ok(!withoutRequester.some((tool) => tool.name === "discord_ask"));
 });
 
+test("exposes user_memory_get only for owner and requester-scoped sessions", () => {
+  const channelApi = createStubDiscordChannelApi();
+  const userMemoryStore: UserMemoryStore = {
+    async read() {
+      return undefined;
+    },
+    async ensure() {
+      throw new Error("Unexpected ensure call in test stub");
+    },
+    async update() {
+      throw new Error("Unexpected update call in test stub");
+    },
+  };
+  const discordUserDirectory: DiscordUserResolver = {
+    resolve() {
+      return undefined;
+    },
+  };
+  const build = (options: {
+    readonly accessScope?: AccessScope;
+    readonly ownerFeaturesAllowed: boolean;
+    readonly ownerUserId?: string;
+    readonly requesterUserId?: () => string | undefined;
+  }) =>
+    createDiscordAgentTools({
+      analyzeImage: async () => "",
+      channelApi,
+      channelId: "channel-123",
+      discordUserDirectory,
+      userMemoryStore,
+      watchCheckRunner: silentWatchCheckRunner,
+      ...options,
+    });
+
+  const publicTools = build({
+    accessScope: PUBLIC_ACCESS_SCOPE,
+    ownerFeaturesAllowed: false,
+    requesterUserId: () => "user-1",
+  });
+  assert.ok(!publicTools.some((tool) => tool.name === "user_memory_get"));
+
+  const linkedTools = build({
+    accessScope: userAccessScope("user-1"),
+    ownerFeaturesAllowed: false,
+    requesterUserId: () => "user-1",
+  });
+  assert.ok(linkedTools.some((tool) => tool.name === "user_memory_get"));
+
+  const linkedWithoutRequester = build({
+    accessScope: userAccessScope("user-1"),
+    ownerFeaturesAllowed: false,
+  });
+  assert.ok(!linkedWithoutRequester.some((tool) => tool.name === "user_memory_get"));
+
+  const ownerTools = build({
+    accessScope: ownerAccessScope("owner-1"),
+    ownerFeaturesAllowed: true,
+    ownerUserId: "owner-1",
+  });
+  assert.ok(ownerTools.some((tool) => tool.name === "user_memory_get"));
+});
+
 test("registers discord_channel_history with its stored-content reader", () => {
   const tools = createToolsFor(
     createStubDiscordChannelApi(),
@@ -255,6 +326,9 @@ test("declares worker_start before the Discord surface tools", () => {
     },
     list() {
       return [];
+    },
+    scopeOf() {
+      return undefined;
     },
   };
   const tools = createDiscordAgentTools({
@@ -700,4 +774,97 @@ test("exposes watch tools in every session with the session scope", async () => 
     await createStubExtensionToolContext(),
   );
   assert.equal(store.created.at(-1)?.accessScope, "public");
+});
+
+test("hides owner-only tools from a bystander in the shared owner scope", () => {
+  const workerControl: WorkerControl = {
+    async start() {
+      return "worker-1";
+    },
+    async send() {
+      return false;
+    },
+    async close() {
+      return false;
+    },
+    list() {
+      return [];
+    },
+    scopeOf() {
+      return undefined;
+    },
+  };
+  const proactive: ProactiveToolOperations = {
+    async createFollowUp() {
+      throw new Error("Unexpected createFollowUp");
+    },
+    async listFollowUps() {
+      return [];
+    },
+    async closeFollowUp() {
+      return false;
+    },
+    async listQueuedSignals() {
+      return [];
+    },
+    async dismissSignal() {
+      return false;
+    },
+  };
+  const initiative: InitiativeGoalTools = {
+    async createGoalFromConversation() {
+      throw new Error("Unexpected createGoalFromConversation");
+    },
+    async listGoals() {
+      return [];
+    },
+    async dismissGoal() {
+      return false;
+    },
+  };
+  const build = (ownerFeaturesAllowed: boolean) =>
+    createDiscordAgentTools({
+      analyzeImage: async () => "",
+      channelApi: createStubDiscordChannelApi(),
+      channelId: "channel-123",
+      accessScope: ownerAccessScope("owner-1"),
+      initiative,
+      ownerFeaturesAllowed,
+      ownerUserId: "owner-1",
+      proactive,
+      scheduledTaskStore: new InMemoryScheduledTaskStore(),
+      watchCheckRunner: silentWatchCheckRunner,
+      workers: workerControl,
+    });
+  const ownerToolNames = [
+    "reminder_add",
+    "reminder_list",
+    "reminder_delete",
+    "watch_add",
+    "watch_update",
+    "watch_list",
+    "watch_get",
+    "watch_delete",
+    "follow_up_create",
+    "follow_up_list",
+    "follow_up_close",
+    "proactive_signal_list",
+    "proactive_signal_dismiss",
+    "goal_create",
+    "goal_list",
+    "goal_dismiss",
+  ];
+  const workerToolNames = ["worker_start", "worker_send", "worker_close", "worker_list"];
+
+  const bystanderTools = new Set(build(false).map((tool) => tool.name));
+  const ownerTools = new Set(build(true).map((tool) => tool.name));
+
+  for (const name of ownerToolNames) {
+    assert.equal(bystanderTools.has(name), false, `bystander should not get ${name}`);
+    assert.equal(ownerTools.has(name), true, `owner should get ${name}`);
+  }
+  for (const name of workerToolNames) {
+    assert.equal(bystanderTools.has(name), true, `bystander should keep ${name}`);
+    assert.equal(ownerTools.has(name), true, `owner should get ${name}`);
+  }
 });

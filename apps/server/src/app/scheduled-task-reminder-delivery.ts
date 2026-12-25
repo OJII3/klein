@@ -6,8 +6,12 @@ import type {
   ReminderTask,
   ScheduledTaskAccessScope,
 } from "@modules/scheduling/domain/scheduled-task";
-import { isOwnerAccessScope } from "@shared/kernel/access";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
+import {
+  getScheduledTask,
+  mutateScheduledTask,
+  scheduledTaskScope,
+} from "@modules/scheduling/ports/scheduled-task-store-operations";
 import type { ProactiveWatchDelivery } from "@modules/proactivity/ports/proactive-operations";
 import { failureReason } from "./scheduled-task-delivery-helpers";
 
@@ -40,7 +44,11 @@ export class ReminderDelivery {
       (candidate) => candidate.runningWorkerId === workerId,
     );
     if (!reminder) return false;
-    await this.completeReminder(reminder);
+    const completed = await this.completeReminder(
+      reminder,
+      (current) => current.runningWorkerId === workerId,
+    );
+    if (!completed) return false;
     this.deps.logger.info(
       {
         event: "scheduled_task_completed",
@@ -64,8 +72,10 @@ export class ReminderDelivery {
       (candidate) => candidate.runningWorkerId === workerId,
     );
     if (!reminder) return;
-    await store.update(
-      clearRunningWorker(reminder, "The worker closed before recording a result."),
+    await mutateScheduledTask(store, scheduledTaskScope(reminder), reminder.id, (current) =>
+      current.kind === "reminder" && current.runningWorkerId === workerId
+        ? clearRunningWorker(current, "The worker closed before recording a result.")
+        : undefined,
     );
     this.deps.logger.warn(
       {
@@ -81,23 +91,30 @@ export class ReminderDelivery {
   async deliverReminder(task: ReminderTask): Promise<void> {
     const store = this.deps.scheduledTaskStore;
     if (!store) return;
-    const current = (await store.listForScope("reminder", task.channelId, task.accessScope)).find(
-      (candidate) => candidate.id === task.id && candidate.nextRunAt === task.nextRunAt,
-    );
-    if (!current) return;
+    const taskScope = scheduledTaskScope(task);
+    const found = await getScheduledTask(store, taskScope, task.id);
+    if (!found || found.kind !== "reminder" || found.nextRunAt !== task.nextRunAt) return;
+    const current = found;
 
-    const scope = {
+    const workerScope = {
       conversationKey: { kind: "discord", channelId: current.channelId },
       accessScope: current.accessScope,
+      ownerFeaturesAllowed: current.ownerFeaturesAllowed === true,
     } as const;
     const workerId = reminderWorkerId(current);
 
     if (current.runningWorkerId !== undefined) {
-      if (this.deps.workers.list(scope).some((worker) => worker.id === current.runningWorkerId)) {
+      if (
+        this.deps.workers.list(workerScope).some((worker) => worker.id === current.runningWorkerId)
+      ) {
         return;
       }
       const reason = `Worker ${current.runningWorkerId} disappeared before recording a result.`;
-      await store.update(clearRunningWorker(current, reason));
+      await mutateScheduledTask(store, taskScope, current.id, (latest) =>
+        latest.kind === "reminder" && latest.runningWorkerId === current.runningWorkerId
+          ? clearRunningWorker(latest, reason)
+          : undefined,
+      );
       this.deps.logger.warn(
         {
           event: "scheduled_task_worker_lost",
@@ -119,24 +136,27 @@ export class ReminderDelivery {
       return;
     }
 
-    const running: ReminderTask = {
-      ...current,
-      runningWorkerId: workerId,
-      attempts: attempts + 1,
-    };
-    await store.update(running);
+    const updated = await mutateScheduledTask(store, taskScope, current.id, (latest) => {
+      if (latest.kind !== "reminder") return undefined;
+      if (latest.nextRunAt !== current.nextRunAt) return undefined;
+      if (latest.runningWorkerId !== undefined) return undefined;
+      if ((latest.attempts ?? 0) !== attempts) return undefined;
+      return { ...latest, runningWorkerId: workerId, attempts: attempts + 1 };
+    });
+    if (!updated || updated.kind !== "reminder") return;
+    const running = updated;
 
     try {
       await this.deps.workers.start({
         id: workerId,
-        conversationKey: scope.conversationKey,
-        accessScope: current.accessScope,
-        ownerFeaturesAllowed: isOwnerAccessScope(current.accessScope, this.deps.ownerUserId),
-        prompt: buildReminderPrompt(current),
+        conversationKey: workerScope.conversationKey,
+        accessScope: running.accessScope,
+        ownerFeaturesAllowed: running.ownerFeaturesAllowed === true,
+        prompt: buildReminderPrompt(running),
         closeAfterResult: true,
       });
     } catch (error) {
-      if (this.deps.workers.list(scope).some((worker) => worker.id === workerId)) {
+      if (this.deps.workers.list(workerScope).some((worker) => worker.id === workerId)) {
         this.deps.logger.info(
           {
             event: "scheduled_task_worker_adopted",
@@ -148,8 +168,10 @@ export class ReminderDelivery {
         );
         return;
       }
-      await store.update(
-        clearRunningWorker(running, failureReason(error, "The worker failed to start.")),
+      await mutateScheduledTask(store, taskScope, running.id, (latest) =>
+        latest.kind === "reminder" && latest.runningWorkerId === workerId
+          ? clearRunningWorker(latest, failureReason(error, "The worker failed to start."))
+          : undefined,
       );
       this.deps.logger.warn(
         {
@@ -177,11 +199,25 @@ export class ReminderDelivery {
     );
   }
 
-  private async completeReminder(task: ReminderTask): Promise<void> {
+  private async completeReminder(
+    task: ReminderTask,
+    matches: (current: ReminderTask) => boolean,
+  ): Promise<boolean> {
     const store = this.deps.scheduledTaskStore;
-    if (!store) return;
+    if (!store) return false;
     const nextRunAt = getNextRunAt(task.schedule, Date.now());
     if (!nextRunAt) {
+      const deleted = await mutateScheduledTask(
+        store,
+        scheduledTaskScope(task),
+        task.id,
+        (current) => {
+          if (current.kind !== "reminder" || !matches(current)) return undefined;
+          return getNextRunAt(current.schedule, Date.now()) === undefined ? null : undefined;
+        },
+      );
+      if (deleted === undefined) return false;
+      // Why: Only mark follow-ups done after the CAS actually removed the reminder occurrence.
       try {
         await this.deps.proactive?.markWatcherCompleted("reminder", task.id);
       } catch (error) {
@@ -195,14 +231,23 @@ export class ReminderDelivery {
           "Failed to mark follow-ups for a one-time reminder as done",
         );
       }
-      await store.delete("reminder", task.channelId, task.accessScope, task.id);
-      return;
+      return true;
     }
-    await store.update({ ...withoutReminderRun(task), nextRunAt });
+    const updated = await mutateScheduledTask(
+      store,
+      scheduledTaskScope(task),
+      task.id,
+      (current) => {
+        if (current.kind !== "reminder" || !matches(current)) return undefined;
+        const next = getNextRunAt(current.schedule, Date.now());
+        return next === undefined ? undefined : { ...withoutReminderRun(current), nextRunAt: next };
+      },
+    );
+    return updated !== undefined;
   }
 
   private async failReminder(task: ReminderTask, reason: string): Promise<void> {
-    await this.completeReminder(task);
+    await this.completeReminder(task, (current) => current.nextRunAt === task.nextRunAt);
     this.deps.logger.warn(
       {
         event: "scheduled_task_failed",

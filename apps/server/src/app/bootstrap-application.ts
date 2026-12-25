@@ -4,7 +4,6 @@ import { loadBootstrapEnvironment, type BootstrapProcessInput } from "./bootstra
 import { createApplicationPeriodicScheduler } from "./bootstrap-jobs";
 import { createApplicationStores } from "./bootstrap-stores";
 import { createDiscordOperatingLifecycle } from "./discord-operating-lifecycle";
-import { createLateRef } from "./bootstrap-late-ref";
 import { createModelRuntime } from "./bootstrap-model-runtime";
 import { createWorkerRuntime } from "./bootstrap-worker";
 import { createMemoryRuntime } from "./bootstrap-memory";
@@ -12,11 +11,17 @@ import { createProactivityRuntime, createProactiveCheckInRuntime } from "./boots
 import { createDiscordRuntime } from "./bootstrap-discord";
 import { createWebUiRuntime } from "./bootstrap-webui";
 import { createDiscordUsageRuntime } from "./bootstrap-usage";
+import {
+  createDeferredDiscordToolPort,
+  createDeferredValue,
+  createDeferredWorkerOutcomes,
+  type DiscordServicePort,
+  type WorkerOutcomePort,
+} from "./application-ports";
 import { flushLogger } from "./logger";
 import { createShutdownRunner } from "./shutdown";
 import { BrowserDisplayManager, type BrowserDisplayOptions } from "@runtime/browser/display";
 import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
-import type { DiscordJsService } from "@modules/discord/infrastructure/discord-js-service";
 
 const SHUTDOWN_TIMEOUT_MS = 20 * 1_000;
 
@@ -45,7 +50,7 @@ async function runApplication(
     userMemoryConfig,
     proactivityConfig,
     initiativeConfig,
-    systemPrompt,
+    conversationPrompt,
     voiceChatConfig,
     sharedMemoryConfig,
     modelsInUse,
@@ -87,13 +92,14 @@ async function runApplication(
     userMemoryStore,
   } = stores;
 
-  const discordRef = createLateRef<DiscordJsService>("discordService");
+  const discord = createDeferredValue<DiscordServicePort>({ name: "Discord service" });
+  const discordToolPort = createDeferredDiscordToolPort(discord);
   const discordAccessPolicy = createDiscordAccessPolicy(
     config.discord.access,
     ownerUserId,
     discordAccessRuleStore,
     (target) => discordChannelLinkStore.getLink(target)?.userId,
-    () => discordRef.peek()?.selfUserId,
+    () => discord.peek()?.selfUserId,
     (userId) => discordDmAccessStore.get(userId),
   );
 
@@ -135,7 +141,7 @@ async function runApplication(
     resolveBrowserDisplay,
   });
 
-  const agentRef = createLateRef<AgentCoordinator>("agentCoordinator");
+  const agent = createDeferredValue<WorkerOutcomePort>({ name: "agent coordinator" });
   const browserDisplay = await resolveBrowserDisplay().catch((error: unknown) => {
     logger.warn(
       { err: error, event: "browser_display_unavailable" },
@@ -160,12 +166,8 @@ async function runApplication(
     environment: environmentVariables,
     browserDisplay,
     workerResultTranslateConfig,
-    getDiscordService: () => discordRef.get(),
-    onWorkerResult: (delivery) =>
-      agentRef
-        .get()
-        .deliverWorkerResult(delivery.conversationKey, delivery.accessScope, delivery.result),
-    releaseWorkerSchedules: (worker) => agentRef.get().releaseWorkerSchedules(worker),
+    discordService: discordToolPort,
+    outcomes: createDeferredWorkerOutcomes(agent),
   });
 
   const { sharedMemoryCoordinator, userMemoryCoordinator } = createMemoryRuntime({
@@ -203,7 +205,7 @@ async function runApplication(
     ownerUserId,
     agentDir,
     logger,
-    getChannelLocation: (channelId) => discordRef.get().getChannelLocation(channelId),
+    getChannelLocation: (channelId) => discordToolPort.getChannelLocation(channelId),
   });
 
   const { discordService, createDiscordAgent } = createDiscordRuntime({
@@ -222,27 +224,28 @@ async function runApplication(
     scheduledTaskStore,
     tts,
     piAgentFactory,
-    systemPrompt,
+    conversationPrompt,
     ownerUserId,
     characterName: profile.characterName,
     proactivityConfig,
     proactiveCoordinator,
     initiativeCoordinator,
     workerAgentCoordinator,
-    channelRuleStore,
-    discordAccessRuleStore,
-    discordAccessRequestStore,
-    discordChannelLinkStore,
-    discordChannelLinkRequestStore,
-    discordDmAccessStore,
-    discordDmAccessRequestStore,
+    stores: {
+      channelRuleStore,
+      discordAccessRuleStore,
+      discordAccessRequestStore,
+      discordChannelLinkStore,
+      discordChannelLinkRequestStore,
+      discordDmAccessStore,
+      discordDmAccessRequestStore,
+    },
     secretService,
     authRequestService,
     location,
     map,
-    getDiscordService: () => discordRef.get(),
   });
-  discordRef.set(discordService);
+  discord.resolve(discordService);
 
   const agentCoordinator = new AgentCoordinator({
     accessPolicy: discordAccessPolicy,
@@ -272,7 +275,9 @@ async function runApplication(
       ? { workerResultTranslateTargetLanguage: workerResultTranslateConfig.targetLanguage }
       : {}),
   });
-  agentRef.set(agentCoordinator);
+  agent.resolve(agentCoordinator);
+  discord.assertResolved("starting the application runtime");
+  agent.assertResolved("starting the application runtime");
 
   const proactiveCheckInCoordinator = createProactiveCheckInRuntime({
     proactivityConfig,
@@ -307,11 +312,14 @@ async function runApplication(
     ownerUserId,
     tunnelToken: credentials.tunnelToken,
     environment: environmentVariables,
-    proactivityEnabled: proactivityConfig.enabled,
-    proactivePreferenceStore,
-    proactiveFollowUpStore,
-    proactiveSignalStore,
-    initiativeGoalStore,
+    proactivity: proactivityConfig.enabled
+      ? {
+          preferenceStore: proactivePreferenceStore,
+          followUpStore: proactiveFollowUpStore,
+          signalStore: proactiveSignalStore,
+          goalStore: initiativeGoalStore,
+        }
+      : undefined,
     location,
   });
 

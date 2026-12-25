@@ -11,6 +11,10 @@ const userMemoryGetParameters = Type.Object({
   discord_id: discordIdSchema,
 });
 
+export type UserMemoryReadAccess =
+  | { readonly kind: "owner" }
+  | { readonly kind: "self"; readonly requesterUserId: () => string | undefined };
+
 type UserMemoryGetDetails =
   | { readonly resolved: false; readonly found: false; readonly discordId: string }
   | {
@@ -18,6 +22,7 @@ type UserMemoryGetDetails =
       readonly found: false;
       readonly discordId: string;
       readonly userId: string;
+      readonly denied?: true;
     }
   | {
       readonly resolved: true;
@@ -27,15 +32,39 @@ type UserMemoryGetDetails =
       readonly updatedAt: string;
     };
 
-export function createUserMemoryTools(store: UserMemoryStore, users: DiscordUserResolver) {
+export function createUserMemoryTools(
+  store: UserMemoryStore,
+  users: DiscordUserResolver,
+  access: UserMemoryReadAccess,
+) {
+  const description =
+    access.kind === "owner"
+      ? "Read a Discord user's memory by @username."
+      : "Read the full stored memory of the user currently talking to you. Only that user's memory is readable; other users' memories are private. Pass their Discord handle as discord_id.";
   return [
     defineTool<typeof userMemoryGetParameters, UserMemoryGetDetails>({
       name: "user_memory_get",
       label: "Get User Memory",
-      description: "Read a Discord user's memory by @username.",
+      description,
       parameters: userMemoryGetParameters,
       exposure: "deferred",
       async execute(_toolCallId, params) {
+        let requesterId: string | undefined;
+        if (access.kind === "self") {
+          requesterId = access.requesterUserId();
+          if (requesterId === undefined) {
+            return {
+              content: [
+                {
+                  type: "text",
+                  text: "user_memory_get is only available while replying to a user message.",
+                },
+              ],
+              details: { resolved: false, found: false, discordId: params.discord_id },
+            };
+          }
+        }
+
         const user = users.resolve(params.discord_id);
         if (!user) {
           return {
@@ -46,6 +75,24 @@ export function createUserMemoryTools(store: UserMemoryStore, users: DiscordUser
               },
             ],
             details: { resolved: false, found: false, discordId: params.discord_id },
+          };
+        }
+
+        if (access.kind === "self" && user.id !== requesterId) {
+          return {
+            content: [
+              {
+                type: "text",
+                text: "You can only read the memory of the user currently talking to you. Pass their Discord handle.",
+              },
+            ],
+            details: {
+              resolved: true,
+              found: false,
+              discordId: user.username,
+              userId: user.id,
+              denied: true,
+            },
           };
         }
 

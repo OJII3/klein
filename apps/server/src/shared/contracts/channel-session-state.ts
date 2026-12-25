@@ -3,6 +3,8 @@ import type { DiscordConversationKey } from "./discord-conversation-key";
 export interface ChannelSessionState {
   readonly conversationKey: DiscordConversationKey;
   readonly accessScope?: string;
+  /** Why: Bystanders share the owner scope, so owner capabilities must be recorded from who spoke. */
+  readonly ownerFeaturesAllowed?: boolean;
   /** Why: Last known Discord channel name, persisted so the web UI can label sessions without calling Discord. */
   readonly channelName?: string;
   readonly sessionKey: string;

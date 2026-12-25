@@ -2,6 +2,7 @@ import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { writeFileAtomic } from "@shared/io/atomic-file";
+import { withPathLock } from "@shared/io/path-lock";
 import {
   isDiscordConversationKey,
   serializeDiscordConversationKey,
@@ -110,10 +111,10 @@ export class FileChannelSessionStateStore implements ChannelSessionStateStore {
     };
 
     this.save = async (state: ChannelSessionState): Promise<void> => {
-      await writeFileAtomic(
-        getFilePath(state.conversationKey),
-        `${JSON.stringify(state, null, 2)}\n`,
-      );
+      const path = getFilePath(state.conversationKey);
+      await withPathLock(path, async () => {
+        await writeFileAtomic(path, `${JSON.stringify(state, null, 2)}\n`);
+      });
     };
   }
 }
@@ -125,6 +126,7 @@ function isChannelSessionState(value: unknown): value is ChannelSessionState {
     typeof value.sessionKey === "string" &&
     value.sessionKey.length > 0 &&
     (value.accessScope === undefined || typeof value.accessScope === "string") &&
+    (value.ownerFeaturesAllowed === undefined || typeof value.ownerFeaturesAllowed === "boolean") &&
     (value.channelName === undefined || typeof value.channelName === "string") &&
     (value.lastActivityAt === null || typeof value.lastActivityAt === "number") &&
     typeof value.lastRotationDate === "string" &&

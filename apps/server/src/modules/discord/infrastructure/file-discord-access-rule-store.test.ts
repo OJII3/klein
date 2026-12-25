@@ -157,3 +157,26 @@ test("clears channel and thread access rules and prunes empty containers", async
   await reloaded.load();
   assert.equal(reloaded.getGuildRule("100"), undefined);
 });
+
+test("keeps concurrent rule updates from separate store instances", async () => {
+  await using temp = await createTempDir("klein-discord-access-");
+  const filePath = join(temp.path, "discord-access.json");
+  const first = new FileDiscordAccessRuleStore(filePath);
+  const second = new FileDiscordAccessRuleStore(filePath);
+  await first.load();
+  await second.load();
+
+  await Promise.all([
+    first.setAccess({ guildId: "100", channelId: "200" }, "allow"),
+    second.setAccess({ guildId: "100", channelId: "201" }, "deny"),
+  ]);
+
+  const reloaded = new FileDiscordAccessRuleStore(filePath);
+  await reloaded.load();
+  assert.deepEqual(reloaded.getGuildRule("100"), {
+    channels: {
+      "200": { access: "allow" },
+      "201": { access: "deny" },
+    },
+  });
+});

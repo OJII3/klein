@@ -5,7 +5,6 @@ import {
   type CodemodeTool,
 } from "@earendil-works/pi-codemode";
 import { resolveQuickJsWasmPath } from "@shared/kernel/quickjs-wasm";
-import { isOwnerAccessScope } from "@shared/kernel/access";
 
 import type { WatchTask } from "../domain/scheduled-task";
 import {
@@ -21,7 +20,6 @@ const DEFAULT_MEMORY_LIMIT_BYTES = 64 * 1_024 * 1_024;
 
 export interface QuickJsWatchCheckRunnerOptions {
   readonly tools: readonly WatchTool[];
-  readonly ownerUserId?: string;
   readonly timeoutMs?: number;
   readonly maxOutputBytes?: number;
   readonly memoryLimitBytes?: number;
@@ -31,7 +29,6 @@ export class QuickJsWatchCheckRunner implements WatchCheckRunner {
   private readonly timeoutMs: number;
   private readonly maxOutputBytes: number;
   private readonly memoryLimitBytes: number;
-  private readonly ownerUserId: string | undefined;
   private readonly publicSandboxTools: CodemodeTool[];
   private readonly ownerSandboxTools: CodemodeTool[];
 
@@ -39,16 +36,17 @@ export class QuickJsWatchCheckRunner implements WatchCheckRunner {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.maxOutputBytes = options.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
     this.memoryLimitBytes = options.memoryLimitBytes ?? DEFAULT_MEMORY_LIMIT_BYTES;
-    this.ownerUserId = options.ownerUserId;
     this.publicSandboxTools = toSandboxTools(filterWatchToolsForAudience(options.tools, false));
     this.ownerSandboxTools = toSandboxTools(filterWatchToolsForAudience(options.tools, true));
   }
 
   async run(
-    watch: Pick<WatchTask, "script" | "args" | "state"> & Partial<Pick<WatchTask, "accessScope">>,
+    watch: Pick<WatchTask, "script" | "args" | "state"> &
+      Partial<Pick<WatchTask, "accessScope" | "ownerFeaturesAllowed">>,
   ): Promise<WatchCheckResult> {
     const startedAt = Date.now();
-    const isOwner = isOwnerAccessScope(watch.accessScope, this.ownerUserId);
+    // Security: Use the persisted capability from watch creation, not the shared access scope.
+    const isOwner = watch.ownerFeaturesAllowed === true;
     const sandbox = new CodemodeSandbox({
       timeoutMs: this.timeoutMs,
       memoryLimitBytes: this.memoryLimitBytes,

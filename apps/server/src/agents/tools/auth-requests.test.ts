@@ -87,7 +87,7 @@ test("reports a direct message that could not be sent", async () => {
   assert.deepEqual(details, { status: "unavailable" });
 });
 
-test("sends the verify command and says it runs on 完了", async () => {
+test("sends the verify command and says the user approves it after 完了", async () => {
   const { text, draft } = await execute(
     { kind: "requested", request },
     {
@@ -99,6 +99,8 @@ test("sends the verify command and says it runs on 完了", async () => {
   assert.equal(draft?.verify, "gh auth status");
   assert.match(text, /完了/u);
   assert.match(text, /gh auth status/u);
+  assert.match(text, /approves/u);
+  assert.match(text, /your shell/u);
   assert.match(text, /whether it succeeds/u);
 });
 

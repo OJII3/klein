@@ -29,7 +29,7 @@ import {
 } from "@agents/core/worker-agent";
 import { sharedBrowserDisplayManager, type BrowserDisplay } from "@runtime/browser/display";
 import { setPiCodingAgentDir } from "../pi-coding-agent-dir";
-import { accessScopeUserId, parseAccessScope } from "@shared/kernel/access";
+import { parseAccessScope, resolveAccessScopeUserId } from "@shared/kernel/access";
 import { parseDiscordChannelId } from "@shared/kernel/discord-channel-session-key";
 import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/io/user-environment";
 import type { WatchToolCatalog } from "@modules/scheduling/ports/watch-tool";
@@ -182,7 +182,10 @@ export function createPiAgentFactory({
       createTools: AgentToolsFactory<PiTool>,
       options: AgentCreationOptions,
     ): Promise<AgentRuntime> {
-      const linkedUserId = accessScopeUserId(parseAccessScope(options.accessScope));
+      const linkedUserId = resolveAccessScopeUserId(
+        parseAccessScope(options.accessScope),
+        options.ownerFeaturesAllowed === true,
+      );
       const userEnvironment = linkedUserId
         ? ensureUserEnvironment(resolveUserEnvironment(agentDir, linkedUserId))
         : undefined;

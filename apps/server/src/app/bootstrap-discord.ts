@@ -3,10 +3,13 @@ import { resolve } from "node:path";
 import type { Logger } from "pino";
 
 import { VoiceChatCoordinator } from "./voice-chat-coordinator";
-import type { WorkerAgentCoordinator } from "./worker-agent-coordinator";
+import type { WorkerControl } from "@shared/contracts/worker-control";
 import { DiscordAgent } from "@agents/discord/discord-agent";
 import { createDiscordAgentTools } from "@agents/discord/discord-tools";
-import { DiscordJsService } from "@modules/discord/infrastructure/discord-js-service";
+import {
+  DiscordJsService,
+  type DiscordJsServiceOptions,
+} from "@modules/discord/infrastructure/discord-js-service";
 import { FileDiscordAccessRuleStore } from "@modules/discord/infrastructure/file-discord-access-rule-store";
 import { FileDiscordAccessRequestStore } from "@modules/discord/infrastructure/file-discord-access-request-store";
 import { FileDiscordChannelLinkStore } from "@modules/discord/infrastructure/file-discord-channel-link-store";
@@ -14,30 +17,54 @@ import { FileDiscordChannelLinkRequestStore } from "@modules/discord/infrastruct
 import { FileDiscordChannelRuleStore } from "@modules/discord/infrastructure/file-discord-channel-rule-store";
 import { FileDiscordDmAccessRequestStore } from "@modules/discord/infrastructure/file-discord-dm-access-request-store";
 import { FileDiscordDmAccessStore } from "@modules/discord/infrastructure/file-discord-dm-access-store";
-import type { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
+import type { DiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import type { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import type { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
 import type { resolveVoiceChatConfig } from "@modules/discord/application/voice-chat-config";
+import type { DiscordChannelRuleStore } from "@modules/discord/ports/discord-channel-rule-store";
+import type { DiscordAccessRuleStore } from "@modules/discord/ports/discord-access-rule-store";
+import type { DiscordAccessRequestStore } from "@modules/discord/ports/discord-access-request-store";
+import type { DiscordChannelLinkStore } from "@modules/discord/ports/discord-channel-link-store";
+import type { DiscordDmAccessStore } from "@modules/discord/ports/discord-dm-access-store";
+import type { VoiceTranscriptQueueSelector } from "@modules/discord/ports/voice-transcript-queue-selector";
 import { WebSocketAsrClient } from "@modules/asr/infrastructure/websocket-asr-client";
 import { VadStream } from "@modules/vad/application/vad-stream";
 import { SileroVadModel } from "@modules/vad/infrastructure/silero-vad-model";
-import type { Sbv2Tts } from "@modules/tts/infrastructure/sbv2-tts";
-import type { FileScheduledTaskStore } from "@modules/scheduling/infrastructure/file-scheduled-task-store";
-import type { QuickJsWatchCheckRunner } from "@modules/scheduling/infrastructure/quickjs-watch-check-runner";
-import type { MarkdownUserMemoryStore } from "@modules/user-memory/infrastructure/markdown-user-memory-store";
-import type { UserMemoryCoordinator } from "@modules/user-memory/application/user-memory-coordinator";
-import type { SecretService } from "@modules/secrets/application/secret-service";
-import type { AuthRequestService } from "@modules/auth-requests/application/auth-request-service";
+import type { TextToSpeech } from "@modules/tts/ports/text-to-speech";
+import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
+import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
+import type { UserMemoryStore } from "@modules/user-memory/ports/user-memory-store";
+import type { UserMemoryObserver } from "@modules/user-memory/ports/user-memory-observer";
+import type { SecretRequestLifecycle } from "@modules/secrets/ports/secret-request-service";
+import type { AuthRequestLifecycle } from "@modules/auth-requests/ports/auth-request-service";
 import type { LocationReader } from "@modules/location/ports/location-store";
 import type { RouteMapService } from "@modules/map/ports/map-sources";
-import type { ProactiveCoordinator } from "@modules/proactivity/application/proactive-coordinator";
+import type { ProactiveToolOperations } from "@modules/proactivity/ports/proactive-operations";
 import type { ResolvedProactivityConfig } from "@modules/proactivity/application/proactive-config";
-import type { InitiativeCoordinator } from "@modules/initiative/application/initiative-coordinator";
-import type { PiVoiceTranscriptQueueSelector } from "@modules/discord/infrastructure/pi/pi-voice-transcript-queue-selector";
-import { isOwnerAccessScope, parseAccessScope } from "@shared/kernel/access";
+import type { InitiativeGoalTools } from "@modules/initiative/ports/initiative-operations";
+import { parseAccessScope } from "@shared/kernel/access";
 import type { PiAgentFactory } from "./bootstrap-model-runtime";
+import {
+  renderConversationSystemPrompt,
+  resolveConversationPromptCapabilities,
+  type ConversationPromptSources,
+} from "./prompt";
 
-export async function createDiscordStores(stateDir: string) {
+export interface DiscordStores {
+  readonly channelRuleStore: DiscordChannelRuleStore;
+  readonly discordAccessRuleStore: DiscordAccessRuleStore;
+  readonly discordAccessRequestStore: DiscordAccessRequestStore;
+  readonly discordDmAccessStore: DiscordDmAccessStore;
+  readonly discordDmAccessRequestStore: NonNullable<
+    DiscordJsServiceOptions["dmAccessRequestStore"]
+  >;
+  readonly discordChannelLinkStore: DiscordChannelLinkStore;
+  readonly discordChannelLinkRequestStore: NonNullable<
+    DiscordJsServiceOptions["channelLinkRequestStore"]
+  >;
+}
+
+export async function createDiscordStores(stateDir: string): Promise<DiscordStores> {
   const channelRuleStore = new FileDiscordChannelRuleStore(resolve(stateDir, "channel-rules"));
   const discordAccessRuleStore = new FileDiscordAccessRuleStore(
     resolve(stateDir, "discord-access.json"),
@@ -77,39 +104,32 @@ export async function createDiscordStores(stateDir: string) {
 
 export interface DiscordRuntimeDependencies {
   readonly token: string;
-  readonly accessPolicy: ReturnType<typeof createDiscordAccessPolicy>;
+  readonly accessPolicy: DiscordAccessPolicy;
   readonly logger: Logger;
   readonly operatingState: DiscordOperatingState;
   readonly voiceChatConfig: ReturnType<typeof resolveVoiceChatConfig>;
   readonly voiceSystemPrompt: string | undefined;
   readonly voiceChatAgentFactory: PiAgentFactory;
-  readonly transcriptQueueSelector: PiVoiceTranscriptQueueSelector | undefined;
-  readonly userMemoryCoordinator: UserMemoryCoordinator | undefined;
+  readonly transcriptQueueSelector: VoiceTranscriptQueueSelector | undefined;
+  readonly userMemoryCoordinator: UserMemoryObserver | undefined;
   readonly discordUserDirectory: DiscordUserDirectory;
-  readonly userMemoryStore: MarkdownUserMemoryStore | undefined;
-  readonly watchCheckRunner: QuickJsWatchCheckRunner;
-  readonly scheduledTaskStore: FileScheduledTaskStore;
-  readonly tts: Sbv2Tts | undefined;
+  readonly userMemoryStore: UserMemoryStore | undefined;
+  readonly watchCheckRunner: WatchCheckRunner;
+  readonly scheduledTaskStore: ScheduledTaskStore;
+  readonly tts: TextToSpeech | undefined;
   readonly piAgentFactory: PiAgentFactory;
-  readonly systemPrompt: string;
+  readonly conversationPrompt: ConversationPromptSources;
   readonly ownerUserId: string | undefined;
   readonly characterName: string;
   readonly proactivityConfig: ResolvedProactivityConfig;
-  readonly proactiveCoordinator: ProactiveCoordinator | undefined;
-  readonly initiativeCoordinator: InitiativeCoordinator | undefined;
-  readonly workerAgentCoordinator: WorkerAgentCoordinator;
-  readonly channelRuleStore: FileDiscordChannelRuleStore;
-  readonly discordAccessRuleStore: FileDiscordAccessRuleStore;
-  readonly discordAccessRequestStore: FileDiscordAccessRequestStore;
-  readonly discordChannelLinkStore: FileDiscordChannelLinkStore;
-  readonly discordChannelLinkRequestStore: FileDiscordChannelLinkRequestStore;
-  readonly discordDmAccessStore: FileDiscordDmAccessStore;
-  readonly discordDmAccessRequestStore: FileDiscordDmAccessRequestStore;
-  readonly secretService: SecretService;
-  readonly authRequestService: AuthRequestService;
+  readonly proactiveCoordinator: ProactiveToolOperations | undefined;
+  readonly initiativeCoordinator: InitiativeGoalTools | undefined;
+  readonly workerAgentCoordinator: WorkerControl;
+  readonly stores: DiscordStores;
+  readonly secretService: SecretRequestLifecycle;
+  readonly authRequestService: AuthRequestLifecycle;
   readonly location: LocationReader;
   readonly map: RouteMapService;
-  readonly getDiscordService: () => DiscordJsService;
 }
 
 export function createDiscordRuntime(dependencies: DiscordRuntimeDependencies) {
@@ -129,13 +149,20 @@ export function createDiscordRuntime(dependencies: DiscordRuntimeDependencies) {
     scheduledTaskStore,
     tts,
     piAgentFactory,
-    systemPrompt,
+    conversationPrompt,
     ownerUserId,
     characterName,
     proactivityConfig,
     proactiveCoordinator,
     initiativeCoordinator,
     workerAgentCoordinator,
+    stores,
+    secretService,
+    authRequestService,
+    location,
+    map,
+  } = dependencies;
+  const {
     channelRuleStore,
     discordAccessRuleStore,
     discordAccessRequestStore,
@@ -143,35 +170,42 @@ export function createDiscordRuntime(dependencies: DiscordRuntimeDependencies) {
     discordChannelLinkRequestStore,
     discordDmAccessStore,
     discordDmAccessRequestStore,
-    secretService,
-    authRequestService,
-    location,
-    map,
-    getDiscordService,
-  } = dependencies;
+  } = stores;
 
   const createDiscordAgent = (
     channelId: string,
     sessionKey: string,
     handoffContext?: string,
     accessScope?: string,
+    ownerFeaturesAllowed = false,
   ) => {
-    const ownerFeaturesAllowed = isOwnerAccessScope(accessScope, ownerUserId);
+    // Security: Owner capabilities come from the admission decision, never from the shared owner scope alone.
+    const ownerFeatures = ownerFeaturesAllowed && ownerUserId !== undefined;
     const scope = parseAccessScope(accessScope);
+    const systemPrompt = renderConversationSystemPrompt(
+      conversationPrompt,
+      resolveConversationPromptCapabilities({
+        ownerFeaturesAllowed: ownerFeatures,
+        accessScope: scope,
+        proactivityEnabled: proactivityConfig.enabled,
+        initiativeAvailable: initiativeCoordinator !== undefined,
+        selfDirectedCheckInsEnabled: proactivityConfig.checkIns.enabled,
+      }),
+    );
     return DiscordAgent.create(piAgentFactory, channelId, systemPrompt, {
       accessScope: scope,
       handoffContext,
-      ownerFeaturesAllowed,
+      ownerFeaturesAllowed: ownerFeatures,
       ownerUserId,
       sessionKey,
       tools: (toolContext, hooks) =>
         createDiscordAgentTools({
           accessScope: scope,
           analyzeImage: toolContext.analyzeImage,
-          channelApi: getDiscordService(),
+          channelApi: discordService,
           channelId,
           discordUserDirectory,
-          ownerFeaturesAllowed,
+          ownerFeaturesAllowed: ownerFeatures,
           ownerUserId,
           requesterUserId: toolContext.requesterId,
           scheduledTaskStore,
@@ -183,7 +217,7 @@ export function createDiscordRuntime(dependencies: DiscordRuntimeDependencies) {
           promiseGuard: { mode: proactivityConfig.promiseGuard, logger },
           ...(proactiveCoordinator ? { proactive: proactiveCoordinator } : {}),
           ...(initiativeCoordinator ? { initiative: initiativeCoordinator } : {}),
-          ...(ownerFeaturesAllowed ? { location, map } : {}),
+          ...(ownerFeatures ? { location, map } : {}),
           onMessageSent: hooks.onMessageSent,
         }),
     });
@@ -199,7 +233,7 @@ export function createDiscordRuntime(dependencies: DiscordRuntimeDependencies) {
               tools: (toolContext) =>
                 createDiscordAgentTools({
                   analyzeImage: toolContext.analyzeImage,
-                  channelApi: getDiscordService(),
+                  channelApi: discordService,
                   channelId,
                   discordUserDirectory,
                   ownerFeaturesAllowed: false,

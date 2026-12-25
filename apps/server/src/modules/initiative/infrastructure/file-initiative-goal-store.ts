@@ -2,7 +2,7 @@ import type { AccessScope } from "@shared/kernel/access";
 import { JsonRecordStore } from "@shared/io/json-file-store";
 
 import { parseInitiativeGoal, type InitiativeGoal } from "../domain/initiative-goal";
-import type { InitiativeGoalStore } from "../ports/initiative-goal-store";
+import type { InitiativeGoalMutation, InitiativeGoalStore } from "../ports/initiative-goal-store";
 
 export class FileInitiativeGoalStore implements InitiativeGoalStore {
   private readonly records: JsonRecordStore<InitiativeGoal>;
@@ -19,8 +19,11 @@ export class FileInitiativeGoalStore implements InitiativeGoalStore {
     await this.records.save(goal);
   }
 
-  async update(goal: InitiativeGoal): Promise<void> {
-    await this.records.save(goal);
+  async mutate(id: string, mutate: InitiativeGoalMutation): Promise<InitiativeGoal | undefined> {
+    const result = await this.records.update(id, (current) =>
+      current === undefined ? undefined : mutate(current),
+    );
+    return result.changed ? result.record : undefined;
   }
 
   async get(id: string): Promise<InitiativeGoal | undefined> {

@@ -1,5 +1,5 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
-import type { CreateAgentSessionOptions } from "@earendil-works/pi-coding-agent";
+import type { CreateAgentSessionOptions, ExtensionFactory } from "@earendil-works/pi-coding-agent";
 
 type ThinkingLevel = NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
 
@@ -12,6 +12,7 @@ export interface CodingAgentSessionOptions {
   readonly thinkingLevel?: ThinkingLevel;
   readonly toolNames: readonly string[];
   readonly tools: readonly [];
+  readonly extensions?: readonly ExtensionFactory[];
   readonly sessionDir?: string;
   readonly sessionFile?: string;
   readonly projectContext?: boolean;

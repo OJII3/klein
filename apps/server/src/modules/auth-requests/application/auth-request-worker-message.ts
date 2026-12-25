@@ -17,6 +17,8 @@ export function formatConfirmedAuthRequest(
       return `${header} ${command} succeeds now (${describeOutput(verification.output)}). The login works; continue. The link and code were never shown in this conversation.`;
     case "failed":
       return `${header} ${command} still fails (${describeOutput(verification.output)}). Do not report success. Ask the user to retry, or send a new auth_request for this service.`;
+    case "declined":
+      return `${header} The user declined to run ${command}, so nothing was checked. Check the login with a real read-only command before telling anyone it works.`;
     case "not-configured":
       return `${header} No verification command was configured, so nothing was checked. Run a real read-only command in your shell before telling anyone the login works.`;
     case "unavailable":

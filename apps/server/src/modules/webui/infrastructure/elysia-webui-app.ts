@@ -7,7 +7,7 @@ import type { Logger } from "pino";
 
 import { createWebUiApp, type WebUiDependencies } from "@klein/webui-api";
 
-import { isLoopbackHost } from "./cloudflare-access";
+import { createWebUiAuthorizer, isLoopbackHost } from "./cloudflare-access";
 import { startCloudflareTunnel, type CloudflareTunnel } from "./cloudflare-tunnel";
 
 export interface WebUiServerOptions extends WebUiDependencies {
@@ -18,6 +18,10 @@ export interface WebUiServerOptions extends WebUiDependencies {
   readonly tunnelToken?: string;
   readonly environment?: Readonly<Record<string, string | undefined>>;
   readonly logger?: Logger;
+  readonly ownerEmail?: string;
+  readonly allowedHosts?: readonly string[];
+  readonly cloudflareTeamDomain?: string;
+  readonly cloudflareAudience?: string;
   readonly authorizeRequest?: (request: Request) => boolean | Promise<boolean>;
 }
 
@@ -53,7 +57,10 @@ export async function createWebUiServerApp(options: WebUiServerOptions) {
         "content-type": "text/html; charset=utf-8",
       },
     });
-  return createWebUiApp(options, { authorizeRequest: options.authorizeRequest })
+  return createWebUiApp(options, {
+    authorizeRequest: options.authorizeRequest,
+    allowedHosts: options.allowedHosts,
+  })
     .onAfterHandle(({ request, set }) => {
       const { pathname } = new URL(request.url);
       /**
@@ -102,8 +109,39 @@ export async function startWebUi(options: WebUiServerOptions): Promise<WebUiServ
       "features.webui.host must be a loopback host when features.webui.cloudflared.enabled is true",
     );
   }
+  if (options.cloudflaredEnabled && !options.ownerEmail?.trim()) {
+    throw new Error("owner.email is required when features.webui.cloudflared.enabled is true");
+  }
+  if (options.cloudflaredEnabled && (options.allowedHosts?.length ?? 0) === 0) {
+    throw new Error(
+      "features.webui.allowedHosts must list the public hostname when features.webui.cloudflared.enabled is true",
+    );
+  }
+  if (options.cloudflaredEnabled && !options.cloudflareTeamDomain?.trim()) {
+    throw new Error(
+      "features.webui.cloudflared.teamDomain is required when features.webui.cloudflared.enabled is true",
+    );
+  }
+  if (options.cloudflaredEnabled && !options.cloudflareAudience?.trim()) {
+    throw new Error(
+      "features.webui.cloudflared.audience is required when features.webui.cloudflared.enabled is true",
+    );
+  }
+  if (!isLoopbackHost(options.host) && !options.authorizeRequest) {
+    throw new Error(
+      "features.webui.host must be a loopback host unless request authorization is configured",
+    );
+  }
+  const authorizeRequest =
+    options.authorizeRequest ??
+    createWebUiAuthorizer({
+      cloudflareAccess: options.cloudflaredEnabled ?? false,
+      ...(options.ownerEmail ? { ownerEmail: options.ownerEmail } : {}),
+      ...(options.cloudflareTeamDomain ? { teamDomain: options.cloudflareTeamDomain } : {}),
+      ...(options.cloudflareAudience ? { audience: options.cloudflareAudience } : {}),
+    });
 
-  const app = await createWebUiServerApp(options);
+  const app = await createWebUiServerApp({ ...options, authorizeRequest });
 
   /**
    * External: Elysia enables SO_REUSEPORT by default, which lets a second Klein instance

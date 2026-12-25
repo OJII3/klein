@@ -145,21 +145,26 @@ test("exposes owner-only watch tools only to matching owner watches", async () =
   };
   const runner = new QuickJsWatchCheckRunner({
     tools: [fetchTool, ownerTool],
-    ownerUserId: "100",
     timeoutMs: 5_000,
   });
   const script =
     'const r = await tools.github_api({ path: "/repos/o/r" }); text(String(r.ok)); silent();';
 
-  const ownerResult = await runner.run({ script, args: [], accessScope: "owner:100" });
+  const ownerResult = await runner.run({
+    script,
+    args: [],
+    accessScope: "owner:100",
+    ownerFeaturesAllowed: true,
+  });
   assert.equal(ownerResult.output, "true");
 
-  for (const accessScope of ["public", "user:100", "owner:999", undefined] as const) {
+  for (const ownerFeaturesAllowed of [false, undefined] as const) {
     await assert.rejects(
       runner.run({
         script,
         args: [],
-        ...(accessScope !== undefined ? { accessScope } : {}),
+        accessScope: "owner:100",
+        ...(ownerFeaturesAllowed !== undefined ? { ownerFeaturesAllowed } : {}),
       }),
       /github_api/u,
     );

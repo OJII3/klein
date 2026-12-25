@@ -118,7 +118,7 @@ test("records and reads location fixes through the Elysia app", async () => {
   const invalid = await app.handle(
     new Request("http://localhost/api/location/fixes", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", origin: "http://localhost" },
       body: JSON.stringify({ latitude: 91, longitude: 139.7 }),
     }),
   );
@@ -127,7 +127,7 @@ test("records and reads location fixes through the Elysia app", async () => {
   const created = await app.handle(
     new Request("http://localhost/api/location/fixes", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", origin: "http://localhost" },
       body: JSON.stringify({
         latitude: 35.681236,
         longitude: 139.767125,
@@ -170,7 +170,7 @@ test("returns location trail oldest first and empty when location is disabled", 
     const response = await app.handle(
       new Request("http://localhost/api/location/fixes", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", origin: "http://localhost" },
         body: JSON.stringify(fix),
       }),
     );
@@ -194,6 +194,115 @@ test("rejects /api requests when the authorizer denies access", async () => {
     code: "unauthorized",
     message: "Unauthorized",
   });
+});
+
+test("rejects state-changing requests without a matching Origin", async () => {
+  const app = createWebUiApp(createStubWebUiDependencies());
+
+  const missing = await app.handle(
+    new Request("http://localhost/api/location/fixes", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ latitude: 35.1, longitude: 139.1 }),
+    }),
+  );
+  assert.equal(missing.status, 403);
+  assert.deepEqual(await missing.json(), {
+    status: 403,
+    code: "forbidden",
+    message: "Origin is required for state-changing requests",
+  });
+
+  const crossSite = await app.handle(
+    new Request("http://localhost/api/location/fixes", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://evil.example" },
+      body: JSON.stringify({ latitude: 35.1, longitude: 139.1 }),
+    }),
+  );
+  assert.equal(crossSite.status, 403);
+  assert.equal(assertRecord(await crossSite.json()).code, "forbidden");
+
+  const deleted = await app.handle(
+    new Request("http://localhost/api/memory/user/123", {
+      method: "DELETE",
+      headers: { origin: "https://evil.example" },
+    }),
+  );
+  assert.equal(deleted.status, 403);
+});
+
+test("rejects DNS rebinding Host headers and accepts configured public hosts", async () => {
+  const app = createWebUiApp(createStubWebUiDependencies(), {
+    allowedHosts: ["klein.example.com"],
+  });
+
+  const rebound = await app.handle(
+    new Request("http://evil.example/api/location/fixes", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        host: "evil.example",
+        origin: "http://evil.example",
+      },
+      body: JSON.stringify({ latitude: 35.1, longitude: 139.1 }),
+    }),
+  );
+  assert.equal(rebound.status, 403);
+
+  const publicRead = await app.handle(
+    new Request("https://klein.example.com/api/health", {
+      headers: { host: "klein.example.com" },
+    }),
+  );
+  assert.equal(publicRead.status, 200);
+
+  const publicWrite = await app.handle(
+    new Request("https://klein.example.com/api/location/fixes", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        host: "klein.example.com",
+        origin: "https://klein.example.com",
+      },
+      body: JSON.stringify({ latitude: 35.1, longitude: 139.1 }),
+    }),
+  );
+  assert.equal(publicWrite.status, 201);
+
+  const proxiedWrite = await app.handle(
+    new Request("http://localhost:4310/api/location/fixes", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        host: "localhost:4310",
+        origin: "https://klein.example.com",
+      },
+      body: JSON.stringify({ latitude: 35.1, longitude: 139.1 }),
+    }),
+  );
+  assert.equal(proxiedWrite.status, 201);
+});
+
+test("adds security headers to successful and rejected responses", async () => {
+  const app = createWebUiApp(createStubWebUiDependencies());
+
+  for (const response of [
+    await app.handle(new Request("http://localhost/api/health")),
+    await app.handle(new Request("http://localhost/api/nope")),
+    await app.handle(
+      new Request("http://localhost/api/location/fixes", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ latitude: 35.1, longitude: 139.1 }),
+      }),
+    ),
+  ]) {
+    assert.match(response.headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/u);
+    assert.equal(response.headers.get("x-frame-options"), "DENY");
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+  }
 });
 
 function isRecord(value: unknown): value is Record<string, unknown> {

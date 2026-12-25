@@ -24,6 +24,7 @@ export interface BotSelfChannel {
 export interface ProactiveCheckInPrompt {
   readonly conversationKey: DiscordConversationKey;
   readonly accessScope: AccessScope;
+  readonly ownerFeaturesAllowed?: boolean;
   readonly event: AgentEvent;
 }
 
@@ -91,6 +92,7 @@ export class ProactiveCheckInCoordinator {
             await this.prompt({
               conversationKey: { kind: "discord", channelId: dmChannelId },
               accessScope: ownerAccessScope(this.options.ownerUserId),
+              ownerFeaturesAllowed: true,
               event: createCheckInEvent(slot, now),
             });
             deliveredAny = true;
@@ -114,6 +116,7 @@ export class ProactiveCheckInCoordinator {
             await this.prompt({
               conversationKey: { kind: "discord", channelId: botChannel.channelId },
               accessScope: ownerAccessScope(this.options.ownerUserId),
+              ownerFeaturesAllowed: true,
               event: createBotSelfTimeEvent(slot, now, botChannel, recentPosts),
             });
             deliveredAny = true;

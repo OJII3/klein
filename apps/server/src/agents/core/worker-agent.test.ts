@@ -20,8 +20,9 @@ test("renders browser, coding, and shell capabilities when enabled", () => {
   assert.match(section, /secret_request/);
   assert.match(section, /Never ask the user to paste a password/);
   assert.match(section, /watch_add/);
-  assert.match(section, /any repository on this machine/);
-  assert.match(section, /Klein's own code, dotfiles, and machine settings/);
+  assert.match(section, /one git repository inside the allowed roots/);
+  assert.match(section, /file tools confined to that project/);
+  assert.match(section, /shell commands run in a sandbox/);
   assert.match(
     section,
     /Cloning or inspecting a GitHub repository \(files, history, issues, pull requests\) and other repository or shell work/,

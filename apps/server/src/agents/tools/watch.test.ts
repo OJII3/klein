@@ -500,3 +500,114 @@ test("scopes worker watches to the worker that registered them", async () => {
   );
   assert.equal(conversationGetResult.details.found, true);
 });
+
+test("stores the creator owner feature flag on a watch", async () => {
+  for (const ownerFeaturesAllowed of [false, true]) {
+    const store = new InMemoryScheduledTaskStore();
+    const { runner } = createRunner();
+    const tools = createWatchTools(
+      store,
+      "channel-a",
+      "owner:123",
+      runner,
+      undefined,
+      ownerFeaturesAllowed,
+    );
+    await addWatch(tools);
+    const created = [...store.tasks.values()][0];
+    assert.ok(created?.kind === "watch");
+    assert.equal(created.ownerFeaturesAllowed, ownerFeaturesAllowed);
+  }
+});
+
+test("dry-runs the watch record that is actually saved after a concurrent change", async () => {
+  const initial: WatchTask = {
+    kind: "watch",
+    id: "watch-1",
+    channelId: "channel-a",
+    accessScope: "public",
+    name: "監視",
+    script: "silent();",
+    args: [],
+    message: "確認してください。",
+    enabled: false,
+    consecutiveFailures: 0,
+    createdAt: "2026-10-14T00:00:00.000Z",
+    schedule: { type: "every", minutes: 5 },
+    nextRunAt: "2026-10-14T00:05:00.000Z",
+  };
+  const store = new InMemoryScheduledTaskStore([initial]);
+  const seenScripts: string[] = [];
+  const runner: WatchCheckRunner = {
+    async run(watch) {
+      seenScripts.push(watch.script);
+      if (seenScripts.length === 1) {
+        await store.update({ ...initial, script: "text('concurrent'); silent();" });
+      }
+      return { output: "", decision: "silent", exitCode: 0, durationMs: 0, state: {} };
+    },
+  };
+  const tools = createWatchTools(store, "channel-a", "public", runner);
+  const { updateTool } = unpackWatchTools(tools);
+  const ctx = await createStubExtensionToolContext();
+
+  await updateTool.execute(
+    "tool-call",
+    { id: "watch-1", enabled: true },
+    undefined,
+    undefined,
+    ctx,
+  );
+
+  const stored = store.tasks.get("watch-1");
+  assert.ok(stored?.kind === "watch");
+  assert.equal(stored.enabled, true);
+  assert.equal(stored.script, "text('concurrent'); silent();");
+  assert.deepEqual(seenScripts, ["silent();", "text('concurrent'); silent();"]);
+});
+
+test("reports a concurrent change instead of not found when watch_update loses every attempt", async () => {
+  const initial: WatchTask = {
+    kind: "watch",
+    id: "watch-1",
+    channelId: "channel-a",
+    accessScope: "public",
+    name: "監視",
+    script: "silent();",
+    args: [],
+    message: "確認してください。",
+    enabled: false,
+    consecutiveFailures: 0,
+    createdAt: "2026-10-14T00:00:00.000Z",
+    schedule: { type: "every", minutes: 5 },
+    nextRunAt: "2026-10-14T00:05:00.000Z",
+  };
+  const store = new InMemoryScheduledTaskStore([initial]);
+  let runs = 0;
+  const runner: WatchCheckRunner = {
+    async run() {
+      runs += 1;
+      const current = store.tasks.get("watch-1");
+      assert.ok(current?.kind === "watch");
+      await store.update({ ...current, script: `text('change-${runs}'); silent();` });
+      return { output: "", decision: "silent", exitCode: 0, durationMs: 0, state: {} };
+    },
+  };
+  const tools = createWatchTools(store, "channel-a", "public", runner);
+  const { updateTool } = unpackWatchTools(tools);
+  const ctx = await createStubExtensionToolContext();
+
+  const result = await updateTool.execute(
+    "tool-call",
+    { id: "watch-1", enabled: true },
+    undefined,
+    undefined,
+    ctx,
+  );
+
+  assert.equal(result.details.updated, false);
+  assert.match(textOf(result), /changed while it was being updated/u);
+  assert.match(textOf(result), /retry watch_update/u);
+  assert.doesNotMatch(textOf(result), /not found/u);
+  assert.equal(runs, 3);
+});

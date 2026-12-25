@@ -12,9 +12,14 @@ import {
 } from "@modules/scheduling/domain/schedule";
 import { RecurringScheduleSchema } from "@modules/scheduling/domain/schedule-schema";
 import type {
+  ScheduledTask,
   ScheduledTaskAccessScope,
   WatchTask,
 } from "@modules/scheduling/domain/scheduled-task";
+import {
+  mutateScheduledTask,
+  scheduledTaskScope,
+} from "@modules/scheduling/ports/scheduled-task-store-operations";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import { toScheduleToolError } from "./schedule-error";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
@@ -42,6 +47,7 @@ export function createWatchTools(
   accessScope: ScheduledTaskAccessScope,
   watchCheckRunner: WatchCheckRunner,
   ownerWorkerId?: string,
+  ownerFeaturesAllowed = false,
 ) {
   const canManage = (watch: WatchTask) =>
     ownerWorkerId === undefined || watch.ownerWorkerId === ownerWorkerId;
@@ -77,6 +83,7 @@ export function createWatchTools(
           id: randomUUID(),
           channelId,
           accessScope,
+          ownerFeaturesAllowed,
           createdAt: new Date(now).toISOString(),
           name: params.name.trim(),
           script: params.script.trim(),
@@ -135,67 +142,97 @@ export function createWatchTools(
       }),
       exposure: "deferred",
       async execute(_toolCallId, params) {
-        const watches = await store.listForScope("watch", channelId, accessScope);
-        const current = watches.find((watch) => watch.id === params.id && canManage(watch));
-        if (!current) {
+        const now = Date.now();
+        const resolvedSchedule = params.schedule
+          ? resolveScheduleForTool(params.schedule, now)
+          : undefined;
+        const buildUpdated = (base: WatchTask): WatchTask => {
+          const enabled = params.enabled ?? base.enabled;
+          const script = params.script?.trim() ?? base.script;
+          const resetsFailureState = script !== base.script || (enabled && !base.enabled);
+          const nextRunAt = resolvedSchedule
+            ? resolvedSchedule.nextRunAt
+            : enabled && !base.enabled
+              ? requireNextRunAt(base.schedule, now)
+              : base.nextRunAt;
+          return {
+            ...(resetsFailureState ? resetWatchFailureState(base) : base),
+            name: params.name?.trim() ?? base.name,
+            schedule: resolvedSchedule?.schedule ?? base.schedule,
+            script,
+            args: params.args ?? base.args,
+            message: params.message?.trim() ?? base.message,
+            ...(params.priority !== undefined ? { priority: params.priority } : {}),
+            enabled,
+            nextRunAt,
+          };
+        };
+        const findCurrent = async () =>
+          (await store.listForScope("watch", channelId, accessScope)).find(
+            (watch) => watch.id === params.id && canManage(watch),
+          );
+        let stored: ScheduledTask | null | undefined;
+        let existed = false;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          const current = await findCurrent();
+          if (!current) {
+            existed = false;
+            break;
+          }
+          existed = true;
+          const updated = buildUpdated(current);
+          if (!updated.name || !updated.script || !updated.message) {
+            throw new Error("A watch needs a name, a script, and a message.");
+          }
+          if (updated.enabled && !current.enabled) {
+            await requireSuccessfulDryRun(
+              watchCheckRunner,
+              updated,
+              "The watch was not enabled because its script failed the dry run:",
+            );
+          }
+          // Why: Dry-run the exact record that is saved; retry when a concurrent write changed its inputs.
+          const dryRunTarget = watchDryRunKey(updated);
+          stored = await mutateScheduledTask(
+            store,
+            scheduledTaskScope(current),
+            params.id,
+            (latest) => {
+              if (latest.kind !== "watch" || !canManage(latest)) return undefined;
+              const next = buildUpdated(latest);
+              if (!next.name || !next.script || !next.message) return undefined;
+              return watchDryRunKey(next) === dryRunTarget ? next : undefined;
+            },
+          );
+          if (stored) break;
+        }
+        if (!stored || stored.kind !== "watch") {
           const details: WatchUpdateDetails = { id: params.id, updated: false, enabled: false };
           return {
             content: [
               {
                 type: "text",
-                text: `Watch not found in this conversation: ${params.id}`,
+                text:
+                  stored === null || !existed
+                    ? `Watch not found in this conversation: ${params.id}`
+                    : `Watch ${params.id} changed while it was being updated. Call watch_get to see its current settings, then retry watch_update.`,
               },
             ],
             details,
           };
         }
-
-        const now = Date.now();
-        const resolvedSchedule = params.schedule
-          ? resolveScheduleForTool(params.schedule, now)
-          : undefined;
-        const enabled = params.enabled ?? current.enabled;
-        const script = params.script?.trim() ?? current.script;
-        const resetsFailureState = script !== current.script || (enabled && !current.enabled);
-        const nextRunAt = resolvedSchedule
-          ? resolvedSchedule.nextRunAt
-          : enabled && !current.enabled
-            ? requireNextRunAt(current.schedule, now)
-            : current.nextRunAt;
-        const updated: WatchTask = {
-          ...(resetsFailureState ? resetWatchFailureState(current) : current),
-          name: params.name?.trim() ?? current.name,
-          schedule: resolvedSchedule?.schedule ?? current.schedule,
-          script,
-          args: params.args ?? current.args,
-          message: params.message?.trim() ?? current.message,
-          ...(params.priority !== undefined ? { priority: params.priority } : {}),
-          enabled,
-          nextRunAt,
-        };
-        if (!updated.name || !updated.script || !updated.message) {
-          throw new Error("A watch needs a name, a script, and a message.");
-        }
-        if (updated.enabled && !current.enabled) {
-          await requireSuccessfulDryRun(
-            watchCheckRunner,
-            updated,
-            "The watch was not enabled because its script failed the dry run:",
-          );
-        }
-        await store.update(updated);
         const details: WatchUpdateDetails = {
-          id: updated.id,
+          id: stored.id,
           updated: true,
-          enabled: updated.enabled,
-          nextRunAt: updated.nextRunAt,
+          enabled: stored.enabled,
+          nextRunAt: stored.nextRunAt,
         };
         return {
           content: [
             {
               type: "text",
               text:
-                `Watch updated.\n${formatWatch(updated)}\n` +
+                `Watch updated.\n${formatWatch(stored)}\n` +
                 'When replying to the user, refer to the monitored target or change in plain language without using the word "watch".',
             },
           ],
@@ -390,6 +427,15 @@ function requireNextRunAt(schedule: StoredSchedule, now: number): string {
 function resetWatchFailureState(watch: WatchTask): WatchTask {
   const { lastStatus: _lastStatus, lastError: _lastError, ...rest } = watch;
   return { ...rest, consecutiveFailures: 0 };
+}
+
+function watchDryRunKey(watch: WatchTask): string {
+  return JSON.stringify([
+    watch.script,
+    watch.args,
+    watch.state ?? null,
+    watch.ownerFeaturesAllowed === true,
+  ]);
 }
 
 async function requireSuccessfulDryRun(

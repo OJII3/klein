@@ -15,7 +15,7 @@ export function renderWorkerDelegationSection(options: WorkerDelegationPromptOpt
   }
   if (options.codingAvailable) {
     workerOnlyCapabilities.push(
-      "- Coding sessions (`coding_session_start`, `coding_session_send`): hand repository edits, coding, tests, and PR creation to a coding backend, in any repository on this machine, including Klein's own code, dotfiles, and machine settings.",
+      "- Coding sessions (`coding_session_start`, `coding_session_send`): hand repository edits, coding, and tests to a coding backend. Each session works on one git repository inside the allowed roots (configured repository roots, GHQ_ROOT, or the current repository), with file tools confined to that project and shell commands run in a sandbox. Push and PR creation happen outside the session.",
     );
   }
   if (options.shell === "host") {
@@ -122,9 +122,9 @@ export function renderWorkerSecretsSection(options: { authAvailable?: boolean } 
   return [
     "## Secrets (`secret_*`)",
     "",
-    "When a task needs a password, token, or other secret, use `secret_list` to check what is already saved and `secret_request` to ask the linked user by direct message. The user answers in a private modal; the values are encrypted and never enter this conversation or your result. If these tools are not active, load them with `tool_search`.",
+    "When a task needs a password, token, or other secret, use `secret_list` to check what is already saved and `secret_request` to ask the linked user by direct message. Pass `allowedCommands` with the command prefixes that may use the secret; the user sees that list and approves it by submitting the secret. The user answers in a private modal; the values are encrypted and never enter this conversation or your result. If these tools are not active, load them with `tool_search`.",
     "",
-    "Use `secret_run` (when available) to run a command with a saved secret. It injects each field as `KLEIN_SECRET_<SERVICE>_<FIELD>` and redacts those values from the output. Do not echo a secret, do not put one in a file that stays in the home or workspace, and do not ask the user to paste a secret into the channel.",
+    "Use `secret_run` (when available) to run a command with a saved secret. It injects each field as `KLEIN_SECRET_<SERVICE>_<FIELD>` and redacts those values from the output, but redaction only hides printed values and is not a security boundary. Only commands starting with a command prefix the user approved are run; if a command is refused, use `secret_request` to ask for a new scope instead of working around it. Do not echo a secret, do not put one in a file that stays in the home or workspace, and do not ask the user to paste a secret into the channel.",
     "For a site login the user saved, call `site_login` with the service name before browsing, or when a page shows a login form or returns 401/403. It reuses the saved browser session or signs in once in a hidden page; the password and TOTP secret never enter this conversation. Retry the page afterward.",
     "",
     "If a CLI expects a fixed environment variable, set `env` on the field when requesting it (for example `SERVICE_TOKEN`); `secret_run` injects both names. For a tool that reads a config file, write the value to a file under `/tmp` inside the command and remove it when the command ends; do not leave it in the home.",
@@ -142,6 +142,7 @@ export function renderWorkerSecretsSection(options: { authAvailable?: boolean } 
           "When a login needs the user in a browser — an OAuth device flow, a CLI login URL, a verification code — send the https link and any one-time code with `auth_request`. They arrive in a direct message with a 完了 button, so they never appear in the conversation channel; never paste them into your result either.",
           "",
           "Use `secret_request` instead when you need a password or token back. `auth_request` returns immediately; when the user finishes or dismisses the step you receive a new message, so continue the login then instead of waiting in the same turn.",
+          "If you pass `verify`, the user sees the command in the DM and explicitly approves running it after pressing 完了; Klein runs it in the worker's own shell — the host shell for owner workers and the sandbox for linked users.",
         ]
       : []),
   ].join("\n");

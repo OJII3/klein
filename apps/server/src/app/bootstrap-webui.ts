@@ -2,42 +2,44 @@ import type { Logger } from "pino";
 
 import { DEFAULT_PROFILE, type LoadedProfile } from "./profile";
 import type { AppConfig } from "./config-schema";
-import type { FileChannelSessionStateStore } from "./channel-session-state-store";
-import { createCloudflareAccessAuthorizer } from "@modules/webui/infrastructure/cloudflare-access";
 import { createWebUiDependencies } from "@modules/webui/infrastructure/create-webui-dependencies";
+import type { ChannelNameSource } from "@modules/webui/ports/channel-name-source";
+import type { GuildNameSource } from "@modules/webui/ports/guild-name-source";
 import {
   resolveWebUiConfig,
   resolveWebUiStaticDirectory,
 } from "@modules/webui/infrastructure/webui-config";
 import { startWebUi } from "@modules/webui/infrastructure/elysia-webui-app";
 import { resolveSkillAudienceCapabilities } from "@runtime/pi/skill-availability";
-import type { SharedMemoryCoordinator } from "@modules/shared-memory/application/shared-memory-coordinator";
-import type { MarkdownUserMemoryStore } from "@modules/user-memory/infrastructure/markdown-user-memory-store";
-import type { FileProactivePreferenceStore } from "@modules/proactivity/infrastructure/file-proactive-preference-store";
-import type { FileFollowUpStore } from "@modules/proactivity/infrastructure/file-follow-up-store";
-import type { FileProactiveSignalStore } from "@modules/proactivity/infrastructure/file-proactive-signal-store";
-import type { FileInitiativeGoalStore } from "@modules/initiative/infrastructure/file-initiative-goal-store";
-import type { DiscordJsService } from "@modules/discord/infrastructure/discord-js-service";
+import type { SharedMemoryWebSource } from "@modules/webui/infrastructure/adapters/shared-memory-web-adapter";
+import type { UserMemoryWebSource } from "@modules/webui/infrastructure/adapters/user-memory-web-adapter";
+import type { ProactivePreferenceStore } from "@modules/proactivity/ports/proactive-preference-store";
+import type { FollowUpStore } from "@modules/proactivity/ports/follow-up-store";
+import type { ProactiveSignalStore } from "@modules/proactivity/ports/proactive-signal-store";
+import type { InitiativeGoalStore } from "@modules/initiative/ports/initiative-goal-store";
 import type { LocationStore } from "@modules/location/ports/location-store";
 
 export interface WebUiRuntimeDependencies {
   readonly config: AppConfig;
   readonly profile: LoadedProfile;
   readonly logger: Logger;
-  readonly sharedMemoryCoordinator: SharedMemoryCoordinator | undefined;
-  readonly userMemoryStore: MarkdownUserMemoryStore | undefined;
-  readonly channelSessionStateStore: FileChannelSessionStateStore;
-  readonly discordService: DiscordJsService;
+  readonly sharedMemoryCoordinator: SharedMemoryWebSource | undefined;
+  readonly userMemoryStore: UserMemoryWebSource | undefined;
+  readonly channelSessionStateStore: ChannelNameSource;
+  readonly discordService: GuildNameSource;
   readonly agentDir: string;
   readonly logDirectory: string;
   readonly ownerUserId: string | undefined;
   readonly tunnelToken: string | undefined;
   readonly environment: Readonly<Record<string, string | undefined>>;
-  readonly proactivityEnabled: boolean;
-  readonly proactivePreferenceStore: FileProactivePreferenceStore;
-  readonly proactiveFollowUpStore: FileFollowUpStore;
-  readonly proactiveSignalStore: FileProactiveSignalStore;
-  readonly initiativeGoalStore: FileInitiativeGoalStore | undefined;
+  readonly proactivity:
+    | {
+        readonly preferenceStore: ProactivePreferenceStore;
+        readonly followUpStore: FollowUpStore;
+        readonly signalStore: ProactiveSignalStore;
+        readonly goalStore: Pick<InitiativeGoalStore, "listAll"> | undefined;
+      }
+    | undefined;
   readonly location: LocationStore;
 }
 
@@ -55,11 +57,7 @@ export async function createWebUiRuntime(dependencies: WebUiRuntimeDependencies)
     ownerUserId,
     tunnelToken,
     environment,
-    proactivityEnabled,
-    proactivePreferenceStore,
-    proactiveFollowUpStore,
-    proactiveSignalStore,
-    initiativeGoalStore,
+    proactivity,
     location,
   } = dependencies;
 
@@ -80,13 +78,13 @@ export async function createWebUiRuntime(dependencies: WebUiRuntimeDependencies)
     guildNameSource: discordService,
     ...(sharedMemoryCoordinator ? { sharedMemory: sharedMemoryCoordinator } : {}),
     ...(userMemoryStore ? { userMemory: userMemoryStore } : {}),
-    ...(proactivityEnabled
+    ...(proactivity
       ? {
           proactivity: {
-            preferenceStore: proactivePreferenceStore,
-            followUpStore: proactiveFollowUpStore,
-            signalStore: proactiveSignalStore,
-            ...(initiativeGoalStore ? { goalStore: initiativeGoalStore } : {}),
+            preferenceStore: proactivity.preferenceStore,
+            followUpStore: proactivity.followUpStore,
+            signalStore: proactivity.signalStore,
+            ...(proactivity.goalStore ? { goalStore: proactivity.goalStore } : {}),
           },
         }
       : {}),
@@ -101,10 +99,11 @@ export async function createWebUiRuntime(dependencies: WebUiRuntimeDependencies)
     staticDirectory: resolveWebUiStaticDirectory(),
     cloudflaredEnabled: webUiConfig.cloudflaredEnabled,
     tunnelToken,
+    ownerEmail: webUiConfig.ownerEmail,
+    allowedHosts: webUiConfig.allowedHosts,
+    cloudflareTeamDomain: webUiConfig.cloudflareTeamDomain,
+    cloudflareAudience: webUiConfig.cloudflareAudience,
     environment,
     logger,
-    ...(webUiConfig.cloudflaredEnabled
-      ? { authorizeRequest: createCloudflareAccessAuthorizer() }
-      : {}),
   });
 }

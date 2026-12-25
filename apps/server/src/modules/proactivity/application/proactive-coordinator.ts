@@ -126,7 +126,11 @@ export class ProactiveCoordinator
       const current = await this.options.signalStore.get(signal.id);
       if (!current || current.status !== "queued" || current.delivery?.mode !== "attach") continue;
       if (isSignalExpired(current, now)) {
-        await this.options.signalStore.update(markSignalExpired(current, now));
+        await this.options.signalStore.mutate(signal.id, (stored) =>
+          stored.status === "queued" && isSignalExpired(stored, now)
+            ? markSignalExpired(stored, now)
+            : undefined,
+        );
         continue;
       }
       queued.push(current);
@@ -137,11 +141,13 @@ export class ProactiveCoordinator
   async ingestWatchSignal(input: WatchSignalInput): Promise<WatchSignalResult> {
     const { watch, now } = input;
     const evidenceText = input.output.slice(0, SIGNAL_EVIDENCE_LIMIT);
+    const ownerFeaturesAllowed = watch.ownerFeaturesAllowed === true;
     const signal: ProactiveSignal = {
       version: 1,
       id: randomUUID(),
       channelId: watch.channelId,
       accessScope: watch.accessScope,
+      ...(ownerFeaturesAllowed ? { ownerFeaturesAllowed: true } : {}),
       audience: watch.accessScope === "public" ? "public" : "owner",
       source: { kind: "watch", ref: watch.id },
       topic: watch.name,
@@ -175,11 +181,13 @@ export class ProactiveCoordinator
             ? "silent"
             : "today";
     const summary = input.summary.slice(0, SIGNAL_EVIDENCE_LIMIT);
+    const ownerFeaturesAllowed = input.ownerFeaturesAllowed === true;
     const signal: ProactiveSignal = {
       version: 1,
       id: randomUUID(),
       channelId: input.channelId,
       accessScope: input.accessScope,
+      ...(ownerFeaturesAllowed ? { ownerFeaturesAllowed: true } : {}),
       audience: input.accessScope === "public" ? "public" : "owner",
       source: { kind: "goal", ref: input.goalId },
       topic: input.topic,
@@ -276,11 +284,13 @@ export class ProactiveCoordinator
       {
         readonly channelId: string;
         readonly accessScope: AccessScope;
+        readonly ownerFeaturesAllowed: boolean;
         readonly signals: ProactiveSignal[];
       }
     >();
     for (const signal of queued) {
-      const key = `${signal.channelId}\u0000${signal.accessScope}`;
+      const ownerFeaturesAllowed = signal.ownerFeaturesAllowed === true;
+      const key = `${signal.channelId}\u0000${signal.accessScope}\u0000${ownerFeaturesAllowed}`;
       const group = groups.get(key);
       if (group) {
         group.signals.push(signal);
@@ -288,6 +298,7 @@ export class ProactiveCoordinator
         groups.set(key, {
           channelId: signal.channelId,
           accessScope: signal.accessScope,
+          ownerFeaturesAllowed,
           signals: [signal],
         });
       }
@@ -308,7 +319,11 @@ export class ProactiveCoordinator
       const selected: ProactiveSignal[] = [];
       for (const signal of group.signals) {
         if (isSignalExpired(signal, now)) {
-          await this.options.signalStore.update(markSignalExpired(signal, now));
+          await this.options.signalStore.mutate(signal.id, (stored) =>
+            stored.status === "queued" && isSignalExpired(stored, now)
+              ? markSignalExpired(stored, now)
+              : undefined,
+          );
           continue;
         }
         if (Date.parse(signal.observedAt) >= digestTime) continue;
@@ -320,6 +335,7 @@ export class ProactiveCoordinator
       batches.push({
         channelId: group.channelId,
         accessScope: group.accessScope,
+        ...(group.ownerFeaturesAllowed ? { ownerFeaturesAllowed: true } : {}),
         signals: selected,
         text: [DIGEST_INSTRUCTION, ...selected.map((signal) => formatSignal(signal))].join("\n"),
       });
@@ -334,24 +350,33 @@ export class ProactiveCoordinator
     now: number,
   ): Promise<void> {
     for (const signal of signals) {
-      await this.options.signalStore.update(markSignalSurfaced(signal, mode, now));
-      if (mode === "silent") continue;
+      const surfaced = await this.options.signalStore.mutate(signal.id, (current) =>
+        current.status === "queued" ? markSignalSurfaced(current, mode, now) : undefined,
+      );
+      if (surfaced === undefined || mode === "silent") continue;
 
       try {
-        await this.options.onSignalSurfaced?.(signal, mode, now);
+        await this.options.onSignalSurfaced?.(surfaced, mode, now);
       } catch (error) {
         this.options.logger?.warn(
-          { err: error, event: "proactive_signal_surfaced_hook_failed", signalId: signal.id },
+          { err: error, event: "proactive_signal_surfaced_hook_failed", signalId: surfaced.id },
           "Failed to run the signal surfaced hook",
         );
       }
 
-      if (signal.source.kind !== "watch" || signal.source.ref === undefined) continue;
+      if (surfaced.source.kind !== "watch" || surfaced.source.ref === undefined) continue;
 
-      const followUps = await this.options.followUpStore.listByWatcher("watch", signal.source.ref);
+      const followUps = await this.options.followUpStore.listByWatcher(
+        "watch",
+        surfaced.source.ref,
+      );
       for (const followUp of followUps) {
         if (followUp.status !== "active" && followUp.status !== "notified") continue;
-        await this.options.followUpStore.update(markFollowUpNotified(followUp, now));
+        await this.options.followUpStore.mutate(followUp.id, (current) =>
+          current.status === "active" || current.status === "notified"
+            ? markFollowUpNotified(current, now)
+            : undefined,
+        );
       }
     }
   }
@@ -361,13 +386,18 @@ export class ProactiveCoordinator
     const followUps = await this.options.followUpStore.listByWatcher(kind, id);
     for (const followUp of followUps) {
       if (followUp.status !== "active" && followUp.status !== "notified") continue;
-      await this.options.followUpStore.update(markFollowUpDone(followUp, now));
+      await this.options.followUpStore.mutate(followUp.id, (current) =>
+        current.status === "active" || current.status === "notified"
+          ? markFollowUpDone(current, now)
+          : undefined,
+      );
     }
   }
 
   async createFollowUp(input: {
     readonly channelId: string;
     readonly accessScope: AccessScope;
+    readonly ownerFeaturesAllowed?: boolean;
     readonly subject: string;
     readonly watcher: FollowUpWatcher;
   }): Promise<FollowUp> {
@@ -380,6 +410,7 @@ export class ProactiveCoordinator
       input.watcher,
       input.channelId,
       input.accessScope,
+      input.ownerFeaturesAllowed,
     );
     if (!resolvedWatcher) {
       throw new Error("The requested watch target was not found in this conversation.");
@@ -426,18 +457,14 @@ export class ProactiveCoordinator
     id: string,
     status: "done" | "dismissed",
   ): Promise<boolean> {
-    const followUp = await this.options.followUpStore.get(id);
-    if (!followUp || followUp.channelId !== channelId || followUp.accessScope !== accessScope) {
-      return false;
-    }
-
     const now = this.now();
-    const updated: FollowUp =
-      status === "done"
-        ? markFollowUpDone(followUp, now)
-        : { ...followUp, status: "dismissed", updatedAt: new Date(now).toISOString() };
-    await this.options.followUpStore.update(updated);
-    return true;
+    const updated = await this.options.followUpStore.mutate(id, (current) => {
+      if (current.channelId !== channelId || current.accessScope !== accessScope) return undefined;
+      return status === "done"
+        ? markFollowUpDone(current, now)
+        : { ...current, status: "dismissed", updatedAt: new Date(now).toISOString() };
+    });
+    return updated !== undefined;
   }
 
   async listQueuedSignals(
@@ -450,7 +477,11 @@ export class ProactiveCoordinator
 
     for (const signal of queued) {
       if (isSignalExpired(signal, now)) {
-        await this.options.signalStore.update(markSignalExpired(signal, now));
+        await this.options.signalStore.mutate(signal.id, (stored) =>
+          stored.status === "queued" && isSignalExpired(stored, now)
+            ? markSignalExpired(stored, now)
+            : undefined,
+        );
         continue;
       }
       visible.push(signal);
@@ -460,13 +491,13 @@ export class ProactiveCoordinator
   }
 
   async dismissSignal(channelId: string, accessScope: AccessScope, id: string): Promise<boolean> {
-    const signal = await this.options.signalStore.get(id);
-    if (!signal || signal.channelId !== channelId || signal.accessScope !== accessScope) {
-      return false;
-    }
-
-    await this.options.signalStore.update(markSignalDismissed(signal, this.now()));
-    return true;
+    const now = this.now();
+    const dismissed = await this.options.signalStore.mutate(id, (current) =>
+      current.channelId === channelId && current.accessScope === accessScope
+        ? markSignalDismissed(current, now)
+        : undefined,
+    );
+    return dismissed !== undefined;
   }
 
   private async collectPendingSignals(
@@ -479,7 +510,11 @@ export class ProactiveCoordinator
 
     for (const signal of queued) {
       if (isSignalExpired(signal, now)) {
-        await this.options.signalStore.update(markSignalExpired(signal, now));
+        await this.options.signalStore.mutate(signal.id, (stored) =>
+          stored.status === "queued" && isSignalExpired(stored, now)
+            ? markSignalExpired(stored, now)
+            : undefined,
+        );
         continue;
       }
       if (selected.length < MAX_PENDING_SIGNALS) selected.push(signal);
@@ -523,22 +558,33 @@ export class ProactiveCoordinator
         (current.status === "active" || current.status === "notified") &&
         isFollowUpExpired(current, now)
       ) {
-        current = markFollowUpExpired(current, now);
-        await this.options.followUpStore.update(current);
-        this.options.logger?.debug(
-          { event: "proactive_follow_up_expired", followUpId: current.id },
-          "Marked a follow-up as expired",
+        const expired = await this.options.followUpStore.mutate(current.id, (stored) =>
+          (stored.status === "active" || stored.status === "notified") &&
+          isFollowUpExpired(stored, now)
+            ? markFollowUpExpired(stored, now)
+            : undefined,
         );
+        if (expired !== undefined) {
+          this.options.logger?.debug(
+            { event: "proactive_follow_up_expired", followUpId: expired.id },
+            "Marked a follow-up as expired",
+          );
+        }
         continue;
       }
 
       if (current.status === "active" || current.status === "notified") {
         const watcher = await this.resolveWatcher(current.watcher, channelId, accessScope);
         if (!watcher) {
-          current = markFollowUpOrphaned(current, now);
-          await this.options.followUpStore.update(current);
+          const orphaned = await this.options.followUpStore.mutate(current.id, (stored) =>
+            stored.status === "active" || stored.status === "notified"
+              ? markFollowUpOrphaned(stored, now)
+              : undefined,
+          );
+          if (orphaned === undefined) continue;
+          current = orphaned;
           this.options.logger?.debug(
-            { event: "proactive_follow_up_orphaned", followUpId: current.id },
+            { event: "proactive_follow_up_orphaned", followUpId: orphaned.id },
             "Marked a follow-up as orphaned",
           );
         }
@@ -554,14 +600,23 @@ export class ProactiveCoordinator
     watcher: FollowUpWatcher,
     channelId: string,
     accessScope: AccessScope,
+    ownerFeaturesAllowed?: boolean,
   ): Promise<ResolvedWatcher | undefined> {
     switch (watcher.kind) {
       case "watch":
       case "reminder":
         return this.options.watcherLookup.find(watcher.kind, watcher.id, channelId, accessScope);
       case "worker": {
-        const worker = this.options.workers
-          .list({ conversationKey: { kind: "discord", channelId }, accessScope })
+        const ownerFeatureScopes =
+          ownerFeaturesAllowed === undefined ? [true, false] : [ownerFeaturesAllowed];
+        const worker = ownerFeatureScopes
+          .flatMap((flag) =>
+            this.options.workers.list({
+              conversationKey: { kind: "discord", channelId },
+              accessScope,
+              ownerFeaturesAllowed: flag,
+            }),
+          )
           .find(
             (candidate) =>
               candidate.id === watcher.id &&

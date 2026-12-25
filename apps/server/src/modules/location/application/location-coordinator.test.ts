@@ -13,9 +13,12 @@ class MemoryRepository implements LocationTrailRepository {
     return this.fixes;
   }
 
-  async save(fixes: readonly LocationFix[]): Promise<void> {
+  async update(
+    mutate: (current: readonly LocationFix[]) => readonly LocationFix[],
+  ): Promise<readonly LocationFix[]> {
     this.saves += 1;
-    this.fixes = fixes;
+    this.fixes = mutate(this.fixes);
+    return this.fixes;
   }
 }
 

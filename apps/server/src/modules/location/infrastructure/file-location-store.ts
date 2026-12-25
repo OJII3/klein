@@ -44,7 +44,18 @@ export class FileLocationStore implements LocationTrailRepository {
     return [...this.store.getState()];
   }
 
-  async save(fixes: readonly LocationFix[]): Promise<void> {
-    await this.store.update(() => [...fixes]);
+  /**
+   * Why: the mutator may run again against a newer file after a conflict retry,
+   * so the coordinator appends its fix to the latest stored trail.
+   */
+  async update(
+    mutate: (current: readonly LocationFix[]) => readonly LocationFix[],
+  ): Promise<readonly LocationFix[]> {
+    let next: readonly LocationFix[] = [];
+    await this.store.update((current) => {
+      next = mutate(current);
+      return [...next];
+    });
+    return next;
   }
 }

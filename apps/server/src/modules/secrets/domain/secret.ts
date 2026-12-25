@@ -34,6 +34,11 @@ export const SECRET_MAX_FIELDS = 5;
 
 export const SECRET_DEFAULT_REQUEST_TTL_MINUTES = 15;
 export const SECRET_MAX_REQUEST_TTL_MINUTES = 60;
+export const SECRET_MAX_ALLOWED_COMMANDS = 10;
+export const SECRET_ALLOWED_COMMAND_MAX_LENGTH = 200;
+
+/** Security: Allowed commands are shell prefixes, so shell control operators must be rejected. */
+const SHELL_CONTROL_OPERATORS = /[;&|<>()`\r\n]/u;
 
 export interface SecretField {
   readonly key: string;
@@ -45,6 +50,8 @@ export interface SecretSummary {
   readonly service: string;
   readonly label: string;
   readonly fields: readonly SecretField[];
+  /** Security: Command prefixes the user approved when saving this secret. */
+  readonly allowedCommands: readonly string[];
   readonly updatedAt: string;
 }
 
@@ -55,6 +62,43 @@ export interface SecretValues extends SecretSummary {
 
 export function secretEnvironmentVariableName(service: string, fieldKey: string): string {
   return `KLEIN_SECRET_${service.toUpperCase().replaceAll("-", "_")}_${fieldKey.toUpperCase()}`;
+}
+
+export function normalizeSecretCommand(command: string): string {
+  return command.trim().replaceAll(/\s+/gu, " ");
+}
+
+export function validateSecretAllowedCommands(commands: readonly string[]): string | undefined {
+  if (commands.length === 0) return "At least one allowed command is required.";
+  if (commands.length > SECRET_MAX_ALLOWED_COMMANDS) {
+    return `At most ${SECRET_MAX_ALLOWED_COMMANDS} allowed commands are supported.`;
+  }
+  for (const raw of commands) {
+    if (SHELL_CONTROL_OPERATORS.test(raw)) {
+      return `An allowed command must be a single command without shell operators: ${raw}`;
+    }
+    const command = normalizeSecretCommand(raw);
+    if (command.length === 0 || command.length > SECRET_ALLOWED_COMMAND_MAX_LENGTH) {
+      return `Allowed commands must be 1 to ${SECRET_ALLOWED_COMMAND_MAX_LENGTH} characters.`;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Security: `secret_run` only injects a secret into a command whose prefix the user
+ * approved, and refuses shell chaining that could escape that prefix.
+ */
+export function matchAllowedSecretCommand(
+  command: string,
+  allowedCommands: readonly string[],
+): string | undefined {
+  if (SHELL_CONTROL_OPERATORS.test(command)) return undefined;
+  const normalized = normalizeSecretCommand(command);
+  return allowedCommands.find((allowed) => {
+    const prefix = normalizeSecretCommand(allowed);
+    return normalized === prefix || normalized.startsWith(`${prefix} `);
+  });
 }
 
 /** External: Discord modal titles and input labels are single-line. */

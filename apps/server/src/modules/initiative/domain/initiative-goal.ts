@@ -21,6 +21,12 @@ export interface InitiativeGoal {
   readonly id: string;
   readonly channelId: string;
   readonly accessScope: AccessScope;
+  /**
+   * Security: Persisted when the goal is created so its worker uses the creator's
+   * owner capability instead of re-deriving it from the shared access scope.
+   * Older records without it are treated as false.
+   */
+  readonly ownerFeaturesAllowed?: boolean;
   readonly title: string;
   readonly rationale: string;
   readonly source: InitiativeGoalSource;
@@ -118,12 +124,14 @@ export function parseInitiativeGoal(value: unknown): InitiativeGoal {
     updatedAt,
   } = value;
   const accessScope = parseAccessScope(value.accessScope);
+  const { ownerFeaturesAllowed } = value;
   if (
     typeof id !== "string" ||
     id.length === 0 ||
     typeof channelId !== "string" ||
     channelId.length === 0 ||
     accessScope === undefined ||
+    (ownerFeaturesAllowed !== undefined && typeof ownerFeaturesAllowed !== "boolean") ||
     typeof title !== "string" ||
     title.length === 0 ||
     title.length > TITLE_MAX_LENGTH ||
@@ -153,6 +161,7 @@ export function parseInitiativeGoal(value: unknown): InitiativeGoal {
     id,
     channelId,
     accessScope,
+    ...(ownerFeaturesAllowed !== undefined ? { ownerFeaturesAllowed } : {}),
     title,
     rationale,
     source: parseSource(source),

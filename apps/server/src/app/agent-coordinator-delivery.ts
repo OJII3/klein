@@ -5,7 +5,6 @@ import type { Logger } from "pino";
 import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { WorkerResult } from "@shared/contracts/worker-control";
 import type { WorkerResultTranslation } from "@shared/contracts/worker-result-translation";
-import type { DiscordConversationAgent } from "@agents/discord/discord-agent";
 import type { DiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import type { DiscordOperatingStatus } from "./discord-operating-lifecycle";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
@@ -19,23 +18,29 @@ import type {
 } from "@modules/proactivity/ports/proactive-operations";
 import type { AccessScope } from "@shared/kernel/access";
 import { formatJapanLongTimestamp } from "@shared/kernel/japan-time";
-import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
 import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
-import type { ChannelSessionManager } from "./channel-session-manager";
 import { ScheduledTaskDeliveryCoordinator } from "./scheduled-task-delivery-coordinator";
 import type { WorkerResultTranslationService } from "./agent-coordinator-translation";
+import type { InboxEventCompletion } from "./conversation-inbox";
 
 const HOUR_MS = 60 * 60 * 1_000;
 
+export interface AgentEventDeliveryInput {
+  readonly conversationKey: DiscordConversationKey;
+  readonly accessScope: AccessScope;
+  readonly ownerFeaturesAllowed: boolean;
+  readonly event: AgentEvent;
+  readonly completion?: InboxEventCompletion;
+}
+
 export interface AgentResultDeliveryDependencies {
-  readonly sessionManager: ChannelSessionManager<DiscordConversationAgent>;
+  readonly deliverEvent: (input: AgentEventDeliveryInput) => Promise<boolean>;
   readonly operatingState: Pick<DiscordOperatingStatus, "isActive">;
   readonly accessPolicy?: DiscordAccessPolicy;
   readonly channelApi: DiscordChannelApi;
   readonly logger: Logger;
   readonly initiative?: InitiativeWorkerResultHandler;
   readonly proactive?: ProactiveDeliveryOperations;
-  readonly taskCoordinator: TaskCoordinator;
   readonly scheduledTaskDeliveryCoordinator: ScheduledTaskDeliveryCoordinator;
   readonly translation: WorkerResultTranslationService;
 }
@@ -60,7 +65,7 @@ export class AgentResultDelivery {
 
     for (const batch of batches) {
       try {
-        await this.deps.taskCoordinator.run(() => this.deliverDigest(batch));
+        await this.deliverDigest(batch);
       } catch (error) {
         this.deps.logger.warn(
           {
@@ -119,73 +124,39 @@ export class AgentResultDelivery {
         isReminder: completedReminder,
       });
 
-    let delivered = false;
-    await this.deps.sessionManager.runForConversation(conversationKey, async () => {
-      if (!this.deps.operatingState.isActive()) return;
-      await this.deps.sessionManager.runTurn(conversationKey, accessScope, async (agent) => {
-        await agent.promptEvent(createWorkerResultEvent(deliveredResult, translation, result));
-        delivered = true;
-      });
+    await this.deps.deliverEvent({
+      conversationKey,
+      accessScope,
+      ownerFeaturesAllowed: result.ownerFeaturesAllowed === true,
+      event: createWorkerResultEvent(deliveredResult, translation, result),
+      completion: { kind: "worker-result", workerId: result.workerId },
     });
-    if (!delivered) return;
-
-    try {
-      await this.deps.proactive?.markWatcherCompleted("worker", result.workerId);
-    } catch (error) {
-      this.deps.logger.warn(
-        {
-          err: error,
-          event: "proactive_watcher_completion_failed",
-          watcherKind: "worker",
-          watcherId: result.workerId,
-        },
-        "Failed to mark follow-ups for a worker as done",
-      );
-    }
   }
   private async deliverInitiativeResult(result: InitiativeGoalResult): Promise<void> {
     if (result.decision.mode !== "interrupt") return;
     const { result: deliveredResult, translation } =
       await this.deps.translation.translateInitiativeResult(result);
     const conversationKey = { kind: "discord", channelId: result.goal.channelId } as const;
-    let delivered = false;
-
-    await this.deps.sessionManager.runForConversation(conversationKey, async () => {
-      if (!this.deps.operatingState.isActive()) return;
-      await this.deps.sessionManager.runTurn(
-        conversationKey,
-        result.goal.accessScope,
-        async (agent) => {
-          await agent.promptEvent(createInitiativeResultEvent(deliveredResult, translation));
-          delivered = true;
-        },
-      );
+    await this.deps.deliverEvent({
+      conversationKey,
+      accessScope: result.goal.accessScope,
+      ownerFeaturesAllowed: result.goal.ownerFeaturesAllowed === true,
+      event: createInitiativeResultEvent(deliveredResult, translation),
+      completion: {
+        kind: "initiative-result",
+        goalId: result.goal.id,
+        signal: result.signal,
+      },
     });
-    if (delivered) {
-      try {
-        await this.deps.proactive?.markSignalsSurfaced([result.signal], "interrupt", Date.now());
-      } catch (error) {
-        this.deps.logger.warn(
-          {
-            err: error,
-            event: "proactive_initiative_signal_surface_failed",
-            goalId: result.goal.id,
-            signalId: result.signal.id,
-          },
-          "Failed to mark an initiative interrupt signal as surfaced",
-        );
-      }
-      await this.deps.initiative?.markResultDelivered(result.goal.id);
-    }
   }
 
   private async deliverDigest(batch: ProactiveDigestBatch): Promise<void> {
     const conversationKey = { kind: "discord", channelId: batch.channelId } as const;
-    await this.deps.sessionManager.runForConversation(conversationKey, async () => {
-      if (!this.deps.operatingState.isActive()) return;
-      await this.deps.sessionManager.runTurn(conversationKey, batch.accessScope, async (agent) => {
-        await agent.promptEvent(createProactiveDigestEvent(batch));
-      });
+    await this.deps.deliverEvent({
+      conversationKey,
+      accessScope: batch.accessScope,
+      ownerFeaturesAllowed: batch.ownerFeaturesAllowed === true,
+      event: createProactiveDigestEvent(batch),
     });
   }
   private async isWorkerDeliveryAllowed(

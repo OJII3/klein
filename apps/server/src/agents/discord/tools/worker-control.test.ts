@@ -49,6 +49,9 @@ function createTarget() {
           ]
         : [];
     },
+    scopeOf() {
+      return undefined;
+    },
   };
   return { target, started, sent, closed, listed };
 }
@@ -136,6 +139,7 @@ test("sends a follow-up to a worker with bound scope", async () => {
       scope: {
         conversationKey: { kind: "discord", channelId: "channel-1" },
         accessScope: "public",
+        ownerFeaturesAllowed: false,
       },
       workerId: "worker-1",
       message: "check again",
@@ -163,6 +167,7 @@ test("closes a worker with bound scope", async () => {
       scope: {
         conversationKey: { kind: "discord", channelId: "channel-1" },
         accessScope: "public",
+        ownerFeaturesAllowed: false,
       },
       workerId: "worker-1",
     },
@@ -185,7 +190,11 @@ test("lists the workers of the current conversation and accessScope", async () =
   );
 
   assert.deepEqual(listed, [
-    { conversationKey: { kind: "discord", channelId: "channel-1" }, accessScope: "public" },
+    {
+      conversationKey: { kind: "discord", channelId: "channel-1" },
+      accessScope: "public",
+      ownerFeaturesAllowed: false,
+    },
   ]);
   assert.match(JSON.stringify(result.content), /worker-1/);
 });
@@ -232,6 +241,9 @@ test("describes worker capabilities that the conversation scope grants", () => {
   const linkedTools = unpackControlTools(
     createWorkerControlTools(target, "channel-1", "user:456", false),
   );
+  const bystanderTools = unpackControlTools(
+    createWorkerControlTools(target, "channel-1", "owner:123", false),
+  );
 
   assert.match(publicTools.workerStart.description, /Prefer worker_start/);
   assert.match(
@@ -263,4 +275,81 @@ test("describes worker capabilities that the conversation scope grants", () => {
   assert.match(linkedTools.workerStart.description, /agent-browser/);
   assert.match(linkedTools.workerStart.description, /sandboxed shell/);
   assert.doesNotMatch(linkedTools.workerStart.description, /coding_session_start/);
+  assert.doesNotMatch(
+    bystanderTools.workerStart.description,
+    /agent-browser|coding_session_start|sandboxed shell|unsandboxed shell|secret_request/,
+  );
+});
+
+test("keys worker operations by ownerFeaturesAllowed in the shared owner scope", async () => {
+  const { target, sent, closed, listed, started } = createTarget();
+  const ctx = await createStubExtensionToolContext();
+  const bystanderTools = unpackControlTools(
+    createWorkerControlTools(target, "channel-1", "owner:123", false),
+  );
+  const ownerTools = unpackControlTools(
+    createWorkerControlTools(target, "channel-1", "owner:123", true),
+  );
+
+  await bystanderTools.workerStart.execute(
+    "tool-call",
+    { prompt: "bystander work" },
+    undefined,
+    undefined,
+    ctx,
+  );
+  await ownerTools.workerStart.execute(
+    "tool-call",
+    { prompt: "owner work" },
+    undefined,
+    undefined,
+    ctx,
+  );
+  await bystanderTools.workerSend.execute(
+    "tool-call",
+    { workerId: "worker-1", message: "from bystander" },
+    undefined,
+    undefined,
+    ctx,
+  );
+  await ownerTools.workerSend.execute(
+    "tool-call",
+    { workerId: "worker-1", message: "from owner" },
+    undefined,
+    undefined,
+    ctx,
+  );
+  await bystanderTools.workerClose.execute(
+    "tool-call",
+    { workerId: "worker-1" },
+    undefined,
+    undefined,
+    ctx,
+  );
+  await ownerTools.workerClose.execute(
+    "tool-call",
+    { workerId: "worker-1" },
+    undefined,
+    undefined,
+    ctx,
+  );
+  await bystanderTools.workerList.execute("tool-call", {}, undefined, undefined, ctx);
+  await ownerTools.workerList.execute("tool-call", {}, undefined, undefined, ctx);
+
+  assert.deepEqual(
+    started.map((input) => input.ownerFeaturesAllowed),
+    [false, true],
+  );
+  assert.deepEqual(
+    sent.map((entry) => entry.scope.ownerFeaturesAllowed),
+    [false, true],
+  );
+  assert.deepEqual(
+    closed.map((entry) => entry.scope.ownerFeaturesAllowed),
+    [false, true],
+  );
+  assert.deepEqual(
+    listed.map((scope) => scope.ownerFeaturesAllowed),
+    [false, true],
+  );
 });

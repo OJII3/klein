@@ -19,6 +19,7 @@ export const AUTH_VERIFY_OUTPUT_MAX_LENGTH = 500;
 export type AuthVerification =
   | { readonly kind: "verified"; readonly output: string }
   | { readonly kind: "failed"; readonly output: string }
+  | { readonly kind: "declined" }
   | { readonly kind: "not-configured" }
   | { readonly kind: "unavailable"; readonly reason: string };
 
@@ -41,6 +42,8 @@ export interface AuthRequest {
   readonly verify?: string;
   readonly createdAt: string;
   readonly expiresAt: string;
+  /** Why: the browser step is done but the user has not yet approved running verify. */
+  readonly awaitingVerificationApproval?: boolean;
   /** Why: recorded after sending so the outcome can edit the same message. */
   readonly dmChannelId?: string;
   readonly dmMessageId?: string;
@@ -101,6 +104,9 @@ export function validateAuthRequestVerify(verify: string): string | undefined {
     return `The verify command must be at most ${AUTH_REQUEST_VERIFY_MAX_LENGTH} characters.`;
   }
   if (/[\r\n]/u.test(trimmed)) return "The verify command must be a single line.";
+  if (/[;&|<>()`]/u.test(trimmed)) {
+    return "The verify command must be a single read-only command without shell operators.";
+  }
   return undefined;
 }
 

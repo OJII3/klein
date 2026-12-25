@@ -14,6 +14,7 @@ const request: SecretRequest = {
   label: "Example login",
   reason: "needed",
   fields: [{ key: "password", label: "Password" }],
+  allowedCommands: [],
   createdAt: "2026-01-01T00:00:00.000Z",
   expiresAt: "2026-01-01T01:00:00.000Z",
 };

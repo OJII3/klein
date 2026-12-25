@@ -10,7 +10,7 @@ import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-acces
 import type { DiscordMessage } from "@modules/discord/domain/discord-message";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import { isOwnerAccessScope, parseAccessScope } from "@shared/kernel/access";
+import { parseAccessScope } from "@shared/kernel/access";
 import { AgentCoordinator } from "./agent-coordinator";
 import type { ChannelSessionStateStore } from "@shared/contracts/channel-session-state";
 import {
@@ -113,15 +113,24 @@ function createHarness(
       list() {
         return [];
       },
+      scopeOf() {
+        return undefined;
+      },
     },
     ownerUserId: ownerId,
     channelSessionStateStore: store,
-    createDiscordAgent: (channelId, sessionKey, handoffContext, accessScope) =>
+    createDiscordAgent: (
+      channelId,
+      sessionKey,
+      handoffContext,
+      accessScope,
+      ownerFeaturesAllowed,
+    ) =>
       DiscordAgent.create(factory, channelId, "system prompt", {
         accessScope: parseAccessScope(accessScope),
         sessionKey,
         handoffContext,
-        ownerFeaturesAllowed: isOwnerAccessScope(accessScope, ownerId),
+        ownerFeaturesAllowed,
         ownerUserId: ownerId,
         tools: () => [],
       }),
@@ -153,7 +162,7 @@ function createHarness(
   };
 }
 
-test("bystander messages join the owner session and never enter shared memory", async () => {
+test("bystander messages join the owner session without owner features and never enter shared memory", async () => {
   await using temp = await createTempDir("klein-owner-");
   const directory = temp.path;
   const store = new FileChannelSessionStateStore(directory);
@@ -168,12 +177,15 @@ test("bystander messages join the owner session and never enter shared memory", 
       id: "message-other",
       author: { ...message.author, id: "other" },
     });
+    assert.equal(harness.creations.length, 2);
+    assert.equal(harness.creations[1]?.sessionKey, "discord-channel:channel:owner:123");
+    assert.equal(harness.creations[1]?.ownerFeaturesAllowed, false);
     await harness.coordinator.handleDiscordMessage({
       ...message,
       id: "message-bot",
       author: { ...message.author, bot: true },
     });
-    assert.equal(harness.creations.length, 1);
+    assert.equal(harness.creations.length, 2);
     assert.equal(harness.prompts.length, 2);
     assert.equal(harness.remembered.length, 0);
   } finally {

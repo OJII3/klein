@@ -26,20 +26,25 @@ import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
 import type { ChannelSessionStateStore } from "@shared/contracts/channel-session-state";
 import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
 import { ChannelSessionManager } from "./channel-session-manager";
-import type { ConversationInboxStore, InboxItem, InboxItemOutcome } from "./conversation-inbox";
+import {
+  MAX_INBOX_ATTEMPTS,
+  TerminalInboxEventError,
+  type ConversationInboxStore,
+  type InboxItem,
+  type InboxItemOutcome,
+} from "./conversation-inbox";
 import { ScheduledTaskDeliveryCoordinator } from "./scheduled-task-delivery-coordinator";
 import type { ClosedWorker } from "./worker-agent-coordinator";
 import { SessionSpeakerTracker } from "./session-speaker-tracker";
 import { ConversationPacingTracker } from "./conversation-pacing";
-import { AgentResultDelivery } from "./agent-coordinator-delivery";
+import { AgentResultDelivery, type AgentEventDeliveryInput } from "./agent-coordinator-delivery";
 import { DiscordMessageTurnProcessor } from "./agent-coordinator-message-processor";
 import { WorkerResultTranslationService } from "./agent-coordinator-translation";
-
-const MAX_INBOX_ATTEMPTS = 3;
 
 export interface PromptAgentEventInput {
   readonly conversationKey: DiscordConversationKey;
   readonly accessScope: AccessScope;
+  readonly ownerFeaturesAllowed?: boolean;
   readonly event: AgentEvent;
 }
 
@@ -54,8 +59,9 @@ export interface AgentCoordinatorDependencies {
   readonly createDiscordAgent: (
     channelId: string,
     sessionKey: string,
-    handoffContext?: string,
-    accessScope?: string,
+    handoffContext: string | undefined,
+    accessScope: string | undefined,
+    ownerFeaturesAllowed: boolean,
   ) => Promise<DiscordConversationAgent>;
   readonly discordUserDirectory?: DiscordUserDirectory;
   readonly channelSessionStateStore?: ChannelSessionStateStore;
@@ -91,12 +97,19 @@ export class AgentCoordinator {
     this.sessionManager = new ChannelSessionManager({
       accessPolicy: dependencies.accessPolicy,
       channelSessionStateStore: dependencies.channelSessionStateStore,
-      createAgent: (conversationKey, sessionKey, handoffContext, accessScope) =>
+      createAgent: (
+        conversationKey,
+        sessionKey,
+        handoffContext,
+        accessScope,
+        ownerFeaturesAllowed,
+      ) =>
         dependencies.createDiscordAgent(
           conversationKey.channelId,
           sessionKey,
           handoffContext,
           accessScope,
+          ownerFeaturesAllowed,
         ),
       channelApi: dependencies.channelApi,
       logger: this.logger,
@@ -116,14 +129,13 @@ export class AgentCoordinator {
       taskCoordinator: dependencies.taskCoordinator,
     });
     this.resultDelivery = new AgentResultDelivery({
-      sessionManager: this.sessionManager,
+      deliverEvent: (input) => this.deliverAgentEvent(input),
       operatingState: dependencies.operatingState,
       accessPolicy: dependencies.accessPolicy,
       channelApi: dependencies.channelApi,
       logger: this.logger,
       initiative: dependencies.initiative,
       proactive: dependencies.proactive,
-      taskCoordinator: dependencies.taskCoordinator,
       scheduledTaskDeliveryCoordinator: this.scheduledTaskDeliveryCoordinator,
       translation: new WorkerResultTranslationService({
         translator: dependencies.workerResultTranslator,
@@ -197,12 +209,20 @@ export class AgentCoordinator {
     event?: AgentEvent,
   ): Promise<boolean> {
     if (isPromptAgentEventInput(inputOrKey)) {
-      return this.enqueueConversationEvent(inputOrKey);
+      return this.enqueueConversationEvent({
+        ...inputOrKey,
+        ownerFeaturesAllowed: inputOrKey.ownerFeaturesAllowed === true,
+      });
     }
     if (accessScope === undefined || event === undefined) {
       throw new TypeError("promptEvent requires a conversation key, access scope, and event");
     }
-    return this.enqueueConversationEvent({ conversationKey: inputOrKey, accessScope, event });
+    return this.enqueueConversationEvent({
+      conversationKey: inputOrKey,
+      accessScope,
+      ownerFeaturesAllowed: false,
+      event,
+    });
   }
 
   async releaseWorkerSchedules(worker: ClosedWorker): Promise<void> {
@@ -255,16 +275,19 @@ export class AgentCoordinator {
     readonly event: AgentEvent;
     readonly conversationKey: DiscordConversationKey;
     readonly accessScope: AccessScope;
+    readonly ownerFeaturesAllowed: boolean;
   }): Promise<boolean> {
-    const enqueued = await this.dependencies.inbox.enqueue({
-      kind: "agent.event",
-      id: input.event.id,
-      conversationKey: input.conversationKey,
-      accessScope: input.accessScope,
-      enqueuedAt: new Date().toISOString(),
-      event: input.event,
-    });
-    if (!enqueued) return false;
+    const enqueued = await this.enqueueAgentEventItem(input);
+    if (!enqueued) {
+      const existing = await this.dependencies.inbox.getItem(input.conversationKey, input.event.id);
+      if (!existing) {
+        throw new Error(`Failed to enqueue agent event ${input.event.id}`);
+      }
+      if (existing.status === "done") return false;
+      if (existing.status === "failed" || existing.status === "interrupted") {
+        throw inboxEventError(existing, input.event.id);
+      }
+    }
     void this.drain(input.conversationKey).catch((error: unknown) => {
       this.logger.error(
         {
@@ -277,6 +300,49 @@ export class AgentCoordinator {
       );
     });
     return true;
+  }
+
+  private enqueueAgentEventItem(input: AgentEventDeliveryInput): Promise<boolean> {
+    return this.dependencies.inbox.enqueue({
+      kind: "agent.event",
+      id: input.event.id,
+      conversationKey: input.conversationKey,
+      accessScope: input.accessScope,
+      ownerFeaturesAllowed: input.ownerFeaturesAllowed,
+      enqueuedAt: new Date().toISOString(),
+      event: input.event,
+      ...(input.completion ? { completion: input.completion } : {}),
+    });
+  }
+
+  /**
+   * Why: Agent results and digests share the durable inbox pipeline with other events, so
+   * crash recovery, event-id dedupe, and the turn-progress check all behave the same way.
+   */
+  private async deliverAgentEvent(input: AgentEventDeliveryInput): Promise<boolean> {
+    const enqueued = await this.enqueueAgentEventItem(input);
+    if (!enqueued) {
+      const existing = await this.dependencies.inbox.getItem(input.conversationKey, input.event.id);
+      if (!existing) {
+        throw new Error(`Failed to enqueue agent event ${input.event.id}`);
+      }
+      if (existing.status === "done") return false;
+      if (existing.status === "failed" || existing.status === "interrupted") {
+        throw inboxEventError(existing, input.event.id);
+      }
+    }
+    // Why: Shutdown may happen after the producer stored its result, so keep the item pending for the next startup to drain.
+    if (this.dependencies.operatingState.isActive()) {
+      await this.drain(input.conversationKey);
+    }
+    const item = await this.dependencies.inbox.getItem(input.conversationKey, input.event.id);
+    if (item?.status === "failed") {
+      throw inboxEventError(item, input.event.id);
+    }
+    if (item?.status === "interrupted") {
+      throw inboxEventError(item, input.event.id);
+    }
+    return enqueued;
   }
 
   private drain(conversationKey: DiscordConversationKey): Promise<void> {
@@ -347,18 +413,84 @@ export class AgentCoordinator {
     item: Extract<InboxItem, { kind: "agent.event" }>,
   ): Promise<InboxItemOutcome> {
     const accessScope = item.accessScope ?? PUBLIC_ACCESS_SCOPE;
+    const ownerFeaturesAllowed = item.ownerFeaturesAllowed === true;
     const recordedOutcome = await this.messageProcessor.recordedTurnOutcome(
       item.conversationKey,
       accessScope,
       item.event.id,
       this.logger,
+      ownerFeaturesAllowed,
     );
-    if (recordedOutcome) return recordedOutcome;
+    if (recordedOutcome) {
+      if (recordedOutcome === "done") await this.applyEventCompletion(item);
+      return recordedOutcome;
+    }
 
-    await this.sessionManager.runTurn(item.conversationKey, accessScope, async (agent) => {
-      await agent.promptEvent(item.event);
-    });
+    await this.sessionManager.runTurn(
+      item.conversationKey,
+      accessScope,
+      async (agent) => {
+        await agent.promptEvent(item.event);
+      },
+      { ownerFeaturesAllowed },
+    );
+    // Why: Completion marks run before the inbox item finishes, so a crash after the turn re-runs the idempotent mark without a second prompt.
+    await this.applyEventCompletion(item);
     return "done";
+  }
+
+  private async applyEventCompletion(
+    item: Extract<InboxItem, { kind: "agent.event" }>,
+  ): Promise<void> {
+    const completion = item.completion;
+    if (!completion) return;
+
+    if (completion.kind === "worker-result") {
+      try {
+        await this.dependencies.proactive?.markWatcherCompleted("worker", completion.workerId);
+      } catch (error) {
+        this.logger.warn(
+          {
+            err: error,
+            event: "proactive_watcher_completion_failed",
+            watcherKind: "worker",
+            watcherId: completion.workerId,
+          },
+          "Failed to mark follow-ups for a worker as done",
+        );
+      }
+      return;
+    }
+
+    try {
+      await this.dependencies.proactive?.markSignalsSurfaced(
+        [completion.signal],
+        "interrupt",
+        Date.now(),
+      );
+    } catch (error) {
+      this.logger.warn(
+        {
+          err: error,
+          event: "proactive_initiative_signal_surface_failed",
+          goalId: completion.goalId,
+          signalId: completion.signal.id,
+        },
+        "Failed to mark an initiative interrupt signal as surfaced",
+      );
+    }
+    try {
+      await this.dependencies.initiative?.markResultDelivered(completion.goalId);
+    } catch (error) {
+      this.logger.warn(
+        {
+          err: error,
+          event: "proactive_initiative_result_mark_failed",
+          goalId: completion.goalId,
+        },
+        "Failed to mark an initiative goal result as delivered",
+      );
+    }
   }
 }
 
@@ -374,6 +506,19 @@ function discordConversationKey(message: DiscordMessage): DiscordConversationKey
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function inboxEventError(item: InboxItem, eventId: string): Error {
+  const message =
+    item.error ??
+    (item.status === "interrupted"
+      ? "Interrupted while processing an agent event"
+      : item.status === "failed"
+        ? "Failed to process an agent event"
+        : `Agent event ${eventId} is ${item.status}`);
+  return item.attempts >= MAX_INBOX_ATTEMPTS
+    ? new TerminalInboxEventError(message)
+    : new Error(message);
 }
 
 function assertNever(value: never): never {

@@ -47,7 +47,7 @@ export interface SecretRequestIntake {
 }
 
 export interface SecretSiteLoginIntake {
-  claims(request: SecretRequest): boolean;
+  claims(fields: SecretRequest["fields"]): boolean;
   save(
     request: SecretRequest,
     values: Readonly<Record<string, string>>,

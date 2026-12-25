@@ -36,6 +36,20 @@ export function accessScopeUserId(scope: AccessScope | undefined): string | unde
   return undefined;
 }
 
+/**
+ * Security: Owner-scoped work without owner features must not act as the owner, so
+ * capabilities derived from a scope also require ownerFeaturesAllowed for owner scopes.
+ */
+export function resolveAccessScopeUserId(
+  scope: AccessScope | undefined,
+  ownerFeaturesAllowed: boolean,
+): string | undefined {
+  const userId = accessScopeUserId(scope);
+  if (userId === undefined) return undefined;
+  if (scope?.startsWith("owner:") && !ownerFeaturesAllowed) return undefined;
+  return userId;
+}
+
 export function isOwnerAccessScope(scope: string | undefined, userId: string | undefined): boolean {
   return userId !== undefined && scope === ownerAccessScope(userId);
 }

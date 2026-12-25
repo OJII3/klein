@@ -1,8 +1,9 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { resolve } from "node:path";
+import { delimiter, dirname, isAbsolute, parse, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import type { Api, Message, Model } from "@earendil-works/pi-ai";
@@ -12,6 +13,10 @@ import {
   parseSessionEntries,
   SessionManager,
   type CreateAgentSessionOptions,
+  type ExtensionFactory,
+  type ExtensionHandler,
+  type ToolCallEvent,
+  type ToolCallEventResult,
   type SessionEntry,
   type SessionInfo,
 } from "@earendil-works/pi-coding-agent";
@@ -46,6 +51,8 @@ export interface PiCodingBackendOptions {
   readonly thinkingLevel?: ThinkingLevel;
   readonly sessionDir?: string;
   readonly sessionRulesPath?: string;
+  readonly allowedProjectRoots: readonly string[];
+  readonly createBashExtension: (project: string) => ExtensionFactory;
 }
 
 interface SessionRunOutcome {
@@ -57,6 +64,7 @@ interface SessionRunOutcome {
 interface LiveSession {
   readonly sessionId: string;
   readonly session: CodingAgentSession;
+  readonly project: string;
   title?: string;
   status: CodingSessionStatus;
   reply?: string;
@@ -103,6 +111,10 @@ export function createPiCodingBackend(options: PiCodingBackendOptions): CodingBa
         `Unknown coding session "${sessionId}". Use coding_session_list to find a session.`,
       );
     }
+    const project = live?.project ?? info?.cwd;
+    if (project && !(await isAllowedProjectRoot(project, options.allowedProjectRoots))) {
+      throw new Error(`Coding session project is outside the allowed roots: ${project}`);
+    }
     const sessionFile = live?.session.sessionFile ?? info?.path;
     return {
       session: toSummary(sessionId, live, info),
@@ -131,6 +143,10 @@ export function createPiCodingBackend(options: PiCodingBackendOptions): CodingBa
       ...(sessionRules ? { appendSystemPrompt: sessionRules } : {}),
       skillPaths: await resolveCodingProjectSkillPaths(input.project),
       excludedSkillNames: excludedSkillNamesFor({ browser: false, coding: false }, "coding"),
+      extensions: [
+        options.createBashExtension(input.project),
+        createProjectBoundaryExtension(input.project),
+      ],
       ...(input.sessionName ? { sessionName: input.sessionName } : {}),
       ...(input.sessionFile ? { sessionFile: input.sessionFile } : {}),
     };
@@ -175,15 +191,26 @@ export function createPiCodingBackend(options: PiCodingBackendOptions): CodingBa
       worktree: false,
     },
     async list(project, _signal) {
-      const resolvedProject = project ? await resolveCodingProject(project) : undefined;
+      const resolvedProject = project
+        ? await resolveCodingProject(project, options.allowedProjectRoots)
+        : undefined;
       const infos = await listSessionInfos();
-      return infos
-        .filter((info) => resolvedProject === undefined || resolve(info.cwd) === resolvedProject)
+      const candidates = await Promise.all(
+        infos.map(async (info) => ({
+          info,
+          project: await resolveRealPathOrResolve(info.cwd),
+          allowed: await isAllowedProjectRoot(info.cwd, options.allowedProjectRoots),
+        })),
+      );
+      return candidates
+        .filter((entry) => entry.allowed)
+        .filter((entry) => resolvedProject === undefined || entry.project === resolvedProject)
+        .map((entry) => entry.info)
         .toSorted((left, right) => right.modified.getTime() - left.modified.getTime())
         .map((info) => toSummary(info.id, liveSessions.get(info.id), info));
     },
     async start(input: CodingSessionStartInput, signal): Promise<CodingSessionRun> {
-      const project = await resolveCodingProject(input.project);
+      const project = await resolveCodingProject(input.project, options.allowedProjectRoots);
       const sessionId = randomUUID();
       const session = await options.runner.createSession(
         await createSessionOptions({
@@ -195,6 +222,7 @@ export function createPiCodingBackend(options: PiCodingBackendOptions): CodingBa
       const live: LiveSession = {
         sessionId,
         session,
+        project,
         ...(input.title ? { title: input.title } : {}),
         status: "idle",
         pending: 0,
@@ -240,7 +268,7 @@ export function createPiCodingBackend(options: PiCodingBackendOptions): CodingBa
         `Unknown coding session "${sessionId}". Use coding_session_list to find a session.`,
       );
     }
-    const project = resolve(info.cwd);
+    const project = await resolveCodingProject(info.cwd, options.allowedProjectRoots);
     const title = info.name ?? info.firstMessage;
     const session = await options.runner.createSession(
       await createSessionOptions({ project, sessionId: info.id, sessionFile: info.path }),
@@ -248,6 +276,7 @@ export function createPiCodingBackend(options: PiCodingBackendOptions): CodingBa
     const live: LiveSession = {
       sessionId: info.id,
       session,
+      project,
       ...(title ? { title } : {}),
       status: "idle",
       pending: 0,
@@ -398,29 +427,198 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export async function resolveCodingProject(project?: string): Promise<string> {
+export async function resolveCodingProject(
+  project: string | undefined,
+  allowedProjectRoots: readonly string[],
+): Promise<string> {
   const requested = resolve(project ? expandHome(project) : process.cwd());
   let stats;
   try {
     stats = await stat(requested);
   } catch {
-    throw new Error(`Coding project path does not exist: ${requested}`);
+    throw new Error(
+      `Coding project path does not exist: ${requested}. Pass an existing git repository path.`,
+    );
   }
   if (!stats.isDirectory()) {
-    throw new Error(`Coding project path is not a directory: ${requested}`);
+    throw new Error(
+      `Coding project path is not a directory: ${requested}. Pass a git repository directory.`,
+    );
   }
+  const gitRoot = await gitToplevel(requested);
+  if (gitRoot === undefined) {
+    throw new Error(
+      `Coding project must be a git repository: ${requested}. Pass a path inside a git repository.`,
+    );
+  }
+  const resolvedRoot = await realpath(gitRoot);
+  if (await isHomeOrFilesystemRoot(resolvedRoot)) {
+    throw new Error(
+      `Coding project must be a repository under an allowed root, not the home directory or filesystem root: ${resolvedRoot}`,
+    );
+  }
+  if (!(await isAllowedProjectRoot(resolvedRoot, allowedProjectRoots))) {
+    throw new Error(
+      `Coding project path is outside the allowed roots: ${resolvedRoot}. ` +
+        `Allowed roots: ${describeAllowedRoots(allowedProjectRoots)}. ` +
+        "Pass a git repository under one of them.",
+    );
+  }
+  return resolvedRoot;
+}
+
+export interface CodingProjectRootOptions {
+  readonly environment?: Readonly<Record<string, string | undefined>>;
+  readonly cwd?: string;
+  readonly homeDirectory?: string;
+}
+
+/**
+ * Why: coding sessions run shell commands with the owner's sandbox environment, so
+ * only concrete repositories or a repository container such as GHQ_ROOT are
+ * allowed, never the home directory or the filesystem root.
+ */
+export async function resolveCodingProjectRoots(
+  options: CodingProjectRootOptions = {},
+): Promise<readonly string[]> {
+  const environment = options.environment ?? process.env;
+  const home = await resolveRealPathOrResolve(options.homeDirectory ?? homedir());
+  const roots: string[] = [];
+  const addRoot = async (candidate: string): Promise<void> => {
+    const trimmed = candidate.trim();
+    if (trimmed.length === 0) return;
+    const expanded = expandHome(trimmed, options.homeDirectory ?? homedir());
+    const resolved = await resolveRealPathOrResolve(resolve(expanded));
+    if (resolved === home || parse(resolved).root === resolved) return;
+    if (isWithinRoot(home, resolved)) return;
+    if (!(await isDirectory(resolved))) return;
+    if (!roots.includes(resolved)) roots.push(resolved);
+  };
+  const ghqRoot = environment.GHQ_ROOT;
+  if (ghqRoot !== undefined) await addRoot(ghqRoot);
+  // Config: optional explicit repository roots, separated by the platform path delimiter.
+  for (const entry of (environment.KLEIN_CODING_PROJECT_ROOTS ?? "").split(delimiter)) {
+    await addRoot(entry);
+  }
+  const gitRoot = await gitToplevel(options.cwd ?? process.cwd());
+  if (gitRoot !== undefined) await addRoot(gitRoot);
+  return roots;
+}
+
+async function gitToplevel(directory: string): Promise<string | undefined> {
   try {
     const { stdout } = await execFileAsync("git", [
       "-C",
-      requested,
+      directory,
       "rev-parse",
       "--show-toplevel",
     ]);
-    const root = stdout.trim();
-    return root ? resolve(root) : requested;
+    const gitRoot = stdout.trim();
+    return gitRoot ? resolve(gitRoot) : undefined;
   } catch {
-    return requested;
+    return undefined;
   }
+}
+
+async function isHomeOrFilesystemRoot(path: string): Promise<boolean> {
+  const resolved = await resolveRealPathOrResolve(path);
+  const home = await resolveRealPathOrResolve(homedir());
+  return resolved === home || parse(resolved).root === resolved;
+}
+
+function describeAllowedRoots(allowedProjectRoots: readonly string[]): string {
+  if (allowedProjectRoots.length === 0) return "(none)";
+  return allowedProjectRoots.map((root) => expandHome(root)).join(", ");
+}
+
+async function isAllowedProjectRoot(
+  project: string,
+  allowedProjectRoots: readonly string[],
+): Promise<boolean> {
+  const resolvedProject = await resolveRealPathOrResolve(project);
+  for (const root of allowedProjectRoots) {
+    const resolvedRoot = await resolveRealPathOrResolve(expandHome(root));
+    if (isWithinRoot(resolvedProject, resolvedRoot)) return true;
+  }
+  return false;
+}
+
+function createProjectBoundaryExtension(project: string): ExtensionFactory {
+  const handler: ExtensionHandler<ToolCallEvent, ToolCallEventResult> = async (event, ctx) => {
+    const inputPath = toolPathInput(event);
+    if (inputPath === undefined) return undefined;
+    if (await isPathWithinProject(project, inputPath, ctx.cwd)) return undefined;
+    return {
+      block: true,
+      reason: `Path is outside the coding session project root (${project}). Use a path inside the project.`,
+    };
+  };
+  return (pi) => {
+    pi.on("tool_call", handler);
+  };
+}
+
+function toolPathInput(event: ToolCallEvent): string | undefined {
+  if (event.toolName !== "read" && event.toolName !== "edit" && event.toolName !== "write") {
+    if (event.toolName !== "grep" && event.toolName !== "find" && event.toolName !== "ls") {
+      return undefined;
+    }
+  }
+  if (!("path" in event.input)) return undefined;
+  const path = event.input.path;
+  return typeof path === "string" ? path : undefined;
+}
+
+async function isPathWithinProject(
+  project: string,
+  inputPath: string,
+  cwd: string,
+): Promise<boolean> {
+  const projectRoot = await resolveRealPathOrResolve(project);
+  let candidate: string;
+  try {
+    candidate = resolve(normalizePiPath(cwd), normalizePiPath(inputPath));
+  } catch {
+    return false;
+  }
+  const resolvedCandidate = await resolveExistingOrParentRealPath(candidate);
+  return isWithinRoot(resolvedCandidate, projectRoot);
+}
+
+async function resolveExistingOrParentRealPath(path: string): Promise<string> {
+  const resolved = resolve(path);
+  try {
+    return await realpath(resolved);
+  } catch {
+    let current = dirname(resolved);
+    while (true) {
+      try {
+        const realParent = await realpath(current);
+        return resolve(realParent, relative(current, resolved));
+      } catch {
+        const parent = dirname(current);
+        if (parent === current) return resolved;
+        current = parent;
+      }
+    }
+  }
+}
+
+async function resolveRealPathOrResolve(path: string): Promise<string> {
+  const resolved = resolve(path);
+  try {
+    return await realpath(resolved);
+  } catch {
+    return resolved;
+  }
+}
+
+function isWithinRoot(path: string, root: string): boolean {
+  const relativePath = relative(root, resolve(path));
+  return (
+    relativePath === "" ||
+    (!relativePath.startsWith(`..${sep}`) && relativePath !== ".." && !isAbsolute(relativePath))
+  );
 }
 
 export async function resolveCodingProjectSkillPaths(
@@ -441,8 +639,42 @@ async function isDirectory(path: string): Promise<boolean> {
   }
 }
 
-function expandHome(path: string): string {
-  if (path === "~") return homedir();
-  if (path.startsWith("~/")) return resolve(homedir(), path.slice(2));
+function expandHome(path: string, home = homedir()): string {
+  if (path === "~") return home;
+  if (path.startsWith("~/")) return resolve(home, path.slice(2));
   return path;
+}
+
+const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
+
+/**
+ * External: Mirrors normalizePath/resolveToCwd in
+ * @earendil-works/pi-coding-agent/dist/utils/paths.js and
+ * core/tools/path-utils.js so the boundary check sees the same path the file
+ * tools will open (`@` prefix, `~`, file: URLs, Unicode spaces).
+ */
+function normalizePiPath(inputPath: string, home = homedir()): string {
+  let normalized = inputPath.replaceAll(UNICODE_SPACES, " ");
+  if (normalized.startsWith("@")) normalized = normalized.slice(1);
+  if (process.platform === "win32") normalized = normalizeWindowsShellPath(normalized);
+  if (normalized === "~") return home;
+  if (
+    normalized.startsWith("~/") ||
+    (process.platform === "win32" && normalized.startsWith("~\\"))
+  ) {
+    return resolve(home, normalized.slice(2));
+  }
+  if (normalized.startsWith("file://")) return fileURLToPath(normalized);
+  return normalized;
+}
+
+function normalizeWindowsShellPath(filePath: string): string {
+  if (!filePath.startsWith("/") || filePath.startsWith("//") || filePath.includes("\\")) {
+    return filePath;
+  }
+  const match = /^\/(?:mnt\/|cygdrive\/)?([a-z])(?:\/(.*))?$/iu.exec(filePath);
+  const drive = match?.[1];
+  if (drive === undefined) return filePath;
+  const suffix = match?.[2]?.replaceAll("/", "\\");
+  return `${drive.toUpperCase()}:\\${suffix ?? ""}`;
 }

@@ -27,6 +27,7 @@ const requestSchema = Type.Object(
     verify: Type.Optional(Type.String({ minLength: 1, maxLength: AUTH_REQUEST_VERIFY_MAX_LENGTH })),
     createdAt: Type.String({ minLength: 1 }),
     expiresAt: Type.String({ minLength: 1 }),
+    awaitingVerificationApproval: Type.Optional(Type.Boolean()),
     dmChannelId: Type.Optional(Type.String({ minLength: 1 })),
     dmMessageId: Type.Optional(Type.String({ minLength: 1 })),
   },

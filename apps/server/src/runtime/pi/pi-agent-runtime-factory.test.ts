@@ -89,6 +89,14 @@ test("runs linked-user workers in the sandbox workspace and owner workers in the
       sessionKey: "public-worker",
     });
     publicWorker.dispose();
+
+    const bystanderWorker = await factory.create({ systemPrompt: "Worker." }, () => [], {
+      role: { kind: "worker", workerId: "bystander-worker" },
+      sessionKey: "bystander-worker",
+      ownerFeaturesAllowed: false,
+      accessScope: "owner:owner-user",
+    });
+    bystanderWorker.dispose();
   } finally {
     if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
@@ -111,11 +119,21 @@ test("runs linked-user workers in the sandbox workspace and owner workers in the
     sessionCwds.find((session) => session.sessionKey === "public-worker")?.cwd,
     process.cwd(),
   );
+  assert.equal(
+    sessionCwds.find((session) => session.sessionKey === "bystander-worker")?.cwd,
+    process.cwd(),
+  );
   assert.equal(existsSync(workspaceDirectory), true);
   assert.ok(
     sessionTools
       .find((session) => session.sessionKey === "linked-worker")
       ?.toolNames.includes("bash"),
+  );
+  assert.equal(
+    sessionTools
+      .find((session) => session.sessionKey === "bystander-worker")
+      ?.toolNames.includes("bash"),
+    false,
   );
   assert.ok(
     sessionTools

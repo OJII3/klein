@@ -14,6 +14,10 @@ export interface ResolvedWebUiConfig {
   readonly host: string;
   readonly port: number;
   readonly cloudflaredEnabled: boolean;
+  readonly ownerEmail: string | undefined;
+  readonly allowedHosts: readonly string[];
+  readonly cloudflareTeamDomain: string | undefined;
+  readonly cloudflareAudience: string | undefined;
 }
 
 export function resolveLogDirectory(config: AppConfig): string {
@@ -46,5 +50,9 @@ export function resolveWebUiConfig(config: AppConfig): ResolvedWebUiConfig {
     host: webui?.host ?? DEFAULT_WEBUI_HOST,
     port: webui?.port ?? DEFAULT_WEBUI_PORT,
     cloudflaredEnabled: webui?.cloudflared?.enabled ?? false,
+    ownerEmail: config.owner?.email,
+    allowedHosts: webui?.allowedHosts ?? [],
+    cloudflareTeamDomain: webui?.cloudflared?.teamDomain,
+    cloudflareAudience: webui?.cloudflared?.audience,
   };
 }
