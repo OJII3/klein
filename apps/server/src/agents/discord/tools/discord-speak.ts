@@ -25,7 +25,6 @@ export function createDiscordSpeakTool(
     },
     {
       primary: true,
-      outcome: "Spoke in the Discord voice channel.",
       rewriteText: singleTextField("text"),
     },
   );

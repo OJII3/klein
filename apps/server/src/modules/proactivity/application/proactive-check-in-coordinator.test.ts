@@ -226,7 +226,7 @@ test("enqueues one owner-scoped event for a due slot", async () => {
     assert.match(text, /morning check-in/u);
     assert.match(text, /say it briefly/u);
     assert.doesNotMatch(text, /curiosity/u);
-    assert.match(text, /stay silent/u);
+    assert.match(text, /call `discord_silent`/u);
     assert.deepEqual((await stateStore.load()).days["2026-11-20"], ["08:30"]);
   });
 });
@@ -272,7 +272,7 @@ test("delivers self-directed time prompts to bot-linked channels with owner scop
       assert.match(botText, /background only, not a topic queue/u);
       assert.match(botText, /fresh spark/u);
       assert.match(botText, /Never post interim, progress, or waiting messages/u);
-      assert.match(botText, /end the turn silently/u);
+      assert.match(botText, /call `discord_silent`/u);
       assert.match(botText, /worker\.result/u);
       assert.doesNotMatch(botText, /recent-self-posts/u);
       assert.deepEqual((await stateStore.load()).days["2026-11-20"], ["08:30"]);

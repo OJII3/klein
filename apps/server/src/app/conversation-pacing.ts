@@ -6,14 +6,14 @@ export function formatSpontaneousReplyPacingGuidance(consecutiveCount: number): 
   if (consecutiveCount <= 1) {
     return (
       "You replied to the previous unaddressed message without being mentioned or directly replied to. " +
-      "Stay silent unless this message is clearly directed at you or responds to what you just said. " +
+      "Call `discord_silent` unless this message is clearly directed at you or responds to what you just said. " +
       "Do not treat same-topic monologues, status updates, chatter for others, or bare link posts as engagement with you."
     );
   }
 
   return (
     `You have already replied ${consecutiveCount} consecutive times without being mentioned or directly replied to. ` +
-    "Default to staying silent: respond only if the speaker is clearly talking to you or directly responding to your previous message, " +
+    "Default to calling `discord_silent`: respond only if the speaker is clearly talking to you or directly responding to your previous message, " +
     "never to monologues, status updates, chatter for others, or bare URLs."
   );
 }

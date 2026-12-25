@@ -37,3 +37,15 @@ export function assertSurfaceToolsAllowed(role: AgentRole, tools: readonly Agent
     throw new Error(`The ${role.kind} agent role may not use the surface tool ${surfaceTool}`);
   }
 }
+
+export function findSilentTool(role: AgentRole, tools: readonly AgentTool[]): string | undefined {
+  if (resolveAgentPolicy(role).surface === "owner") return undefined;
+  return tools.find((tool) => tool.silent === true)?.name;
+}
+
+export function assertSilentToolsAllowed(role: AgentRole, tools: readonly AgentTool[]): void {
+  const silentTool = findSilentTool(role, tools);
+  if (silentTool !== undefined) {
+    throw new Error(`The ${role.kind} agent role may not use the silent tool ${silentTool}`);
+  }
+}

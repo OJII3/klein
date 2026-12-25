@@ -816,6 +816,10 @@ test("collects only signals observed before today's digest time", async () => {
         ["early"],
       );
       assert.match(batches[0]?.text ?? "", /collected signals you may report together/u);
+      assert.match(
+        batches[0]?.text ?? "",
+        /Call `discord_silent` only if none is worth mentioning/u,
+      );
       assert.match(batches[0]?.text ?? "", /候補 early/u);
       assert.doesNotMatch(batches[0]?.text ?? "", /候補 late/u);
 

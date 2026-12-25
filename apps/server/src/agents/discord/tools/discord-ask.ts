@@ -74,7 +74,6 @@ export function createDiscordAskTool(
       },
     },
     {
-      outcome: "Asked a question in Discord.",
       rewriteText: DISCORD_ASK_TEXT_ADAPTER,
     },
   );

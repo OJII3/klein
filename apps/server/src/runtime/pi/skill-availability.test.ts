@@ -66,11 +66,17 @@ test("excludes audience-specific skills from worker and coding sessions", () => 
   assert.deepEqual([...excludedSkillNamesFor({ browser: true, coding: true }, "conversation")], []);
   assert.deepEqual(
     [...excludedSkillNamesFor({ browser: true, coding: true }, "worker")],
-    ["honkai-character-dialogue", "location"],
+    ["discord-conversation", "honkai-character-dialogue", "location"],
   );
   assert.deepEqual(
     [...excludedSkillNamesFor({ browser: true, coding: true }, "coding")].toSorted(),
-    ["capability-guide", "curiosity", "honkai-character-dialogue", "location"],
+    [
+      "capability-guide",
+      "curiosity",
+      "discord-conversation",
+      "honkai-character-dialogue",
+      "location",
+    ],
   );
 });
 

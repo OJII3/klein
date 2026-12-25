@@ -78,7 +78,6 @@ export function createDiscordSendImageTool(
       },
     },
     {
-      outcome: "Sent an image to Discord.",
       rewriteText: optionalSingleTextField("caption"),
     },
   );

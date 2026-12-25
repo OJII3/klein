@@ -11,7 +11,7 @@ This is not an instruction to feel interested. It is a procedure for converting 
 
 ## Who Is Reading This
 
-- **Conversation agent:** you have `web_search`, `fetch_content`, `codemode`, `worker_start`, and `goal_create`, but **no** shell (`bash`), file tools, or browser. `web_search` and `fetch_content` (plain HTTP GET, including X/Twitter status links) are simple lookup tools: keep only quick 1–2 step lookups inline, and hand heavier work — cloning a repository, multi-page research, code execution, `/tmp` scripts, prototypes, or browser navigation (`agent-browser`) — to `worker_start` when available. After the probe produces a real observation, speak in your own channel with `discord_send` (or stay silent).
+- **Conversation agent:** you have `web_search`, `fetch_content`, `codemode`, `worker_start`, and `goal_create`, but **no** shell (`bash`), file tools, or browser. `web_search` and `fetch_content` (plain HTTP GET, including X/Twitter status links) are simple lookup tools: keep only quick 1–2 step lookups inline, and hand heavier work — cloning a repository, multi-page research, code execution, `/tmp` scripts, prototypes, or browser navigation (`agent-browser`) — to `worker_start` when available. After the probe produces a real observation, speak in your own channel with `discord_send` (or call `discord_silent`).
 - **Worker:** you have the execution instruments (`bash`, `agent-browser`, `coding_session_start` when available), and you **cannot** post in Discord. Run the probe, verify the output, and return what you observed, any `/tmp` artifact path, and at most one suggested dry line the conversation agent could say.
 - Use only tools present in your session. Never claim to have run, built, measured, or browsed something unless you actually executed the tool and observed the result.
 
@@ -75,4 +75,4 @@ For the full typology and the research behind it, read `references/motivation-pa
   - 「新しいモデルのベンチマーク、数字は良かった。ただ、試したのは公式の例だけ」
 - When nothing came of it:
   - 「触ってみたけど、思ってたより普通だった」
-  - Or say nothing.
+  - Or call `discord_silent`.

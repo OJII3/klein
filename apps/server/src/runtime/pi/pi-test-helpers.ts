@@ -17,6 +17,7 @@ import {
   ModelRuntime,
   SessionManager,
   SettingsManager,
+  type AgentBeforeSettleEvent,
   type Extension,
   type ExtensionAPI,
   type ExtensionContext,
@@ -298,6 +299,24 @@ export function createStubTurnEndEvent(overrides: Partial<TurnEndEvent> = {}): T
     toolResults: overrides.toolResults ?? [],
     messageEntryId: overrides.messageEntryId ?? "msg-1",
     toolResultEntryIds: overrides.toolResultEntryIds ?? [],
+    entries: overrides.entries ?? [],
+    continue: overrides.continue ?? false,
+    context: overrides.context ?? {
+      contextEntries: [],
+      contextMessages: [],
+      llmMessages: [],
+      pendingMessages: [],
+      canContinue: false,
+    },
+    outcome: overrides.outcome ?? "completed",
+  };
+}
+
+export function createStubAgentBeforeSettleEvent(
+  overrides: Partial<AgentBeforeSettleEvent> = {},
+): AgentBeforeSettleEvent {
+  return {
+    type: "agent_before_settle",
     entries: overrides.entries ?? [],
     continue: overrides.continue ?? false,
     context: overrides.context ?? {

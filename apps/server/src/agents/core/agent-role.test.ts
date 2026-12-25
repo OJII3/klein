@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { assertSurfaceToolsAllowed, findSurfaceTool, resolveAgentPolicy } from "./agent-role";
+import {
+  assertSilentToolsAllowed,
+  assertSurfaceToolsAllowed,
+  findSilentTool,
+  findSurfaceTool,
+  resolveAgentPolicy,
+} from "./agent-role";
 
 test("conversation agents own the surface and live with the conversation", () => {
   assert.deepEqual(resolveAgentPolicy({ kind: "conversation" }), {
@@ -64,4 +70,36 @@ test("non-surface tools are allowed for every role", () => {
 
 test("a tool is a surface tool only when it declares itself", () => {
   assert.equal(findSurfaceTool({ kind: "standalone" }, [{ name: "discord_send" }]), undefined);
+});
+
+test("only conversation agents may hold a silent tool", () => {
+  assert.doesNotThrow(() =>
+    assertSilentToolsAllowed({ kind: "conversation" }, [{ name: "discord_silent", silent: true }]),
+  );
+  assert.throws(
+    () =>
+      assertSilentToolsAllowed({ kind: "worker", workerId: "worker-1" }, [
+        { name: "discord_silent", silent: true },
+      ]),
+    /worker agent role may not use the silent tool discord_silent/,
+  );
+  assert.throws(
+    () =>
+      assertSilentToolsAllowed({ kind: "standalone" }, [{ name: "discord_silent", silent: true }]),
+    /standalone agent role may not use the silent tool discord_silent/,
+  );
+});
+
+test("silent tools resolve only for non-owner roles and only when declared", () => {
+  assert.equal(
+    findSilentTool({ kind: "conversation" }, [{ name: "discord_silent", silent: true }]),
+    undefined,
+  );
+  assert.equal(
+    findSilentTool({ kind: "worker", workerId: "worker-1" }, [
+      { name: "discord_silent", silent: true },
+    ]),
+    "discord_silent",
+  );
+  assert.equal(findSilentTool({ kind: "standalone" }, [{ name: "discord_silent" }]), undefined);
 });

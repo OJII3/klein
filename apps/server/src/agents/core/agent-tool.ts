@@ -6,7 +6,7 @@ export interface AgentTool {
   readonly name: string;
   readonly surface?: boolean;
   readonly primarySurface?: boolean;
-  readonly surfaceOutcome?: string;
+  readonly silent?: boolean;
   readonly parameters?: TSchema;
   readonly rewriteText?: SurfaceTextAdapter;
 }

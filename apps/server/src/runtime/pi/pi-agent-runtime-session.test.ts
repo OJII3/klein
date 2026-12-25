@@ -12,6 +12,7 @@ import {
   shouldStartBackgroundCompaction,
 } from "@klein/pi-background-compaction";
 import { resolveProfile } from "@app/profile";
+import { CONVERSATION_TURN_PROTOCOL_CUSTOM_TYPE } from "@shared/contracts/session-custom-types";
 import { isRecord } from "@shared/kernel/type-guards";
 
 import {
@@ -183,6 +184,42 @@ test("loads self-managed Pi web tools", async () => {
   assert.equal(webTools.tools.has("source_check"), false);
   assert.equal(webTools.tools.has("get_search_content"), false);
   assert.equal(webTools.tools.has("web_enable"), false);
+});
+
+test("registers the conversation turn protocol only when a silent tool is provided", async () => {
+  const withoutSilent = createResourceLoader(
+    resolvePath(".runtime/pi"),
+    "Test system prompt",
+    SettingsManager.inMemory(),
+  );
+  await withoutSilent.reload();
+  assert.equal(
+    withoutSilent
+      .getExtensions()
+      .extensions.some((extension) => extension.handlers.has("agent_before_settle")),
+    false,
+  );
+
+  const withSilent = createResourceLoader(
+    resolvePath(".runtime/pi"),
+    "Test system prompt",
+    SettingsManager.inMemory(),
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    {
+      surfaceTools: [{ name: "discord_send", surface: true, primarySurface: true }],
+      silentToolName: "discord_silent",
+    },
+  );
+  await withSilent.reload();
+  assert.equal(
+    withSilent
+      .getExtensions()
+      .extensions.some((extension) => extension.handlers.has("agent_before_settle")),
+    true,
+  );
 });
 
 test("hides and blocks web tools denied by permissions", async () => {
@@ -455,7 +492,7 @@ test("keeps an inherited history free of the unfinished tool call after resume",
   }
 });
 
-test("strips conversation tool calls and tool results from inherited worker history while keeping spoken lines", async () => {
+test("strips conversation tool calls and tool results from inherited worker history while keeping spoken lines and raw assistant text", async () => {
   await using temp = await createTempDir("klein-pi-inherit-sanitize-");
   const agentDir = temp.path;
   const role = { kind: "worker", workerId: "worker-1" } as const;
@@ -493,7 +530,7 @@ test("strips conversation tool calls and tool results from inherited worker hist
   });
   conversation.appendMessage(
     createStubAssistantMessage({
-      content: [{ type: "text", text: "Sent a message to Discord." }],
+      content: [{ type: "text", text: "Build check in progress." }],
     }),
   );
   conversation.appendMessage({
@@ -523,8 +560,38 @@ test("strips conversation tool calls and tool results from inherited worker hist
   });
   conversation.appendMessage(
     createStubAssistantMessage({
-      content: [{ type: "text", text: "I didn't use discord_send, so I stayed silent." }],
+      content: [
+        {
+          type: "toolCall",
+          id: "silent-1",
+          name: "discord_silent",
+          arguments: {},
+        },
+      ],
     }),
+  );
+  conversation.appendMessage({
+    role: "toolResult",
+    toolCallId: "silent-1",
+    toolName: "discord_silent",
+    content: [
+      {
+        type: "text",
+        text: "This turn is marked silent. End the turn now.",
+      },
+    ],
+    isError: false,
+    timestamp: Date.now(),
+  });
+  conversation.appendMessage(
+    createStubAssistantMessage({
+      content: [{ type: "text", text: "Nothing to add." }],
+    }),
+  );
+  conversation.appendCustomMessageEntry(
+    CONVERSATION_TURN_PROTOCOL_CUSTOM_TYPE,
+    "<turn-delivery-status>\nThis turn ended without a successful Discord surface tool call or a successful `discord_silent` call. Call `discord_send` or `discord_silent`.\n</turn-delivery-status>",
+    false,
   );
   conversation.appendMessage({
     role: "user",
@@ -546,16 +613,19 @@ test("strips conversation tool calls and tool results from inherited worker hist
 
   assert.deepEqual(
     messages.map((message) => message.role),
-    ["user", "assistant", "user", "user"],
+    ["user", "assistant", "user", "assistant", "user"],
   );
   assert.equal(serialized.includes("了解、今見てる"), true);
+  assert.equal(serialized.includes("Build check in progress."), true);
+  assert.equal(serialized.includes("Nothing to add."), true);
   assert.equal(serialized.includes("also check the logs"), true);
   assert.equal(serialized.includes("discord_send"), false);
+  assert.equal(serialized.includes("discord_silent"), false);
   assert.equal(serialized.includes("worker_start"), false);
   assert.equal(serialized.includes("toolCall"), false);
   assert.equal(serialized.includes("toolResult"), false);
-  assert.equal(serialized.includes("Sent a message to Discord."), false);
-  assert.equal(serialized.includes("I didn't use discord_send"), false);
+  assert.equal(serialized.includes("This turn is marked silent"), false);
+  assert.equal(serialized.includes("turn-delivery-status"), false);
   assert.equal(serialized.includes("internal reasoning"), false);
 });
 
