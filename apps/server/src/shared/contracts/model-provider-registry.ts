@@ -26,7 +26,8 @@ export type ModelProviderAuth =
 export type ModelProviderUsage =
   | { readonly kind: "none" }
   | { readonly kind: "estimated"; readonly monthlyBudgetUsd: number }
-  | { readonly kind: "opencode-go" };
+  | { readonly kind: "opencode-go" }
+  | { readonly kind: "fireworks-nexus"; readonly monthlyBudgetUsd: number };
 
 export interface ModelProviderDescriptor {
   readonly id: string;
@@ -86,7 +87,7 @@ const MODEL_PROVIDER_DESCRIPTORS: readonly ModelProviderDescriptor[] = Object.fr
       environmentVariables: FIREWORKS_NEXUS_ENVIRONMENT_VARIABLES,
       missingMessage: "FIREWORKS_NEXUS_API_KEY or FIREWORKS_API_KEY is required",
     },
-    usage: { kind: "none" },
+    usage: { kind: "fireworks-nexus", monthlyBudgetUsd: 40 },
   }),
 ]);
 

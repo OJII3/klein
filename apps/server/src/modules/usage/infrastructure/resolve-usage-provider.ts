@@ -1,6 +1,7 @@
 import type { AppConfig } from "@shared/contracts/config-schema";
 import { getModelProviderDescriptor } from "@shared/contracts/model-provider-registry";
 import { EstimatedUsageProvider } from "./estimated-usage-provider";
+import { FireworksNexusUsageProvider } from "./fireworks-nexus-usage-provider";
 import { OpenCodeGoUsageProvider } from "./opencode-go-usage-provider";
 import type { UsageLimitProvider } from "../ports/usage-limit-provider";
 
@@ -26,6 +27,12 @@ export function resolveUsageProvider(
     case "opencode-go": {
       const apiKey = input.providerApiKeys.get(descriptor.id);
       return apiKey ? new OpenCodeGoUsageProvider(apiKey) : undefined;
+    }
+    case "fireworks-nexus": {
+      const apiKey = input.providerApiKeys.get(descriptor.id);
+      return apiKey
+        ? new FireworksNexusUsageProvider(apiKey, descriptor.usage.monthlyBudgetUsd)
+        : undefined;
     }
     default:
       return undefined;

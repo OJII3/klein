@@ -46,7 +46,7 @@ test("describes every provider with special behavior", () => {
       environmentVariables: ["FIREWORKS_NEXUS_API_KEY", "FIREWORKS_API_KEY"],
       missingMessage: "FIREWORKS_NEXUS_API_KEY or FIREWORKS_API_KEY is required",
     },
-    usage: { kind: "none" },
+    usage: { kind: "fireworks-nexus", monthlyBudgetUsd: 40 },
   });
 });
 
