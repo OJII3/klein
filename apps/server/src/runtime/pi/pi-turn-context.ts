@@ -18,40 +18,78 @@ export function renderTurnContext(context: AgentTurnContext): string | undefined
 }
 
 /**
- * Why: Injects the newest turn context into the request without keeping it in the transcript. The
- * context is recorded as a custom entry, so the viewer can show it, but only the current turn's
- * entry is read. An entry with no content clears the context for that turn.
+ * Why: Reconstructs every active turn context immediately before its own user message so each
+ * request only appends to the previous one and the provider prefix cache stays stable. Turn
+ * contexts remain state-only custom entries; empty entries clear the context until the next
+ * turn-context entry, and user messages without a new entry (such as steers) reuse the latest
+ * preceding context.
  */
 export function createTurnContextExtension(): ExtensionFactory {
   return (pi) => {
     pi.on("context", (event, ctx) => {
-      const latest = ctx.sessionManager
-        .getBranch()
-        .findLast(
-          (entry) => entry.type === "custom" && entry.customType === TURN_CONTEXT_CUSTOM_TYPE,
-        );
-      if (!latest) return undefined;
-
-      const messages = event.messages.filter(
+      const original = event.messages;
+      const messages = original.filter(
         (message) =>
           !(message.role === "custom" && message.customType === TURN_CONTEXT_CUSTOM_TYPE),
       );
-      const content = readTurnContextEntry(latest);
-      if (!content) {
-        return messages.length === event.messages.length ? undefined : { messages };
+      let changed = messages.length !== original.length;
+
+      const visibleUsers = ctx.sessionManager
+        .buildSessionProjection()
+        .entries.filter(
+          ({ sourceEntry, messages: projected }) =>
+            sourceEntry.type === "message" &&
+            sourceEntry.message.role === "user" &&
+            projected.some((message) => message.role === "user"),
+        );
+      if (visibleUsers.length === 0) {
+        return changed ? { messages } : undefined;
+      }
+      // Protocol: Pairing the projection's visible users with the request's user messages is positional, so a different count means another transform changed the request shape.
+      if (messages.filter((message) => message.role === "user").length !== visibleUsers.length) {
+        return changed ? { messages } : undefined;
       }
 
-      const contextMessage: ContextEvent["messages"][number] = {
-        role: "custom",
-        customType: TURN_CONTEXT_CUSTOM_TYPE,
-        content,
-        display: false,
-        timestamp: Date.now(),
-      };
-      const index = messages.findLastIndex((message) => message.role === "user");
-      const next = [...messages];
-      next.splice(index === -1 ? next.length : index, 0, contextMessage);
-      return { messages: next };
+      const visibleUserIds = new Set(visibleUsers.map(({ sourceEntry }) => sourceEntry.id));
+      const contextsByUserId = new Map<string, { content: string; timestamp: number }>();
+      let current: { content: string; timestamp: number } | undefined;
+      for (const entry of ctx.sessionManager.getBranch()) {
+        if (entry.type === "custom" && entry.customType === TURN_CONTEXT_CUSTOM_TYPE) {
+          const content = readTurnContextEntry(entry);
+          current = content
+            ? { content, timestamp: new Date(entry.timestamp).getTime() }
+            : undefined;
+          continue;
+        }
+        if (visibleUserIds.has(entry.id) && current) {
+          contextsByUserId.set(entry.id, current);
+        }
+      }
+
+      let userIndex = 0;
+      const next: ContextEvent["messages"] = [];
+      for (const message of messages) {
+        if (message.role === "user") {
+          const visibleUser = visibleUsers[userIndex];
+          userIndex += 1;
+          const context = visibleUser
+            ? contextsByUserId.get(visibleUser.sourceEntry.id)
+            : undefined;
+          if (context) {
+            next.push({
+              role: "custom",
+              customType: TURN_CONTEXT_CUSTOM_TYPE,
+              content: context.content,
+              display: false,
+              timestamp: context.timestamp,
+            });
+            changed = true;
+          }
+        }
+        next.push(message);
+      }
+
+      return changed ? { messages: next } : undefined;
     });
   };
 }

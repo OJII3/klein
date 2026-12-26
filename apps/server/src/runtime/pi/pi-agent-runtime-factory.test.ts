@@ -30,6 +30,7 @@ import {
 import { createStubExtensionToolContext, createStubToolDefinition } from "./pi-test-helpers";
 import { createTempDir } from "../../testing/temp-dir";
 import { createPiAgentFactory } from "./pi-agent-runtime";
+import { WORKER_CONTEXT_WINDOW_TOKENS } from "./pi-agent-factory";
 
 test("runs linked-user workers in the sandbox workspace and owner workers in the host home", async () => {
   await using temp = await createTempDir("klein-user-workspace-");
@@ -720,4 +721,184 @@ test("rejects silent tools for non-conversation roles", async () => {
     if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
   }
+});
+
+test("caps worker context windows while honoring the conversation ratio and smaller windows", async () => {
+  await using temp = await createTempDir("klein-worker-context-window-");
+  const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+  const provider = fauxProvider({
+    provider: "faux-context-window",
+    models: [
+      {
+        id: "huge-model",
+        reasoning: true,
+        input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 1_000_000,
+        maxTokens: 32_000,
+      },
+      {
+        id: "small-model",
+        reasoning: true,
+        input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 65_536,
+        maxTokens: 8_192,
+      },
+    ],
+    tokensPerSecond: 100_000,
+  });
+  const hugeModel = provider.getModel("huge-model");
+  const smallModel = provider.getModel("small-model");
+  assert.ok(hugeModel);
+  assert.ok(smallModel);
+  assert.ok(hugeModel.contextWindow > WORKER_CONTEXT_WINDOW_TOKENS);
+  assert.ok(smallModel.contextWindow < WORKER_CONTEXT_WINDOW_TOKENS);
+  const modelRuntime = await ModelRuntime.create({
+    credentials: new InMemoryCredentialStore(),
+    modelsPath: null,
+    refreshOnCreate: false,
+  });
+  modelRuntime.registerNativeProvider(provider.provider);
+
+  const sessions: { sessionKey: string; session: AgentSession }[] = [];
+  const createFactory = (workerModelId: string) =>
+    createPiAgentFactory({
+      agentDir: temp.path,
+      characterName: "クライン",
+      llm: { provider: hugeModel.provider, model: hugeModel.id, contextWindowRatio: 0.5 },
+      workerLlm: { provider: hugeModel.provider, model: workerModelId },
+      logger: pino({ level: "silent" }),
+      modelRuntime,
+      sessionMode: "new",
+      resolveBrowserDisplay: async () => ({ display: ":0" }),
+      onSessionCreated(session, context) {
+        sessions.push({ sessionKey: context.sessionKey, session });
+      },
+    });
+
+  let originalWorkerSessionId: string | undefined;
+  try {
+    const conversationRuntime = await createFactory("huge-model").create(
+      { systemPrompt: "Conversation." },
+      () => [],
+      { role: { kind: "conversation" }, sessionKey: "conversation-ratio" },
+    );
+    conversationRuntime.dispose();
+
+    const hugeWorkerRuntime = await createFactory("huge-model").create(
+      { systemPrompt: "Worker." },
+      () => [],
+      { role: { kind: "worker", workerId: "worker-huge" }, sessionKey: "worker-huge" },
+    );
+    const originalWorkerSession = sessions.find(
+      (entry) => entry.sessionKey === "worker-huge",
+    )?.session;
+    assert.ok(originalWorkerSession);
+    originalWorkerSessionId = originalWorkerSession.sessionManager.getSessionId();
+    originalWorkerSession.sessionManager.appendMessage({
+      role: "user",
+      content: "persist the worker session",
+      timestamp: Date.now(),
+    });
+    hugeWorkerRuntime.dispose();
+
+    const resumedWorkerRuntime = await createFactory("huge-model").create(
+      { systemPrompt: "Worker." },
+      () => [],
+      {
+        role: { kind: "worker", workerId: "worker-huge" },
+        sessionKey: "worker-huge",
+        resumeSession: true,
+      },
+    );
+    resumedWorkerRuntime.dispose();
+
+    const smallWorkerRuntime = await createFactory("small-model").create(
+      { systemPrompt: "Worker." },
+      () => [],
+      { role: { kind: "worker", workerId: "worker-small" }, sessionKey: "worker-small" },
+    );
+    smallWorkerRuntime.dispose();
+  } finally {
+    if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+  }
+
+  const conversationSession = sessions.find(
+    (entry) => entry.sessionKey === "conversation-ratio",
+  )?.session;
+  const hugeWorkerSessions = sessions.filter((entry) => entry.sessionKey === "worker-huge");
+  const smallWorkerSession = sessions.find((entry) => entry.sessionKey === "worker-small")?.session;
+  assert.ok(conversationSession);
+  assert.ok(smallWorkerSession);
+  assert.equal(hugeWorkerSessions.length, 2);
+  assert.equal(conversationSession.model?.contextWindow, Math.floor(hugeModel.contextWindow * 0.5));
+  for (const { session } of hugeWorkerSessions) {
+    assert.equal(session.model?.contextWindow, WORKER_CONTEXT_WINDOW_TOKENS);
+  }
+  assert.equal(
+    hugeWorkerSessions[1]?.session.sessionManager.getSessionId(),
+    originalWorkerSessionId,
+  );
+  assert.equal(smallWorkerSession.model?.contextWindow, smallModel.contextWindow);
+  assert.equal(
+    modelRuntime.getModel(hugeModel.provider, hugeModel.id)?.contextWindow,
+    hugeModel.contextWindow,
+  );
+  assert.equal(provider.getModel(hugeModel.id)?.contextWindow, hugeModel.contextWindow);
+});
+
+test("caps a worker's context window even when llm.worker is not configured", async () => {
+  await using temp = await createTempDir("klein-worker-context-fallback-");
+  const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+  const provider = fauxProvider({
+    provider: "faux-worker-fallback",
+    models: [
+      {
+        id: "huge-model",
+        reasoning: true,
+        input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 1_000_000,
+        maxTokens: 32_000,
+      },
+    ],
+    tokensPerSecond: 100_000,
+  });
+  const model = provider.getModel();
+  const modelRuntime = await ModelRuntime.create({
+    credentials: new InMemoryCredentialStore(),
+    modelsPath: null,
+    refreshOnCreate: false,
+  });
+  modelRuntime.registerNativeProvider(provider.provider);
+  const sessions: { sessionKey: string; session: AgentSession }[] = [];
+  const factory = createPiAgentFactory({
+    agentDir: temp.path,
+    characterName: "クライン",
+    llm: { provider: model.provider, model: model.id },
+    logger: pino({ level: "silent" }),
+    modelRuntime,
+    sessionMode: "new",
+    resolveBrowserDisplay: async () => ({ display: ":0" }),
+    onSessionCreated(session, context) {
+      sessions.push({ sessionKey: context.sessionKey, session });
+    },
+  });
+
+  try {
+    const workerRuntime = await factory.create({ systemPrompt: "Worker." }, () => [], {
+      role: { kind: "worker", workerId: "worker-fallback" },
+      sessionKey: "worker-fallback",
+    });
+    workerRuntime.dispose();
+  } finally {
+    if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+  }
+
+  const workerSession = sessions.find((entry) => entry.sessionKey === "worker-fallback")?.session;
+  assert.ok(workerSession);
+  assert.equal(workerSession.model?.contextWindow, WORKER_CONTEXT_WINDOW_TOKENS);
 });
