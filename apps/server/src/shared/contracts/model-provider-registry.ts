@@ -1,14 +1,9 @@
 export const GOOGLE_PROVIDER_ID = "google";
 export const OPENCODE_PROVIDER_ID = "opencode";
 export const OPENCODE_GO_PROVIDER_ID = "opencode-go";
-export const OPENKODO_PROVIDER_ID = "openkodo";
 export const FIREWORKS_NEXUS_PROVIDER_ID = "fireworks-nexus";
 
 export const OPENCODE_ENVIRONMENT_VARIABLES = Object.freeze(["OPENCODE_API_KEY"] as const);
-export const OPENKODO_ENVIRONMENT_VARIABLES = Object.freeze([
-  "OPENKODO_API_KEY",
-  "OPENKODO_KEY",
-] as const);
 export const FIREWORKS_NEXUS_ENVIRONMENT_VARIABLES = Object.freeze([
   "FIREWORKS_NEXUS_API_KEY",
   "FIREWORKS_API_KEY",
@@ -31,8 +26,7 @@ export type ModelProviderAuth =
 export type ModelProviderUsage =
   | { readonly kind: "none" }
   | { readonly kind: "estimated"; readonly monthlyBudgetUsd: number }
-  | { readonly kind: "opencode-go" }
-  | { readonly kind: "openkodo" };
+  | { readonly kind: "opencode-go" };
 
 export interface ModelProviderDescriptor {
   readonly id: string;
@@ -84,15 +78,6 @@ const MODEL_PROVIDER_DESCRIPTORS: readonly ModelProviderDescriptor[] = Object.fr
     },
     usage: { kind: "opencode-go" },
     sessionHeader: OPENCODE_SESSION_HEADER,
-  }),
-  freezeDescriptor({
-    id: OPENKODO_PROVIDER_ID,
-    auth: {
-      kind: "environment",
-      environmentVariables: OPENKODO_ENVIRONMENT_VARIABLES,
-      missingMessage: "OPENKODO_API_KEY is required",
-    },
-    usage: { kind: "openkodo" },
   }),
   freezeDescriptor({
     id: FIREWORKS_NEXUS_PROVIDER_ID,
