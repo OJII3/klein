@@ -36,10 +36,6 @@ export function accessScopeUserId(scope: AccessScope | undefined): string | unde
   return undefined;
 }
 
-/**
- * Security: Bystanders share the owner access scope but must not receive owner-only
- * capabilities, so an owner scope without owner features is never treated as the owner.
- */
 export function isOwnerScopeWithoutFeatures(
   accessScope: AccessScope | undefined,
   ownerFeaturesAllowed: boolean,
@@ -79,11 +75,6 @@ export interface ConversationPrincipal {
   readonly hasPrivateScope: boolean;
 }
 
-/**
- * Security: Owner features require both an admission decision and a configured owner, and a
- * bystander who shares the owner scope must never be treated as the owner. Resolve these
- * rules once so every conversation path derives the same capabilities.
- */
 export function resolveConversationPrincipal(
   input: ConversationPrincipalInput,
 ): ConversationPrincipal {
@@ -93,7 +84,6 @@ export function resolveConversationPrincipal(
     ownerFeaturesAllowed,
     ownerUserId: ownerFeaturesAllowed ? input.ownerUserId : undefined,
     ownerScopeWithoutFeatures: isOwnerScopeWithoutFeatures(input.accessScope, ownerFeaturesAllowed),
-    // Why: an absent scope is not private; callers that default the scope check it separately.
     hasPrivateScope: input.accessScope !== undefined && input.accessScope !== PUBLIC_ACCESS_SCOPE,
   };
 }
