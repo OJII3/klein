@@ -4,14 +4,7 @@ import test from "node:test";
 import { getModelProviderDescriptor } from "@shared/contracts/model-provider-registry";
 import { assertRuntimeProviderCredentials } from "./bootstrap-model-runtime";
 
-const PROVIDERS = [
-  "google",
-  "opencode",
-  "opencode-go",
-  "openkodo",
-  "fireworks-nexus",
-  "anthropic",
-] as const;
+const PROVIDERS = ["google", "opencode", "opencode-go", "fireworks-nexus", "anthropic"] as const;
 
 test("checks only runtime-auth providers scheduled before model resolution", async () => {
   const checked: string[] = [];
@@ -47,9 +40,7 @@ test("skips providers whose credentials are validated from the environment", asy
   let checks = 0;
 
   await assertRuntimeProviderCredentials(
-    ["opencode-go", "openkodo", "fireworks-nexus"].map((provider) =>
-      getModelProviderDescriptor(provider),
-    ),
+    ["opencode-go", "fireworks-nexus"].map((provider) => getModelProviderDescriptor(provider)),
     "after-model-resolution",
     async () => {
       checks += 1;

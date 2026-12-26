@@ -1,8 +1,8 @@
 import type { AppConfig } from "@shared/contracts/config-schema";
 import { getModelProviderDescriptor } from "@shared/contracts/model-provider-registry";
 import { EstimatedUsageProvider } from "./estimated-usage-provider";
+import { FireworksNexusUsageProvider } from "./fireworks-nexus-usage-provider";
 import { OpenCodeGoUsageProvider } from "./opencode-go-usage-provider";
-import { OpenKodoUsageProvider } from "./openkodo-usage-provider";
 import type { UsageLimitProvider } from "../ports/usage-limit-provider";
 
 export interface ResolveUsageProviderInput {
@@ -28,9 +28,11 @@ export function resolveUsageProvider(
       const apiKey = input.providerApiKeys.get(descriptor.id);
       return apiKey ? new OpenCodeGoUsageProvider(apiKey) : undefined;
     }
-    case "openkodo": {
+    case "fireworks-nexus": {
       const apiKey = input.providerApiKeys.get(descriptor.id);
-      return apiKey ? new OpenKodoUsageProvider(apiKey) : undefined;
+      return apiKey
+        ? new FireworksNexusUsageProvider(apiKey, descriptor.usage.monthlyBudgetUsd)
+        : undefined;
     }
     default:
       return undefined;

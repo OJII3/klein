@@ -5,13 +5,11 @@ import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 import type { Api, Model, Models } from "@earendil-works/pi-ai";
 
 import { createFireworksNexusProvider } from "./pi-fireworks-nexus-provider";
-import { createOpenKodoProvider } from "./pi-openkodo-provider";
 
 const MODEL_CATALOG_REFRESH_TIMEOUT_MS = 5_000;
 
 const BUILTIN_MODEL_CATALOG = builtinModels();
 BUILTIN_MODEL_CATALOG.setProvider(createFireworksNexusProvider());
-BUILTIN_MODEL_CATALOG.setProvider(createOpenKodoProvider());
 
 interface ModelCatalog {
   getModel(provider: string, modelId: string): Model<Api> | undefined;
@@ -36,7 +34,6 @@ export async function createPiModelRuntime(agentDir: string): Promise<ModelRunti
     modelRefreshTimeoutMs: MODEL_CATALOG_REFRESH_TIMEOUT_MS,
   });
   modelRuntime.registerNativeProvider(createFireworksNexusProvider());
-  modelRuntime.registerNativeProvider(createOpenKodoProvider());
   return modelRuntime;
 }
 

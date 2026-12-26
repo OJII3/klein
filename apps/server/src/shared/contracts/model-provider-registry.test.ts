@@ -39,16 +39,6 @@ test("describes every provider with special behavior", () => {
     sessionHeader: "x-opencode-session",
   });
 
-  assert.deepEqual(descriptors.get("openkodo"), {
-    id: "openkodo",
-    auth: {
-      kind: "environment",
-      environmentVariables: ["OPENKODO_API_KEY", "OPENKODO_KEY"],
-      missingMessage: "OPENKODO_API_KEY is required",
-    },
-    usage: { kind: "openkodo" },
-  });
-
   assert.deepEqual(descriptors.get("fireworks-nexus"), {
     id: "fireworks-nexus",
     auth: {
@@ -56,14 +46,14 @@ test("describes every provider with special behavior", () => {
       environmentVariables: ["FIREWORKS_NEXUS_API_KEY", "FIREWORKS_API_KEY"],
       missingMessage: "FIREWORKS_NEXUS_API_KEY or FIREWORKS_API_KEY is required",
     },
-    usage: { kind: "none" },
+    usage: { kind: "fireworks-nexus", monthlyBudgetUsd: 40 },
   });
 });
 
 test("registers each known provider once", () => {
   assert.deepEqual(
     listModelProviderDescriptors().map((descriptor) => descriptor.id),
-    ["google", "opencode", "opencode-go", "openkodo", "fireworks-nexus"],
+    ["google", "opencode", "opencode-go", "fireworks-nexus"],
   );
 });
 
