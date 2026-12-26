@@ -87,6 +87,15 @@ const DEFAULT_EXTENSION_TOOL_NAMES = [
   "tool_search",
 ] as const;
 
+/**
+ * Why: Long-lived workers can idle for hours or days, and their sessions must compact before a
+ * cold resume re-sends hundreds of thousands of tokens. Capping the worker model's context
+ * window makes Pi's background and auto-compaction thresholds trigger at a bounded size even
+ * when the configured model declares a much larger window; Pi also clamps output limits and
+ * overflow detection to the same effective window.
+ */
+export const WORKER_CONTEXT_WINDOW_TOKENS = 131_072;
+
 export interface PiAgentFactoryOptions {
   readonly agentDir: string;
   readonly characterName: string;
@@ -141,6 +150,11 @@ export function withContextWindowRatio(model: Model<Api>, ratio?: number): Model
     ...model,
     contextWindow: Math.max(1, Math.floor(model.contextWindow * ratio)),
   };
+}
+
+function withContextWindowCap(model: Model<Api>, maxContextWindow: number): Model<Api> {
+  const contextWindow = Math.min(model.contextWindow, maxContextWindow);
+  return contextWindow === model.contextWindow ? model : { ...model, contextWindow };
 }
 
 export function createPiAgentFactory({
@@ -237,12 +251,22 @@ export function createPiAgentFactory({
       const sessionThinkingLevel = sessionWorkerLlm
         ? sessionWorkerLlm.thinkingLevel
         : llm.thinkingLevel;
-      const model = sessionWorkerLlm
-        ? resolveConfiguredModel(sessionWorkerLlm.provider, sessionWorkerLlm.model, modelRuntime)
-        : withContextWindowRatio(
-            resolveConfiguredModel(llm.provider, llm.model, modelRuntime),
-            llm.contextWindowRatio,
-          );
+      const model =
+        options.role.kind === "worker"
+          ? withContextWindowCap(
+              sessionWorkerLlm
+                ? resolveConfiguredModel(
+                    sessionWorkerLlm.provider,
+                    sessionWorkerLlm.model,
+                    modelRuntime,
+                  )
+                : resolveConfiguredModel(llm.provider, llm.model, modelRuntime),
+              WORKER_CONTEXT_WINDOW_TOKENS,
+            )
+          : withContextWindowRatio(
+              resolveConfiguredModel(llm.provider, llm.model, modelRuntime),
+              llm.contextWindowRatio,
+            );
       const sessionImageModel = imageModel
         ? withOpenCodeSessionHeader(imageModel, sessionId)
         : undefined;
