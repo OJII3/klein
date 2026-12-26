@@ -81,7 +81,7 @@ test("leaves budget for the report after a reasoning model's thinking", async ()
         });
       },
     },
-    resolveConfiguredImageModel("openkodo", "deepseek-v4.1-flash-1214"),
+    resolveConfiguredImageModel("opencode-go", "kimi-k3"),
     "medium",
   );
 
