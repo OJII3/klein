@@ -65,7 +65,6 @@ const MODEL_PROVIDER_DESCRIPTORS: readonly ModelProviderDescriptor[] = Object.fr
     auth: {
       kind: "runtime",
       timing: "before-model-resolution",
-      // Why: report a missing Gemini key before catalog resolution can fail first.
       missingMessage: "GEMINI_API_KEY is required",
     },
     usage: { kind: "estimated", monthlyBudgetUsd: 10 },
@@ -112,7 +111,6 @@ const MODEL_PROVIDER_DESCRIPTORS_BY_ID = new Map(
 
 const DEFAULT_MODEL_PROVIDER_DESCRIPTOR: Omit<ModelProviderDescriptor, "id"> = Object.freeze({
   auth: freezeAuth({ kind: "runtime", timing: "after-model-resolution" }),
-  // Why: local and third-party OpenAI-compatible providers expose no usage limit.
   usage: freezeUsage({ kind: "none" }),
 });
 

@@ -12,6 +12,7 @@ import type { UserMemoryStore } from "@modules/user-memory/ports/user-memory-sto
 import type { LocationReader } from "@modules/location/ports/location-store";
 import type { RouteMapService } from "@modules/map/ports/map-sources";
 import {
+  isOwnerScopeWithoutFeatures,
   ownerAccessScope,
   PUBLIC_ACCESS_SCOPE,
   resolveConversationPrincipal,
@@ -76,12 +77,7 @@ export interface DiscordAgentToolsOptions {
 
 type DiscordToolProvider = () => readonly ToolDefinition[];
 
-/**
- * Why: this gate checks `=== undefined`, so it is meant for object/function dependencies only;
- * a future falsy dependency (`""`, `0`, `false`, `null`) would be gated differently from the
- * previous truthiness checks.
- */
-function whenAvailable<TDependency>(
+function whenAvailable<TDependency extends object>(
   dependency: TDependency | undefined,
   create: (dependency: TDependency) => readonly ToolDefinition[],
 ): DiscordToolProvider {
@@ -97,14 +93,11 @@ export function createDiscordAgentTools(
     ownerUserId: options.ownerUserId,
     ownerFeaturesAllowed: options.ownerFeaturesAllowed,
   });
-  const { ownerFeaturesAllowed, ownerUserId, ownerScopeWithoutFeatures } = principal;
-  /**
-   * Why: ownerScopeWithoutFeatures is derived from the input accessScope before the fallback
-   * below, so a future change to the fallback condition must not silently diverge from it.
-   */
+  const { ownerFeaturesAllowed, ownerUserId } = principal;
   const accessScope =
     principal.accessScope ??
     (ownerUserId !== undefined ? ownerAccessScope(ownerUserId) : PUBLIC_ACCESS_SCOPE);
+  const ownerScopeWithoutFeatures = isOwnerScopeWithoutFeatures(accessScope, ownerFeaturesAllowed);
   const proactive = options.proactive;
   const promiseGuard =
     proactive && options.promiseGuard && !ownerScopeWithoutFeatures
@@ -127,10 +120,7 @@ export function createDiscordAgentTools(
           ? ({ kind: "self", requesterUserId: options.requesterUserId } as const)
           : undefined
       : undefined;
-  /**
-   * Why: tool declaration order shapes the LLM-facing prompt prefix cache, so availability and
-   * position of every group live in this single ordered list.
-   */
+  /** Why: tool declaration order is part of the LLM-facing prompt prefix, so changing the order invalidates the prompt cache. */
   const toolProviders: readonly DiscordToolProvider[] = [
     whenAvailable(options.workers, (workers) =>
       createWorkerControlTools(
