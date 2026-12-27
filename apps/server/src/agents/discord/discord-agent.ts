@@ -9,7 +9,7 @@ import type {
 } from "../core/agent-runtime";
 import type { AgentTurn, AgentTurnContext } from "../core/agent-turn";
 import type { ConversationAgent } from "../core/conversation-agent";
-import type { DiscordMessage } from "@modules/discord/domain/discord-message";
+import type { DiscordMessage } from "@shared/kernel/discord-message";
 import {
   createDiscordMessageAgentTurn,
   type DiscordTurnContext,

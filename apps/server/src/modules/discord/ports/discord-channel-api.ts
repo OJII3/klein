@@ -4,7 +4,7 @@ import type {
   DiscordChannelHistoryPageRequest,
   DiscordMessage,
   DiscordMessageLocator,
-} from "../domain/discord-message";
+} from "@shared/kernel/discord-message";
 
 export interface DiscordMessageRequester {
   readonly userId: string;

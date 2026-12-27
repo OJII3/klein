@@ -11,7 +11,7 @@ import type { DiscordDmAccessRequest } from "@modules/discord/domain/discord-dm-
 import {
   isDiscordMessageAddressedToCharacter,
   type DiscordMessage,
-} from "@modules/discord/domain/discord-message";
+} from "@shared/kernel/discord-message";
 import type { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type { SharedMemoryConversation } from "@modules/shared-memory/ports/shared-memory-conversation";
@@ -33,7 +33,7 @@ import {
 import {
   serializeDiscordConversationKey,
   type DiscordConversationKey,
-} from "@shared/contracts/discord-conversation-key";
+} from "@shared/kernel/discord-conversation-key";
 import type { ChannelSessionManager } from "./channel-session-manager";
 import type { InboxItemOutcome } from "./conversation-inbox";
 import { SessionSpeakerTracker } from "./session-speaker-tracker";

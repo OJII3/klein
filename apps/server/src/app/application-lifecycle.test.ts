@@ -4,10 +4,10 @@ import test from "node:test";
 import pino from "pino";
 
 import type { DiscordReactionEvent } from "@modules/discord/domain/discord-reaction";
-import type { DiscordMessage } from "@modules/discord/domain/discord-message";
+import type { DiscordMessage } from "@shared/kernel/discord-message";
 import { SharedMemoryCoordinator } from "@modules/shared-memory/application/shared-memory-coordinator";
 import { MarkdownSharedMemoryStore } from "@modules/shared-memory/infrastructure/markdown-shared-memory-store";
-import { TaskCoordinator } from "@shared/contracts/task-coordinator";
+import { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import { createTempDir } from "../testing/temp-dir";
 import { createApplicationShutdown, startApplicationRuntime } from "./application-lifecycle";
 import {

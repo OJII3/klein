@@ -1,7 +1,7 @@
 import type {
   ProactivePreferences,
   ProactivePreferenceTarget,
-} from "@shared/contracts/proactive-preferences";
+} from "@modules/proactivity/domain/proactive-preferences";
 
 export interface InitiativePreferenceReader {
   read(target: ProactivePreferenceTarget): Promise<ProactivePreferences>;

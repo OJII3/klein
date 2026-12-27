@@ -4,8 +4,8 @@ import {
   SURFACE_TEXT_REWRITE_CUSTOM_TYPE,
   TURN_CONTEXT_CUSTOM_TYPE,
   TURN_MARKER_CUSTOM_TYPE,
-} from "@shared/contracts/session-custom-types";
-import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@shared/contracts/worker-result-translation";
+} from "@shared/kernel/session-custom-types";
+import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@shared/kernel/worker-result-translation";
 import { parseDiscordChannelId } from "@shared/kernel/discord-channel-session-key";
 import { isRecord } from "@shared/kernel/type-guards";
 import type {

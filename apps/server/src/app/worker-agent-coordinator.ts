@@ -15,10 +15,10 @@ import type {
   WorkerStatus,
 } from "@shared/contracts/worker-control";
 import type { AccessScope } from "@shared/kernel/access";
-import { isSameDiscordConversationKey } from "@shared/contracts/discord-conversation-key";
+import { isSameDiscordConversationKey } from "@shared/kernel/discord-conversation-key";
 import type { WorkerStore } from "./worker-store";
-import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
-import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
+import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
+import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import { isTerminalInboxEventError } from "./conversation-inbox";
 
 export const WORKER_SYSTEM_PROMPT = `You are a worker for a Discord conversation. You work in your own session and never post in the conversation.

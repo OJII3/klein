@@ -1,4 +1,4 @@
-import type { DiscordMessage, DiscordUser } from "./discord-message";
+import type { DiscordMessage, DiscordUser } from "@shared/kernel/discord-message";
 
 export interface DiscordChoiceRequest {
   readonly question: string;

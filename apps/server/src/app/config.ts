@@ -4,7 +4,7 @@ import { Check, Errors } from "typebox/value";
 import { parse, type ParseError } from "jsonc-parser";
 
 import { isFileNotFound } from "@shared/kernel/type-guards";
-import { ConfigSchema, type AppConfig } from "./config-schema";
+import { ConfigSchema, type AppConfig } from "./config/config-schema";
 
 export const DEFAULT_CONFIG_PATH = "config/config.jsonc";
 

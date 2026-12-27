@@ -1,4 +1,4 @@
-import type { AppConfig } from "./config-schema";
+import type { AppConfig } from "./config/config-schema";
 import { resolveVoiceChatConfig } from "@modules/discord/application/voice-chat-config";
 import { resolveSharedMemoryConfig } from "@modules/shared-memory/application/shared-memory-config";
 import { resolveUserMemoryConfig } from "@modules/user-memory/application/user-memory-config";

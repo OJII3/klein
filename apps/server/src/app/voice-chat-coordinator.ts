@@ -3,7 +3,7 @@ import type { Logger } from "pino";
 
 import type { DiscordConversationAgent } from "@agents/discord/discord-agent";
 import type { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
-import type { DiscordMessage } from "@modules/discord/domain/discord-message";
+import type { DiscordMessage } from "@shared/kernel/discord-message";
 import type {
   VoiceChatConversation,
   VoiceChatConversationContext,

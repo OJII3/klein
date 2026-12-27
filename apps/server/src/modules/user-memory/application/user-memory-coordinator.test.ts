@@ -3,8 +3,8 @@ import { join } from "node:path";
 import test from "node:test";
 import pino from "pino";
 
-import type { DiscordMessage } from "@modules/discord/domain/discord-message";
-import { TaskCoordinator } from "@shared/contracts/task-coordinator";
+import type { DiscordMessage } from "@shared/kernel/discord-message";
+import { TaskCoordinator } from "@shared/kernel/task-coordinator";
 
 import type { UserMemory, UserMemoryMessage } from "../domain/user-memory";
 import { MarkdownUserMemoryStore } from "../infrastructure/markdown-user-memory-store";

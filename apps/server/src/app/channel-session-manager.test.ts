@@ -10,7 +10,7 @@ import type {
   ChannelSessionState,
   ChannelSessionStateStore,
 } from "@shared/contracts/channel-session-state";
-import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
+import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
 import { getChannelRotationBucket } from "./channel-session-state-store";
 import { ChannelSessionManager } from "./channel-session-manager";
 

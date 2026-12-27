@@ -15,7 +15,7 @@ import { createDiscordAgentTools } from "@agents/discord/discord-tools";
 import { loadProfile } from "@app/profile";
 import { loadPromptFile } from "@app/prompt";
 import { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
-import type { DiscordMessage } from "@modules/discord/domain/discord-message";
+import type { DiscordMessage } from "@shared/kernel/discord-message";
 import { FileDiscordUserStore } from "@modules/discord/infrastructure/file-discord-user-store";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import { FileScheduledTaskStore } from "@modules/scheduling/infrastructure/file-scheduled-task-store";

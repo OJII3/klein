@@ -19,8 +19,8 @@ import {
 } from "@modules/scheduling/ports/scheduled-task-store-operations";
 import { PUBLIC_ACCESS_SCOPE, type AccessScope } from "@shared/kernel/access";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
-import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
-import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
+import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
+import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
 import { ReminderDelivery } from "./scheduled-task-reminder-delivery";
 import { taskKey } from "./scheduled-task-delivery-helpers";
 import { WatchDelivery } from "./scheduled-task-watch-delivery";

@@ -3,4 +3,4 @@ export {
   PROACTIVE_PREFERENCES_TITLE,
   renderProactivePreferences,
   renderProactiveTopicLine,
-} from "@shared/contracts/proactive-preferences";
+} from "../domain/proactive-preferences";

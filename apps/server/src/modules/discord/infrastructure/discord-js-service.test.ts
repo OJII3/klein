@@ -11,7 +11,7 @@ import {
   createHistoryMessageFetch,
 } from "./discord-js-service-test-helpers";
 import { createDiscordAccessPolicy } from "../domain/discord-access-policy";
-import type { DiscordMessage } from "../domain/discord-message";
+import type { DiscordMessage } from "@shared/kernel/discord-message";
 import { DiscordOperatingState } from "../domain/discord-operating-state";
 import { DiscordJsService, type DiscordServiceMessage } from "./discord-js-service";
 

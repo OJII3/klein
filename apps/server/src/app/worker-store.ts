@@ -1,6 +1,6 @@
 import type { WorkerResult, WorkerScope, WorkerStatus } from "@shared/contracts/worker-control";
 import { parseAccessScope } from "@shared/kernel/access";
-import { isDiscordConversationKey } from "@shared/contracts/discord-conversation-key";
+import { isDiscordConversationKey } from "@shared/kernel/discord-conversation-key";
 import { JsonRecordStore } from "@shared/io/json-file-store";
 import { isRecord } from "@shared/kernel/type-guards";
 

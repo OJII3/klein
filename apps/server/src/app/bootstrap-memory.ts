@@ -14,7 +14,7 @@ import type { UserMemoryConfig } from "@modules/user-memory/application/user-mem
 import { SharedMemoryCoordinator } from "@modules/shared-memory/application/shared-memory-coordinator";
 import type { SharedMemoryConfig } from "@modules/shared-memory/application/shared-memory-config";
 import { MarkdownSharedMemoryStore } from "@modules/shared-memory/infrastructure/markdown-shared-memory-store";
-import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
+import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import type { PiModelRuntime } from "./bootstrap-model-runtime";
 import { pickDefined, whenEnabled } from "./feature-wiring";
 

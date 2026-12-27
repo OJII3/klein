@@ -29,7 +29,7 @@ import {
 import {
   skillRequirements,
   type SkillAudienceCapabilities,
-} from "@shared/contracts/skill-availability";
+} from "@shared/kernel/skill-availability";
 
 export interface PiSkillReaderOptions {
   readonly profile: string;

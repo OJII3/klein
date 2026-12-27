@@ -4,7 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import type { ChannelSessionState } from "@shared/contracts/channel-session-state";
-import { serializeDiscordConversationKey } from "@shared/contracts/discord-conversation-key";
+import { serializeDiscordConversationKey } from "@shared/kernel/discord-conversation-key";
 import {
   CHANNEL_ROTATION_IDLE_MS,
   FileChannelSessionStateStore,

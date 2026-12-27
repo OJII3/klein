@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import pino from "pino";
 
-import type { DiscordMessage } from "@modules/discord/domain/discord-message";
+import type { DiscordMessage } from "@shared/kernel/discord-message";
 import { isRecord, parseJson } from "@shared/kernel/type-guards";
 import { createLogger } from "./logger";
 import { VoiceTranscriptQueue } from "./voice-transcript-queue";

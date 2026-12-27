@@ -1,6 +1,6 @@
 import type { Logger } from "pino";
 
-import type { DiscordUser } from "../domain/discord-message";
+import type { DiscordUser } from "@shared/kernel/discord-message";
 import {
   isValidDiscordUserId,
   isValidDiscordUsername,

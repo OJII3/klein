@@ -1,7 +1,7 @@
 import type { Logger } from "pino";
 
 import type { WorkerResult } from "@shared/contracts/worker-control";
-import type { WorkerResultTranslation } from "@shared/contracts/worker-result-translation";
+import type { WorkerResultTranslation } from "@shared/kernel/worker-result-translation";
 import {
   DEFAULT_WORKER_RESULT_TRANSLATE_LANGUAGE,
   shouldTranslateWorkerResultText,

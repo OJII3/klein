@@ -1,6 +1,6 @@
 import type { Logger } from "pino";
 
-import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
+import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import type { AgentCoordinator } from "./agent-coordinator";
 import type { WorkerAgentCoordinator } from "./worker-agent-coordinator";
 import type { InitiativeCoordinator } from "@modules/initiative/application/initiative-coordinator";

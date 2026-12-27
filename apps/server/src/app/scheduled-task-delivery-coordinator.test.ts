@@ -18,13 +18,13 @@ import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-sign
 import type { ReminderTask, WatchTask } from "@modules/scheduling/domain/scheduled-task";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
 import type { AccessScope } from "@shared/kernel/access";
-import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
+import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
 import {
   MAX_REMINDER_WORKER_ATTEMPTS,
   reminderWorkerId,
   ScheduledTaskDeliveryCoordinator,
 } from "./scheduled-task-delivery-coordinator";
-import { TaskCoordinator } from "@shared/contracts/task-coordinator";
+import { TaskCoordinator } from "@shared/kernel/task-coordinator";
 
 const DUE_AT = Date.parse("2026-10-14T00:05:00.000Z");
 

@@ -13,15 +13,15 @@ import { PiVoiceTranscriptQueueSelector } from "@modules/discord/infrastructure/
 import { PiMemoryRelevanceFilter } from "@modules/shared-memory/infrastructure/pi/pi-memory-relevance-filter";
 import { PiWorkerResultTranslator } from "@runtime/pi/pi-worker-result-translator";
 import { PiInitiativePlanner } from "@modules/initiative/infrastructure/pi/pi-initiative-planner";
-import type { AppConfig } from "./config-schema";
+import type { AppConfig } from "./config/config-schema";
 import type { CliOptions } from "./cli-options";
 import type { LoadedProfile } from "./profile";
-import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
+import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import {
   getModelProviderDescriptor,
   type ModelProviderDescriptor,
   type ModelProviderRuntimeAuthTiming,
-} from "@shared/contracts/model-provider-registry";
+} from "@shared/kernel/model-provider-registry";
 import type { WatchToolCatalog } from "@modules/scheduling/ports/watch-tool";
 import type { SharedMemoryConfig } from "@modules/shared-memory/application/shared-memory-config";
 import type { ResolvedInitiativeConfig } from "@modules/initiative/application/initiative-config";

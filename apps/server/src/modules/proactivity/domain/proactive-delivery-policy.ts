@@ -1,10 +1,10 @@
-import type { DeliveryDecision } from "@shared/contracts/proactive-delivery";
+import type { DeliveryDecision } from "./proactive-delivery";
 import type {
   ProactiveDeliveryMode,
   ProactivePreferences,
   ProactiveTopicPreference,
-} from "@shared/contracts/proactive-preferences";
-import type { ProactiveSignal, ProactiveUrgency } from "@shared/contracts/proactive-signal";
+} from "./proactive-preferences";
+import type { ProactiveSignal, ProactiveUrgency } from "./proactive-signal";
 import { isWithinQuietHours, japanDateKey } from "@shared/kernel/japan-time";
 
 import { describeDeliveryMode } from "./proactive-delivery-mode";

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import pino from "pino";
 
-import { TaskCoordinator } from "@shared/contracts/task-coordinator";
+import { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import {
   CHANNEL_CONTEXT_ROTATION_CHECK_INTERVAL_MS,
   DISCORD_USAGE_STATUS_REFRESH_INTERVAL_MS,

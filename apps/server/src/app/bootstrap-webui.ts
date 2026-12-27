@@ -1,7 +1,7 @@
 import type { Logger } from "pino";
 
 import { DEFAULT_PROFILE, type LoadedProfile } from "./profile";
-import type { AppConfig } from "./config-schema";
+import type { AppConfig } from "./config/config-schema";
 import { createWebUiDependencies } from "@modules/webui/infrastructure/create-webui-dependencies";
 import type { ChannelNameSource } from "@modules/webui/ports/channel-name-source";
 import type { GuildNameSource } from "@modules/webui/ports/guild-name-source";

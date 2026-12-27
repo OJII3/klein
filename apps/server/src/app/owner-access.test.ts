@@ -7,7 +7,7 @@ import type { AgentTurn } from "@agents/core/agent-turn";
 import { DiscordAgent } from "@agents/discord/discord-agent";
 
 import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
-import type { DiscordMessage } from "@modules/discord/domain/discord-message";
+import type { DiscordMessage } from "@shared/kernel/discord-message";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import { parseAccessScope } from "@shared/kernel/access";
@@ -17,7 +17,7 @@ import {
   FileChannelSessionStateStore,
   getChannelRotationBucket,
 } from "./channel-session-state-store";
-import { TaskCoordinator } from "@shared/contracts/task-coordinator";
+import { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import { MemoryInbox } from "../testing/memory-inbox";
 import { createTempDir } from "../testing/temp-dir";
 

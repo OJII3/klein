@@ -1,6 +1,6 @@
 import type { Logger } from "pino";
 
-import type { DiscordMessage } from "@modules/discord/domain/discord-message";
+import type { DiscordMessage } from "@shared/kernel/discord-message";
 import type {
   VoiceTranscriptQueueAction,
   VoiceTranscriptQueueSelector,

@@ -2,7 +2,7 @@ import {
   isSameDiscordConversationKey,
   serializeDiscordConversationKey,
   type DiscordConversationKey,
-} from "@shared/contracts/discord-conversation-key";
+} from "@shared/kernel/discord-conversation-key";
 import type {
   ConversationInboxStore,
   InboxItem,

@@ -13,7 +13,7 @@ import {
 import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { AgentTurnProgress } from "@agents/core/agent-runtime";
 import { TURN_MARKER_CUSTOM_TYPE } from "@agents/core/agent-turn";
-import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@shared/contracts/worker-result-translation";
+import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@shared/kernel/worker-result-translation";
 import { ImageAnalysisError } from "@agents/core/image-analysis";
 import { isRecord, parseJson } from "@shared/kernel/type-guards";
 

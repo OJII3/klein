@@ -1,4 +1,4 @@
-import { formatDiscordMessage, type DiscordMessage } from "@modules/discord/domain/discord-message";
+import { formatDiscordMessage, type DiscordMessage } from "@shared/kernel/discord-message";
 import type { AgentTurn } from "../core/agent-turn";
 import { BYSTANDER_MESSAGE_CONTENT_LIMIT } from "./prompt-policy";
 

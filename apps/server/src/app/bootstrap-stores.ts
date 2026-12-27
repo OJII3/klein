@@ -5,7 +5,7 @@ import type { Logger } from "pino";
 import { ConversationInbox } from "./conversation-inbox";
 import { FileChannelSessionStateStore } from "./channel-session-state-store";
 import { createDiscordStores } from "./bootstrap-discord";
-import { TaskCoordinator } from "@shared/contracts/task-coordinator";
+import { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import { createWatchFetchTool } from "@runtime/pi/watch-fetch-tool";
 import { createWatchGitHubApiTool } from "@runtime/pi/watch-github-tool";
 import { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
@@ -28,7 +28,7 @@ import {
   ValhallaRoutePlanner,
 } from "@modules/map/infrastructure/valhalla-route-planner";
 import { Sbv2Tts } from "@modules/tts/infrastructure/sbv2-tts";
-import type { AppConfig } from "./config-schema";
+import type { AppConfig } from "./config/config-schema";
 import { whenEnabled } from "./feature-wiring";
 
 export interface ApplicationStoreDependencies {

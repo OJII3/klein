@@ -46,8 +46,8 @@ import {
 } from "@runtime/pi/worker-shell";
 import { resolveConfiguredModel } from "@runtime/pi/pi-agent-runtime";
 import { deletePiSessionDirectory } from "@runtime/pi/pi-session-manager";
-import type { AppConfig } from "./config-schema";
-import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
+import type { AppConfig } from "./config/config-schema";
+import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import {
   isOwnerAccessScope,
   parseAccessScope,

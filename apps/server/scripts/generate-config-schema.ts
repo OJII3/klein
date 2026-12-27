@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { ConfigSchema } from "../src/app/config-schema.ts";
+import { ConfigSchema } from "../src/app/config/config-schema.ts";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const schemaPath = join(repositoryRoot, "config/config.schema.json");

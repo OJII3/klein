@@ -3,11 +3,36 @@ import { mkdir } from "node:fs/promises";
 import test from "node:test";
 import { join } from "node:path";
 
-import type { AppConfig } from "@app/config-schema";
 import { resolveWebUiConfig, resolveWebUiStaticDirectory } from "./webui-config";
 import { createTempDir } from "../../../testing/temp-dir";
 
-function createConfig(overrides: Partial<AppConfig> = {}): AppConfig {
+interface TestAppConfig {
+  readonly version: 1;
+  readonly llm: { readonly provider: string; readonly model: string };
+  readonly runtime: { readonly agentDir: string; readonly logDir?: string };
+  readonly discord: {
+    readonly access: { readonly default: string; readonly directMessages: string };
+  };
+  readonly features: {
+    readonly sharedMemory: { readonly enabled: boolean };
+    readonly minecraft: { readonly enabled: boolean };
+    readonly webui?: {
+      readonly enabled: boolean;
+      readonly allowedHosts?: readonly string[];
+      readonly cloudflared?: {
+        readonly enabled: boolean;
+        readonly teamDomain?: string;
+        readonly audience?: string;
+      };
+    };
+  };
+  readonly owner?: {
+    readonly email?: string;
+    readonly discord: { readonly userId: string };
+  };
+}
+
+function createConfig(overrides: Partial<TestAppConfig> = {}): TestAppConfig {
   return {
     version: 1,
     llm: { provider: "opencode-go", model: "main-model" },

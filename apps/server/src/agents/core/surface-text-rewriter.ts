@@ -1,6 +1,6 @@
 import type { Usage } from "@earendil-works/pi-ai";
 
-export { SURFACE_TEXT_REWRITE_CUSTOM_TYPE } from "@shared/contracts/session-custom-types";
+export { SURFACE_TEXT_REWRITE_CUSTOM_TYPE } from "@shared/kernel/session-custom-types";
 
 export interface SurfaceTextRewriteRequest {
   readonly toolName: string;

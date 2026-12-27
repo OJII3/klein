@@ -1,6 +1,6 @@
 import type { AgentEvent } from "@shared/contracts/agent-event";
 
-export { TURN_MARKER_CUSTOM_TYPE } from "@shared/contracts/session-custom-types";
+export { TURN_MARKER_CUSTOM_TYPE } from "@shared/kernel/session-custom-types";
 
 export interface AgentContextBlock {
   readonly name: string;

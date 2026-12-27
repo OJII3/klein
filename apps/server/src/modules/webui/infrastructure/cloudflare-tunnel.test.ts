@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import test from "node:test";
 
-import { createLogger } from "@app/logger";
+import pino from "pino";
 import { isRecord, parseJson } from "@shared/kernel/type-guards";
 import { startCloudflareTunnel } from "./cloudflare-tunnel";
 import { startWebUi } from "./elysia-webui-app";
@@ -17,8 +17,9 @@ import { createTempDir } from "../../../testing/temp-dir";
 function captureLogs() {
   const records: Record<string, unknown>[] = [];
   const waiters = new Map<string, ((record: Record<string, unknown>) => void)[]>();
-  const logger = createLogger({
-    destination: {
+  const logger = pino(
+    { level: "info" },
+    {
       write: (line) => {
         const parsed = parseJson(line);
         if (!isRecord(parsed)) return;
@@ -30,7 +31,7 @@ function captureLogs() {
         for (const callback of callbacks) callback(parsed);
       },
     },
-  });
+  );
   const waitFor = (eventName: string, timeoutMs = 5_000): Promise<Record<string, unknown>> => {
     const existing = records.find((item) => item.event === eventName);
     if (existing) return Promise.resolve(existing);

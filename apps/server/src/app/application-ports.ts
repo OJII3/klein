@@ -1,4 +1,4 @@
-import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
+import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
 import type { WorkerResult } from "@shared/contracts/worker-control";
 import type { AccessScope } from "@shared/kernel/access";
 import type { DiscordJsService } from "@modules/discord/infrastructure/discord-js-service";

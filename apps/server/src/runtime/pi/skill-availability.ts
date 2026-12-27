@@ -1,6 +1,6 @@
 import { AGENT_BROWSER_MCP_SERVER_NAME } from "@klein/pi-agent-browser-mcp";
 import { ToolAuthorization, type ToolPermissions } from "./tool-permissions";
-import type { SkillAudienceCapabilities } from "@shared/contracts/skill-availability";
+import type { SkillAudienceCapabilities } from "@shared/kernel/skill-availability";
 
 export {
   excludedSkillNamesFor,
@@ -9,7 +9,7 @@ export {
   type SkillAudienceCapabilities,
   type SkillToolAvailability,
   type SkillToolRequirement,
-} from "@shared/contracts/skill-availability";
+} from "@shared/kernel/skill-availability";
 
 export function resolveSkillAudienceCapabilities(
   permissions: ToolPermissions = {},

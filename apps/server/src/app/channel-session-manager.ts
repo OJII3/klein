@@ -16,7 +16,7 @@ import type {
 import {
   serializeDiscordConversationKey,
   type DiscordConversationKey,
-} from "@shared/contracts/discord-conversation-key";
+} from "@shared/kernel/discord-conversation-key";
 import {
   CHANNEL_ROTATION_IDLE_MS,
   createDiscordConversationSessionKey,

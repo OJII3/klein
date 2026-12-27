@@ -4,7 +4,7 @@ import type { Logger } from "pino";
 
 import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { WorkerResult } from "@shared/contracts/worker-control";
-import type { WorkerResultTranslation } from "@shared/contracts/worker-result-translation";
+import type { WorkerResultTranslation } from "@shared/kernel/worker-result-translation";
 import type { DiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import type { DiscordOperatingStatus } from "./discord-operating-lifecycle";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
@@ -19,7 +19,7 @@ import type {
 } from "@modules/proactivity/ports/proactive-operations";
 import type { AccessScope } from "@shared/kernel/access";
 import { formatJapanLongTimestamp } from "@shared/kernel/japan-time";
-import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
+import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
 import { ScheduledTaskDeliveryCoordinator } from "./scheduled-task-delivery-coordinator";
 import type { WorkerResultTranslationService } from "./agent-coordinator-translation";
 import type { InboxEventCompletion } from "./conversation-inbox";

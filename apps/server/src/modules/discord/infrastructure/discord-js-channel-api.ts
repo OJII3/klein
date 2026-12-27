@@ -8,7 +8,7 @@ import type {
   DiscordChannelHistoryPageRequest,
   DiscordMessage,
   DiscordMessageLocator,
-} from "../domain/discord-message";
+} from "@shared/kernel/discord-message";
 import type {
   DiscordChannelApi,
   DiscordChannelLocation,

@@ -4,11 +4,11 @@ import { join } from "node:path";
 import test from "node:test";
 
 import type { AgentEvent } from "@shared/contracts/agent-event";
-import type { DiscordMessage } from "@modules/discord/domain/discord-message";
+import type { DiscordMessage } from "@shared/kernel/discord-message";
 import {
   serializeDiscordConversationKey,
   type DiscordConversationKey,
-} from "@shared/contracts/discord-conversation-key";
+} from "@shared/kernel/discord-conversation-key";
 import { isRecord, parseJson } from "@shared/kernel/type-guards";
 import { ConversationInbox, type InboxItemStatus, type NewInboxItem } from "./conversation-inbox";
 import { createTempDir } from "../testing/temp-dir";

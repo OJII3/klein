@@ -1,4 +1,4 @@
-import type { DiscordUser } from "../domain/discord-message";
+import type { DiscordUser } from "@shared/kernel/discord-message";
 
 export interface VoiceChatConversationContext {
   readonly channelId: string;

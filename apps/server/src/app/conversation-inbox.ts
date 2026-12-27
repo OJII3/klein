@@ -3,13 +3,13 @@ import { link, mkdir, readdir, rename, stat, unlink, writeFile } from "node:fs/p
 import { dirname, resolve } from "node:path";
 
 import type { AgentEvent, AgentEventContent } from "@shared/contracts/agent-event";
-import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
+import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
 import type {
   DiscordImageAttachment,
   DiscordMessage,
   DiscordReplyReference,
   DiscordUser,
-} from "@modules/discord/domain/discord-message";
+} from "@shared/kernel/discord-message";
 import { parseAccessScope, type AccessScope } from "@shared/kernel/access";
 import { writeFileAtomic } from "@shared/io/atomic-file";
 import {
@@ -17,7 +17,7 @@ import {
   isSameDiscordConversationKey,
   serializeDiscordConversationKey,
   type DiscordConversationKey,
-} from "@shared/contracts/discord-conversation-key";
+} from "@shared/kernel/discord-conversation-key";
 import { readJsonRecord } from "@shared/io/record-file";
 import { getErrorCode, isFileNotFound, isRecord } from "@shared/kernel/type-guards";
 

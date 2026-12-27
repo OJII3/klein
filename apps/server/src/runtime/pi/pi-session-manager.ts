@@ -8,7 +8,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 
 import type { AgentRole } from "@agents/core/agent-role";
-import { CONVERSATION_TURN_PROTOCOL_CUSTOM_TYPE } from "@shared/contracts/session-custom-types";
+import { CONVERSATION_TURN_PROTOCOL_CUSTOM_TYPE } from "@shared/kernel/session-custom-types";
 import type { SessionMode } from "@shared/contracts/session-mode";
 import { isRecord } from "@shared/kernel/type-guards";
 

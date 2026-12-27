@@ -9,7 +9,7 @@ import type {
 } from "@agents/core/agent-runtime";
 import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { AgentTurn } from "@agents/core/agent-turn";
-import type { DiscordMessage } from "@modules/discord/domain/discord-message";
+import type { DiscordMessage } from "@shared/kernel/discord-message";
 import type {
   WorkerControl,
   WorkerScope,
@@ -20,7 +20,7 @@ import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-a
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
 import { parseAccessScope } from "@shared/kernel/access";
-import { TaskCoordinator } from "@shared/contracts/task-coordinator";
+import { TaskCoordinator } from "@shared/kernel/task-coordinator";
 
 import { AgentCoordinator, type AgentCoordinatorDependencies } from "./agent-coordinator";
 import { MemoryInbox } from "../testing/memory-inbox";

@@ -1,6 +1,6 @@
 import type { Logger } from "pino";
 
-import type { AppConfig } from "./config-schema";
+import type { AppConfig } from "./config/config-schema";
 import {
   createDiscordUsageStatusUpdater,
   type DiscordActivityPort,

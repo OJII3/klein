@@ -2,7 +2,7 @@ import type {
   DiscordImageAttachment,
   DiscordMessage,
   DiscordReplyReference,
-} from "../domain/discord-message";
+} from "@shared/kernel/discord-message";
 
 export interface DiscordGatewayUser {
   readonly bot: boolean;

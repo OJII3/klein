@@ -9,7 +9,7 @@ import type {
   DiscordDmAccess,
 } from "@modules/discord/domain/discord-access-policy";
 import type { DiscordDmAccessRequest } from "@modules/discord/domain/discord-dm-access-request";
-import type { DiscordMessage } from "@modules/discord/domain/discord-message";
+import type { DiscordMessage } from "@shared/kernel/discord-message";
 import type { DiscordOperatingStatus } from "./discord-operating-lifecycle";
 import type { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
@@ -22,9 +22,9 @@ import type { DiscordChannelRuleStore } from "@modules/discord/ports/discord-cha
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
 import { parseAccessScope, PUBLIC_ACCESS_SCOPE, type AccessScope } from "@shared/kernel/access";
-import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
+import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import type { ChannelSessionStateStore } from "@shared/contracts/channel-session-state";
-import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
+import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
 import { ChannelSessionManager } from "./channel-session-manager";
 import {
   MAX_INBOX_ATTEMPTS,

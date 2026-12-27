@@ -1,7 +1,7 @@
 import type { Logger } from "pino";
 
 import type { DiscordReactionEvent } from "@modules/discord/domain/discord-reaction";
-import type { DiscordMessage } from "@modules/discord/domain/discord-message";
+import type { DiscordMessage } from "@shared/kernel/discord-message";
 import type {
   DiscordMessageHandler,
   DiscordReactionHandler,

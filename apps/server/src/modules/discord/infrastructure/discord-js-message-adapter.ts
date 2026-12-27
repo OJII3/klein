@@ -8,7 +8,7 @@ import {
   type DiscordMessage,
   type DiscordReplyReference,
   type DiscordUser,
-} from "../domain/discord-message";
+} from "@shared/kernel/discord-message";
 import type {
   DiscordGatewayAttachment,
   DiscordGatewayChannel,
