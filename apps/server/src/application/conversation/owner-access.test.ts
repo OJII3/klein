@@ -6,7 +6,7 @@ import type { AgentCreationOptions, AgentFactory } from "@agents/core/agent-fact
 import type { AgentTurn } from "@agents/core/agent-turn";
 import { DiscordAgent } from "@agents/discord/discord-agent";
 
-import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
+import { createDiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
 import type { DiscordMessage } from "@shared/kernel/discord-message";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";

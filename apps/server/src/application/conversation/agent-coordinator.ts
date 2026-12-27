@@ -7,8 +7,8 @@ import type { DiscordConversationAgent } from "@agents/discord/discord-agent";
 import type {
   DiscordAccessPolicy,
   DiscordDmAccess,
-} from "@modules/discord/domain/discord-access-policy";
-import type { DiscordDmAccessRequest } from "@modules/discord/domain/discord-dm-access-request";
+} from "@modules/channel-access/domain/discord-access-policy";
+import type { DiscordDmAccessRequest } from "@modules/channel-access/domain/discord-dm-access-request";
 import type { DiscordMessage } from "@shared/kernel/discord-message";
 import type { DiscordOperatingStatus } from "../discord-operating-lifecycle";
 import type { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
@@ -18,7 +18,7 @@ import type { InitiativeWorkerResultHandler } from "@modules/initiative/ports/in
 import type { ProactiveDeliveryOperations } from "@modules/proactivity/ports/proactive-operations";
 import type { UserMemoryObserver } from "@modules/user-memory/ports/user-memory-observer";
 import type { UserMemoryStore } from "@modules/user-memory/ports/user-memory-store";
-import type { DiscordChannelRuleStore } from "@modules/discord/ports/discord-channel-rule-store";
+import type { DiscordChannelRuleStore } from "@modules/channel-access/ports/discord-channel-rule-store";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
 import { parseAccessScope, PUBLIC_ACCESS_SCOPE, type AccessScope } from "@shared/kernel/access";

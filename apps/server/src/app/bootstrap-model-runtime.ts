@@ -9,7 +9,7 @@ import {
   resolveConfiguredModel,
 } from "@runtime/pi/pi-agent-runtime";
 import { PiStandaloneSessionRunner } from "@runtime/pi/pi-standalone-session-runner";
-import { PiVoiceTranscriptQueueSelector } from "@modules/discord/infrastructure/pi/pi-voice-transcript-queue-selector";
+import { PiVoiceTranscriptQueueSelector } from "@modules/voice/infrastructure/pi/pi-voice-transcript-queue-selector";
 import { PiMemoryRelevanceFilter } from "@modules/shared-memory/infrastructure/pi/pi-memory-relevance-filter";
 import { PiWorkerResultTranslator } from "@runtime/pi/pi-worker-result-translator";
 import { PiInitiativePlanner } from "@modules/initiative/infrastructure/pi/pi-initiative-planner";
@@ -25,8 +25,8 @@ import {
 import type { WatchToolCatalog } from "@modules/scheduling/ports/watch-tool";
 import type { SharedMemoryConfig } from "@modules/shared-memory/application/shared-memory-config";
 import type { ResolvedInitiativeConfig } from "@modules/initiative/application/initiative-config";
-import type { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
-import type { resolveVoiceChatConfig } from "@modules/discord/application/voice-chat-config";
+import type { createDiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
+import type { resolveVoiceChatConfig } from "@modules/voice/application/voice-chat-config";
 import type { BrowserDisplay } from "@runtime/browser/display";
 import { whenEnabled } from "./feature-wiring";
 

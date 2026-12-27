@@ -8,8 +8,8 @@ import type {
   VoiceChatConversation,
   VoiceChatConversationContext,
   VoiceChatConversationFactory,
-} from "@modules/discord/ports/voice-chat-conversation";
-import type { VoiceTranscriptQueueSelector } from "@modules/discord/ports/voice-transcript-queue-selector";
+} from "@modules/voice/ports/voice-chat-conversation";
+import type { VoiceTranscriptQueueSelector } from "@modules/voice/ports/voice-transcript-queue-selector";
 import type { UserMemoryObserver } from "@modules/user-memory/ports/user-memory-observer";
 import { VoiceTranscriptQueue } from "./voice-transcript-queue";
 

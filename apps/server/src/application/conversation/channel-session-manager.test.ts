@@ -3,8 +3,8 @@ import test from "node:test";
 import pino from "pino";
 
 import type { ConversationAgent } from "@agents/core/conversation-agent";
-import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
-import type { DiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
+import { createDiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
+import type { DiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type {
   ChannelSessionState,

@@ -4,7 +4,7 @@ import type { DiscordMessage } from "@shared/kernel/discord-message";
 import type {
   VoiceTranscriptQueueAction,
   VoiceTranscriptQueueSelector,
-} from "@modules/discord/ports/voice-transcript-queue-selector";
+} from "@modules/voice/ports/voice-transcript-queue-selector";
 
 interface VoiceTranscriptQueueOptions {
   readonly selector: VoiceTranscriptQueueSelector;

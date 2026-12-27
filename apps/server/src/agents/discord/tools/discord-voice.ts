@@ -1,7 +1,7 @@
 import { Type } from "typebox";
 
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import type { TextToSpeech } from "@modules/tts/ports/text-to-speech";
+import type { TextToSpeech } from "@modules/voice/ports/text-to-speech";
 import { singleTextField } from "../../core/surface-text-adapter";
 import { defineSurfaceTool } from "./surface-tool";
 

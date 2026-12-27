@@ -5,7 +5,7 @@ import type { Logger } from "pino";
 import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { WorkerResult } from "@shared/contracts/worker-control";
 import type { WorkerResultTranslation } from "@shared/kernel/worker-result-translation";
-import type { DiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
+import type { DiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
 import type { DiscordOperatingStatus } from "../discord-operating-lifecycle";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type {

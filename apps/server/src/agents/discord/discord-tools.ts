@@ -7,7 +7,7 @@ import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-a
 import type { DiscordUserResolver } from "@modules/discord/ports/discord-user-resolver";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
-import type { TextToSpeech } from "@modules/tts/ports/text-to-speech";
+import type { TextToSpeech } from "@modules/voice/ports/text-to-speech";
 import type { UserMemoryStore } from "@modules/user-memory/ports/user-memory-store";
 import type { LocationReader } from "@modules/location/ports/location-store";
 import type { RouteMapService } from "@modules/map/ports/map-sources";

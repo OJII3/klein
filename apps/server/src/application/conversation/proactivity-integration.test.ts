@@ -9,7 +9,7 @@ import type { AgentTurn } from "@agents/core/agent-turn";
 import type { WorkerControl } from "@shared/contracts/worker-control";
 import { DiscordAgent } from "@agents/discord/discord-agent";
 import { InMemoryScheduledTaskStore } from "../../testing/test-stubs";
-import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
+import { createDiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import type { DiscordMessage } from "@shared/kernel/discord-message";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";

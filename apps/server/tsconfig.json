@@ -5,6 +5,7 @@
       "@app/*": ["./src/app/*"],
       "@application/*": ["./src/application/*"],
       "@agents/*": ["./src/agents/*"],
+      "@discord/*": ["./src/discord/*"],
       "@modules/*": ["./src/modules/*"],
       "@runtime/*": ["./src/runtime/*"],
       "@shared/*": ["./src/shared/*"],

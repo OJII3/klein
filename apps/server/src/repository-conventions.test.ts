@@ -17,7 +17,7 @@ const ALLOWED_MARKDOWN_PATTERNS = [
   /^config\/.+\.md$/u,
   /^\.agents\/.+\.md$/u,
   /^docs\/[^/]+-protocol\.md$/u,
-  /^apps\/server\/src\/modules\/vad\/infrastructure\/[^/]+\/README\.md$/u,
+  /^apps\/server\/src\/modules\/voice\/infrastructure\/vad\/[^/]+\/README\.md$/u,
 ] as const;
 
 const IGNORED_DIRECTORIES = new Set([".direnv", ".git", ".runtime", "dist", "node_modules"]);
@@ -47,6 +47,7 @@ test("keeps the web UI in English", () => {
 
 test("keeps non-character Discord replies in container messages", () => {
   const files = [
+    ...listFiles(join(repositoryRoot, "apps/server/src/discord")),
     ...listFiles(join(repositoryRoot, "apps/server/src/modules/discord")),
     ...listFiles(join(repositoryRoot, "apps/server/src/modules/secrets")),
     ...listFiles(join(repositoryRoot, "apps/server/src/modules/auth-requests")),

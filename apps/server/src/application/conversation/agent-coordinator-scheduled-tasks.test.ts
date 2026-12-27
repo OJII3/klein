@@ -6,7 +6,7 @@ import type { DiscordConversationKey } from "@shared/kernel/discord-conversation
 import {
   createDiscordAccessPolicy,
   type DiscordAccess,
-} from "@modules/discord/domain/discord-access-policy";
+} from "@modules/channel-access/domain/discord-access-policy";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import type {
   ReminderTask,

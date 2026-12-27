@@ -6,8 +6,8 @@ import { formatDiscordLocationContext } from "@agents/discord/discord-message-ag
 import type {
   DiscordAccessPolicy,
   DiscordDmAccess,
-} from "@modules/discord/domain/discord-access-policy";
-import type { DiscordDmAccessRequest } from "@modules/discord/domain/discord-dm-access-request";
+} from "@modules/channel-access/domain/discord-access-policy";
+import type { DiscordDmAccessRequest } from "@modules/channel-access/domain/discord-dm-access-request";
 import {
   isDiscordMessageAddressedToCharacter,
   type DiscordMessage,
@@ -22,7 +22,7 @@ import type {
 import type { UserMemoryObserver } from "@modules/user-memory/ports/user-memory-observer";
 import { renderFirstSpeakerUserMemory } from "@modules/user-memory/application/user-memory-context-renderer";
 import type { UserMemoryStore } from "@modules/user-memory/ports/user-memory-store";
-import type { DiscordChannelRuleStore } from "@modules/discord/ports/discord-channel-rule-store";
+import type { DiscordChannelRuleStore } from "@modules/channel-access/ports/discord-channel-rule-store";
 import {
   ownerAccessScope,
   PUBLIC_ACCESS_SCOPE,

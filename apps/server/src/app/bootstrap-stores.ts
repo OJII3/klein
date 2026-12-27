@@ -27,7 +27,7 @@ import {
   VALHALLA_ROUTE_ENDPOINT,
   ValhallaRoutePlanner,
 } from "@modules/map/infrastructure/valhalla-route-planner";
-import { Sbv2Tts } from "@modules/tts/infrastructure/sbv2-tts";
+import { Sbv2Tts } from "@modules/voice/infrastructure/tts/sbv2-tts";
 import type { AppConfig } from "./config/config-schema";
 import { whenEnabled } from "./feature-wiring";
 

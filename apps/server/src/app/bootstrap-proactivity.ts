@@ -21,8 +21,8 @@ import { PiConversationTranscriptReader } from "@modules/initiative/infrastructu
 import type { InitiativePlanner } from "@modules/initiative/ports/initiative-planner";
 import type { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import type { DiscordChannelLocation } from "@modules/discord/ports/discord-channel-api";
-import { createBotChannelLister } from "@modules/discord/application/bot-channel-list";
-import type { DiscordChannelLinkStore } from "@modules/discord/ports/discord-channel-link-store";
+import { createBotChannelLister } from "@modules/channel-access/application/bot-channel-list";
+import type { DiscordChannelLinkStore } from "@modules/channel-access/ports/discord-channel-link-store";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { ChannelSessionStateStore } from "@shared/contracts/channel-session-state";
 import { renderUserMemoryForContext } from "@modules/user-memory/application/user-memory-context-renderer";

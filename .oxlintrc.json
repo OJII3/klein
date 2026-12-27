@@ -152,6 +152,38 @@
       }
     },
     {
+      "files": ["apps/server/src/modules/channel-access/application/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/application/**", "**/infrastructure/**"],
+                "message": "application layer must not import application or infrastructure layers; use its own domain/ports or @shared/contracts"
+              },
+              {
+                "group": ["@app/**", "@agents/**", "@runtime/**"],
+                "message": "application layer must not import app, agents, or runtime; use its own domain/ports or @shared/contracts"
+              },
+              {
+                "group": [
+                  "@modules/**",
+                  "!@modules/discord/domain/**",
+                  "!@modules/discord/ports/**"
+                ],
+                "message": "application layer must not import another module; use its own domain/ports or @shared/contracts"
+              },
+              {
+                "regex": "^\\.\\./\\.\\./",
+                "message": "application layer must not import another module; use its own domain/ports or @shared/contracts"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["apps/server/src/modules/*/infrastructure/**/*.ts"],
       "rules": {
         "no-restricted-imports": [
