@@ -1,13 +1,13 @@
 import type { ModalBuilder } from "discord.js";
 
-import type { DiscordChannelAccessUpdateResult } from "@modules/channel-access/application/discord-channel-access-service";
-import type { DiscordChannelUnlinkResult } from "@modules/channel-access/application/discord-channel-link-service";
-import type { DiscordApprovalNoticeOutcome } from "@modules/channel-access/domain/discord-approval-request";
 import type {
+  DiscordChannelAccessUpdateResult,
+  DiscordChannelUnlinkResult,
+  DiscordApprovalNoticeOutcome,
   DiscordChannelLink,
   DiscordChannelLinkTarget,
-} from "@modules/channel-access/domain/discord-channel-link";
-import type { DiscordAccessRuleTarget } from "@modules/channel-access/ports/discord-access-rule-store";
+  DiscordAccessRuleTarget,
+} from "@modules/channel-access";
 import type { DiscordInteractionMessage } from "./discord-component-message";
 import type { DiscordChannelAccessCommandInteraction } from "./access/discord-channel-access-request";
 import type { DiscordChannelLinkCommandInteraction } from "./access/discord-channel-link-requester";

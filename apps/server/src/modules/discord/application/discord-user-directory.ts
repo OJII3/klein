@@ -5,7 +5,7 @@ import {
   isValidDiscordUserId,
   isValidDiscordUsername,
   normalizeDiscordUsername,
-} from "../domain/discord-user";
+} from "@shared/kernel/discord-user";
 import type {
   DiscordUserResolver,
   DiscordUserStore,

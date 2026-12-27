@@ -1,5 +1,5 @@
 import { formatDiscordMessage, type DiscordMessage } from "@shared/kernel/discord-message";
-import type { AgentTurn } from "../core/agent-turn";
+import type { AgentTurn } from "@agents/core/agent-turn";
 import { BYSTANDER_MESSAGE_CONTENT_LIMIT } from "./prompt-policy";
 
 export interface DiscordTurnContext {

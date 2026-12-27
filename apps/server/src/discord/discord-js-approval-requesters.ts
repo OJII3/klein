@@ -4,19 +4,21 @@ import type {
   AuthRequestDraft,
   AuthRequestLifecycle,
   AuthRequestOutcome,
-} from "@modules/auth-requests/ports/auth-request-service";
+} from "@modules/auth-requests";
 import type {
   SecretRequestDraft,
   SecretRequestLifecycle,
   SecretRequestOutcome,
-} from "@modules/secrets/ports/secret-request-service";
-import type { PendingDiscordChannelLinkRequest } from "@modules/channel-access/domain/discord-channel-link-request";
-import type { PendingDiscordDmAccessRequest } from "@modules/channel-access/domain/discord-dm-access-request";
-import type { DiscordAccessRequestStore } from "@modules/channel-access/ports/discord-access-request-store";
-import type { DiscordAccessRuleStore } from "@modules/channel-access/ports/discord-access-rule-store";
-import type { DiscordApprovalRequestStore } from "@modules/channel-access/ports/discord-approval-request-store";
-import type { DiscordChannelLinkStore } from "@modules/channel-access/ports/discord-channel-link-store";
-import type { DiscordDmAccessStore } from "@modules/channel-access/ports/discord-dm-access-store";
+} from "@modules/secrets";
+import type {
+  PendingDiscordChannelLinkRequest,
+  PendingDiscordDmAccessRequest,
+  DiscordAccessRequestStore,
+  DiscordAccessRuleStore,
+  DiscordApprovalRequestStore,
+  DiscordChannelLinkStore,
+  DiscordDmAccessStore,
+} from "@modules/channel-access";
 import { DiscordAuthRequestRequester } from "./access/discord-auth-request-requester";
 import { DiscordChannelAccessRequester } from "./access/discord-channel-access-request";
 import { DiscordChannelLinkRequester } from "./access/discord-channel-link-requester";

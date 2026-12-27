@@ -127,6 +127,34 @@ test("prevents stray markdown docs in the repository", () => {
   );
 });
 
+test("gives every module a public index without infrastructure exports", () => {
+  const modulesDirectory = join(repositoryRoot, "apps/server/src/modules");
+  const moduleDirectories = readdirSync(modulesDirectory, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+  const violations = moduleDirectories.flatMap((name) => {
+    const directory = join(modulesDirectory, name);
+    const indexPath = join(directory, "index.ts");
+    if (!readdirSync(directory).includes("index.ts")) {
+      return [`${relative(repositoryRoot, indexPath)}: missing module index.ts`];
+    }
+    const source = readFileSync(indexPath, "utf8");
+    return source.includes("./infrastructure/")
+      ? [`${relative(repositoryRoot, indexPath)}: references ./infrastructure/`]
+      : [];
+  });
+
+  assert.deepEqual(
+    violations,
+    [],
+    [
+      "Every module directory must expose an index.ts public surface.",
+      "A module index.ts must not import or export anything from ./infrastructure/.",
+      ...violations,
+    ].join("\n"),
+  );
+});
+
 function readCommentBaseline(): ReadonlySet<string> {
   const value: unknown = JSON.parse(readFileSync(commentBaselinePath, "utf8"));
   if (!Array.isArray(value)) throw new TypeError("comment-baseline.json must be an array");

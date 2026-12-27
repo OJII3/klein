@@ -6,39 +6,40 @@ import { VoiceChatCoordinator } from "@application/voice/voice-chat-coordinator"
 import type { WorkerControl } from "@shared/contracts/worker-control";
 import { DiscordAgent } from "@agents/discord/discord-agent";
 import { createDiscordAgentTools } from "@agents/discord/discord-tools";
-import { DiscordJsService, type DiscordJsServiceOptions } from "@discord/discord-js-service";
-import { FileDiscordAccessRuleStore } from "@modules/channel-access/infrastructure/file-discord-access-rule-store";
-import { FileDiscordAccessRequestStore } from "@modules/channel-access/infrastructure/file-discord-access-request-store";
-import { FileDiscordChannelLinkStore } from "@modules/channel-access/infrastructure/file-discord-channel-link-store";
-import { FileDiscordChannelLinkRequestStore } from "@modules/channel-access/infrastructure/file-discord-channel-link-request-store";
-import { FileDiscordChannelRuleStore } from "@modules/channel-access/infrastructure/file-discord-channel-rule-store";
-import { FileDiscordDmAccessRequestStore } from "@modules/channel-access/infrastructure/file-discord-dm-access-request-store";
-import { FileDiscordDmAccessStore } from "@modules/channel-access/infrastructure/file-discord-dm-access-store";
-import type { DiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
-import type { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
-import type { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
-import type { resolveVoiceChatConfig } from "@modules/voice/application/voice-chat-config";
-import type { DiscordChannelRuleStore } from "@modules/channel-access/ports/discord-channel-rule-store";
-import type { DiscordAccessRuleStore } from "@modules/channel-access/ports/discord-access-rule-store";
-import type { DiscordAccessRequestStore } from "@modules/channel-access/ports/discord-access-request-store";
-import type { DiscordChannelLinkStore } from "@modules/channel-access/ports/discord-channel-link-store";
-import type { DiscordDmAccessStore } from "@modules/channel-access/ports/discord-dm-access-store";
-import type { VoiceTranscriptQueueSelector } from "@modules/voice/ports/voice-transcript-queue-selector";
-import { WebSocketAsrClient } from "@modules/voice/infrastructure/asr/websocket-asr-client";
-import { VadStream } from "@modules/voice/application/vad-stream";
-import { SileroVadModel } from "@modules/voice/infrastructure/vad/silero-vad-model";
-import type { TextToSpeech } from "@modules/voice/ports/text-to-speech";
-import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
-import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
-import type { UserMemoryStore } from "@modules/user-memory/ports/user-memory-store";
-import type { UserMemoryObserver } from "@modules/user-memory/ports/user-memory-observer";
-import type { SecretRequestLifecycle } from "@modules/secrets/ports/secret-request-service";
-import type { AuthRequestLifecycle } from "@modules/auth-requests/ports/auth-request-service";
-import type { LocationReader } from "@modules/location/ports/location-store";
-import type { RouteMapService } from "@modules/map/ports/map-sources";
-import type { ProactiveToolOperations } from "@modules/proactivity/ports/proactive-operations";
-import type { ResolvedProactivityConfig } from "@modules/proactivity/application/proactive-config";
-import type { InitiativeGoalTools } from "@modules/initiative/ports/initiative-operations";
+import { DiscordJsService, type DiscordJsServiceOptions } from "@discord";
+import {
+  FileDiscordAccessRuleStore,
+  FileDiscordAccessRequestStore,
+  FileDiscordChannelLinkStore,
+  FileDiscordChannelLinkRequestStore,
+  FileDiscordChannelRuleStore,
+  FileDiscordDmAccessRequestStore,
+  FileDiscordDmAccessStore,
+} from "@modules/channel-access/composition";
+import type {
+  DiscordAccessPolicy,
+  DiscordChannelRuleStore,
+  DiscordAccessRuleStore,
+  DiscordAccessRequestStore,
+  DiscordChannelLinkStore,
+  DiscordDmAccessStore,
+} from "@modules/channel-access";
+import type { DiscordOperatingState, DiscordUserDirectory } from "@modules/discord";
+import {
+  type resolveVoiceChatConfig,
+  type VoiceTranscriptQueueSelector,
+  VadStream,
+  type TextToSpeech,
+} from "@modules/voice";
+import { WebSocketAsrClient, SileroVadModel } from "@modules/voice/composition";
+import type { ScheduledTaskStore, WatchCheckRunner } from "@modules/scheduling";
+import type { UserMemoryStore, UserMemoryObserver } from "@modules/user-memory";
+import type { SecretRequestLifecycle } from "@modules/secrets";
+import type { AuthRequestLifecycle } from "@modules/auth-requests";
+import type { LocationReader } from "@modules/location";
+import type { RouteMapService } from "@modules/map";
+import type { ProactiveToolOperations, ResolvedProactivityConfig } from "@modules/proactivity";
+import type { InitiativeGoalTools } from "@modules/initiative";
 import { parseAccessScope, resolveConversationPrincipal } from "@shared/kernel/access";
 import type { PiAgentFactory } from "./bootstrap-model-runtime";
 import {

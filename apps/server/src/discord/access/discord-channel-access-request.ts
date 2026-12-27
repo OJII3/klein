@@ -1,24 +1,18 @@
 import type { Logger } from "pino";
 
-import type {
-  DiscordApprovalNoticeOutcome,
-  DiscordApprovalRejection,
-} from "@modules/channel-access/domain/discord-approval-request";
 import {
+  type DiscordApprovalNoticeOutcome,
+  type DiscordApprovalRejection,
   DISCORD_CHANNEL_ACCESS_BUTTON_PREFIX,
   type DiscordChannelAccessRequest,
   type PendingDiscordAccessRequest,
-} from "@modules/channel-access/domain/discord-access-request";
-import type { DiscordApprovalRequestStore } from "@modules/channel-access/ports/discord-approval-request-store";
-import type {
-  DiscordAccessRuleStore,
-  DiscordAccessRuleTarget,
-} from "@modules/channel-access/ports/discord-access-rule-store";
-import {
+  type DiscordApprovalRequestStore,
+  type DiscordAccessRuleStore,
+  type DiscordAccessRuleTarget,
   DiscordChannelAccessService,
   type DiscordChannelAccessRequestOutcome,
   type DiscordChannelAccessUpdateResult,
-} from "@modules/channel-access/application/discord-channel-access-service";
+} from "@modules/channel-access";
 import {
   DiscordApprovalRequester,
   type DiscordApprovalButtonInteraction,
@@ -30,19 +24,19 @@ import {
   createTextContainerMessage,
   type DiscordContainerMessage,
   type DiscordEphemeralContainerMessage,
-} from "../discord-component-message";
+} from "@discord/discord-component-message";
 import {
   resolveCommandLocation,
   type DiscordCommandLocationInteraction,
-} from "../discord-interaction-location";
+} from "@discord/discord-interaction-location";
 
-export type { DiscordChannelAccessRequest } from "@modules/channel-access/domain/discord-access-request";
+export type { DiscordChannelAccessRequest } from "@modules/channel-access";
 export type DiscordChannelAccessButtonInteraction = DiscordApprovalButtonInteraction;
 export type DiscordChannelAccessClient = DiscordApprovalClient;
 export type {
   DiscordChannelAccessNoticeOutcome,
   DiscordChannelAccessRejection,
-} from "@modules/channel-access/domain/discord-access-request";
+} from "@modules/channel-access";
 
 export interface DiscordChannelAccessCommandInteraction extends DiscordCommandLocationInteraction {
   readonly guildId: string | null;

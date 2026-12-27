@@ -9,13 +9,13 @@ import {
 import {
   DiscordChannelRuleCommand,
   type DiscordChannelRuleCommandRejection,
-} from "@modules/channel-access/application/discord-channel-rule-command";
-import type { DiscordChannelRuleStore } from "@modules/channel-access/ports/discord-channel-rule-store";
-import { createTextContainerMessage } from "../discord-component-message";
+  type DiscordChannelRuleStore,
+} from "@modules/channel-access";
+import { createTextContainerMessage } from "@discord/discord-component-message";
 import type {
   DiscordChatInputInteraction,
   DiscordModalSubmitInteraction,
-} from "../discord-js-interaction-types";
+} from "@discord/discord-js-interaction-types";
 
 const CHANNEL_RULE_MODAL_ID = "channel-rule-edit";
 const CHANNEL_RULE_INPUT_ID = "channel-rule";

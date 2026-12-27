@@ -1,37 +1,13 @@
-import { parseAccessScope, type AccessScope } from "@shared/kernel/access";
+import { parseAccessScope } from "@shared/kernel/access";
 import { isRecord } from "@shared/kernel/type-guards";
 
-import type { ProactiveDeliveryMode } from "./proactive-preferences";
-
-export type ProactiveUrgency = "now" | "today" | "digest" | "silent";
-
-export type ProactiveSignalStatus = "queued" | "surfaced" | "dismissed" | "expired";
-
-export interface ProactiveSignal {
-  readonly version: 1;
-  readonly id: string;
-  readonly channelId: string;
-  readonly accessScope: AccessScope;
-  /** Security: Persisted creator owner capability; older signals without it are treated as false. */
-  readonly ownerFeaturesAllowed?: boolean;
-  readonly audience: "owner" | "public";
-  readonly source: { kind: "watch" | "worker" | "memory" | "connector" | "goal"; ref?: string };
-  readonly topic: string;
-  readonly title: string;
-  readonly summary: string;
-  readonly evidence?: { url?: string; text?: string };
-  readonly urgency: ProactiveUrgency;
-  readonly requestedMode?: ProactiveDeliveryMode;
-  readonly dedupeKey: string;
-  readonly observedAt: string;
-  readonly expiresAt?: string;
-  readonly status: ProactiveSignalStatus;
-  readonly delivery?: {
-    readonly mode: ProactiveDeliveryMode;
-    readonly surfacedAt?: string;
-    readonly messageIds?: readonly string[];
-  };
-}
+import type { ProactiveDeliveryMode } from "@shared/contracts/proactive-preferences";
+import type {
+  ProactiveSignal,
+  ProactiveSignalErrorCode,
+  ProactiveSignalStatus,
+  ProactiveUrgency,
+} from "@shared/contracts/proactive-signal";
 
 const SIGNAL_STATUSES: readonly ProactiveSignalStatus[] = [
   "queued",
@@ -56,18 +32,6 @@ const DELIVERY_MODES: readonly ProactiveDeliveryMode[] = [
   "digest",
   "silent",
 ];
-
-export type ProactiveSignalErrorCode =
-  | "invalid_stored_signal_format"
-  | "invalid_stored_signal"
-  | "invalid_evidence"
-  | "invalid_evidence_url"
-  | "invalid_evidence_text"
-  | "invalid_requested_mode"
-  | "invalid_delivery"
-  | "invalid_delivery_time"
-  | "invalid_delivery_message_ids"
-  | "invalid_signal_field";
 
 // Format: domain errors carry only a machine-readable code; callers render English messages.
 export class ProactiveSignalError extends Error {

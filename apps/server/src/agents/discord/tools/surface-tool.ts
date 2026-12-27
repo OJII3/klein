@@ -1,1 +1,1 @@
-export { defineSurfaceTool } from "../../core/surface-tool";
+export { defineSurfaceTool } from "@agents/core/surface-tool";

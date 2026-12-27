@@ -1,8 +1,7 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { LocationFix } from "@modules/location/domain/location-fix";
-import type { LocationReader } from "@modules/location/ports/location-store";
+import type { LocationFix, LocationReader } from "@modules/location";
 
 const TRAIL_WINDOW_MS = 15 * 60 * 1_000;
 const STALE_AFTER_SECONDS = 120;

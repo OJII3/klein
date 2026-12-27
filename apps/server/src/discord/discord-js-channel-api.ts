@@ -1,19 +1,19 @@
 import { AttachmentBuilder } from "discord.js";
 import type { Logger } from "pino";
 
-import type { DiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
-import type { DiscordChoiceRequest } from "@modules/discord/domain/discord-choice";
+import type { DiscordAccessPolicy } from "@modules/channel-access";
+import type {
+  DiscordChoiceRequest,
+  DiscordChannelApi,
+  DiscordChannelLocation,
+  DiscordMessageRequester,
+} from "@modules/discord";
 import type {
   DiscordChannelHistoryMessage,
   DiscordChannelHistoryPageRequest,
   DiscordMessage,
   DiscordMessageLocator,
 } from "@shared/kernel/discord-message";
-import type {
-  DiscordChannelApi,
-  DiscordChannelLocation,
-  DiscordMessageRequester,
-} from "@modules/discord/ports/discord-channel-api";
 import type { DiscordChoiceRequester } from "./access/discord-choice-requester";
 import type {
   DiscordServiceChannel,

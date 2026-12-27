@@ -8,19 +8,17 @@ import {
 } from "discord.js";
 import type { Logger } from "pino";
 
-import type {
-  DiscordApprovalButtonResult,
-  DiscordApprovalPresentation,
-  DiscordApprovalRequestOutcome,
-} from "@modules/channel-access/application/discord-approval-service";
 import {
+  type DiscordApprovalButtonResult,
+  type DiscordApprovalPresentation,
+  type DiscordApprovalRequestOutcome,
   createDiscordApprovalButtonId,
   type DiscordApprovalLocation,
   type DiscordApprovalNoticeOutcome,
   type DiscordApprovalRejection,
   type DiscordApprovalRequest,
   type DiscordApprovalRequestDraft,
-} from "@modules/channel-access/domain/discord-approval-request";
+} from "@modules/channel-access";
 import {
   createEphemeralTextContainerMessage,
   createTextContainer,
@@ -28,7 +26,7 @@ import {
   type DiscordContainerMessage,
   type DiscordEphemeralContainerMessage,
   type DiscordMessageTone,
-} from "../discord-component-message";
+} from "@discord/discord-component-message";
 
 export interface DiscordApprovalMessage {
   readonly text: string;

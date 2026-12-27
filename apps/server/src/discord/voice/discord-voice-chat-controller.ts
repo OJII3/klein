@@ -1,22 +1,22 @@
 import type { Logger } from "pino";
 import { SlashCommandBuilder } from "discord.js";
 import type { DiscordGatewayAdapterCreator } from "@discordjs/voice";
-import type { AsrClient } from "@modules/voice/ports/asr-client";
-import type { TextToSpeech } from "@modules/voice/ports/text-to-speech";
-
-import type { DiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
-import type { VoiceActivityDetector } from "@modules/voice/ports/voice-activity-detector";
 import type {
+  AsrClient,
+  TextToSpeech,
+  VoiceActivityDetector,
   VoiceChatConversation,
   VoiceChatConversationFactory,
-} from "@modules/voice/ports/voice-chat-conversation";
+} from "@modules/voice";
+
+import type { DiscordAccessPolicy } from "@modules/channel-access";
 import {
   createEphemeralTextContainerMessage,
   createTextContainerMessage,
   type DiscordContainerMessage,
   type DiscordInteractionMessage,
   type DiscordMessageTone,
-} from "../discord-component-message";
+} from "@discord/discord-component-message";
 import {
   DiscordVoiceCaptureSession,
   type DiscordVoiceCaptureSessionOptions,

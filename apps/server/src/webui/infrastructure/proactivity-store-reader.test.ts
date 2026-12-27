@@ -3,7 +3,7 @@ import test from "node:test";
 import { join } from "node:path";
 
 import type { FollowUp } from "@modules/proactivity/domain/follow-up";
-import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
+import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
 import type { InitiativeGoal } from "@modules/initiative/domain/initiative-goal";
 import { FileFollowUpStore } from "@modules/proactivity/infrastructure/file-follow-up-store";
 import { FileProactivePreferenceStore } from "@modules/proactivity/infrastructure/file-proactive-preference-store";

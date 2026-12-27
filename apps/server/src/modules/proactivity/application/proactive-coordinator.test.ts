@@ -15,8 +15,9 @@ import { createTempDir } from "../../../testing/temp-dir";
 
 import type { FollowUp } from "../domain/follow-up";
 import type { ProactivePolicyDefaults } from "../domain/proactive-delivery-policy";
-import type { ProactiveDeliveryMode } from "../domain/proactive-preference";
-import { markSignalSurfaced, type ProactiveSignal } from "../domain/proactive-signal";
+import type { ProactiveDeliveryMode } from "@shared/contracts/proactive-preferences";
+import { markSignalSurfaced } from "../domain/proactive-signal";
+import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
 import { FileFollowUpStore } from "../infrastructure/file-follow-up-store";
 import { FileProactivePreferenceStore } from "../infrastructure/file-proactive-preference-store";
 import { FileProactiveSignalStore } from "../infrastructure/file-proactive-signal-store";

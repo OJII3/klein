@@ -28,11 +28,11 @@ import {
   renderWorkerDelegationSection,
 } from "@agents/core/worker-agent";
 import { sharedBrowserDisplayManager, type BrowserDisplay } from "@runtime/browser/display";
-import { setPiCodingAgentDir } from "../pi-coding-agent-dir";
+import { setPiCodingAgentDir } from "@runtime/pi-coding-agent-dir";
 import { parseAccessScope, resolveAccessScopeUserId } from "@shared/kernel/access";
 import { parseDiscordChannelId } from "@shared/kernel/discord-channel-session-key";
 import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/io/user-environment";
-import type { WatchToolCatalog } from "@modules/scheduling/ports/watch-tool";
+import type { WatchToolCatalog } from "@modules/scheduling";
 import {
   AGENT_BROWSER_MCP_SERVER_NAME,
   createAgentBrowserMcpExtension,

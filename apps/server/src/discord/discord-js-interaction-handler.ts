@@ -1,9 +1,11 @@
 import type { ApplicationCommandDataResolvable } from "discord.js";
 
-import type { DiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
-import type { DiscordOperatingMode } from "@modules/discord/domain/discord-operating-state";
-import type { DiscordAccessRuleStore } from "@modules/channel-access/ports/discord-access-rule-store";
-import type { DiscordChannelRuleStore } from "@modules/channel-access/ports/discord-channel-rule-store";
+import type {
+  DiscordAccessPolicy,
+  DiscordAccessRuleStore,
+  DiscordChannelRuleStore,
+} from "@modules/channel-access";
+import type { DiscordOperatingMode } from "@modules/discord";
 import { DiscordAccessCommandHandler } from "./access/discord-access-command-handler";
 import { DiscordChannelRuleCommandHandler } from "./access/discord-channel-rule-command-handler";
 import { createDiscordCommands } from "./discord-command-catalog";

@@ -1,9 +1,8 @@
 import { Type } from "typebox";
 
-import { normalizeEscapedNewlines } from "@modules/discord/domain/discord-text";
-import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import { singleTextField } from "../../core/surface-text-adapter";
-import { PROMISE_BLOCK_ERROR, type PromiseGuard } from "../../tools/promise-guard";
+import { normalizeEscapedNewlines, type DiscordChannelApi } from "@modules/discord";
+import { singleTextField } from "@agents/core/surface-text-adapter";
+import { PROMISE_BLOCK_ERROR, type PromiseGuard } from "@agents/tools/promise-guard";
 import { defineSurfaceTool } from "./surface-tool";
 
 // Why: Discord renders the typing indicator asynchronously, so the message must wait briefly after sendTyping or the indicator may not be visible before the message arrives.

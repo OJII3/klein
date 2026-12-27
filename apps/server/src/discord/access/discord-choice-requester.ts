@@ -6,20 +6,20 @@ import {
   type DiscordChoiceAnsweredView,
   type DiscordChoiceQuestionView,
   type DiscordChoiceRejection,
-} from "@modules/channel-access/application/discord-choice-service";
-import type { DiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
+  type DiscordAccessPolicy,
+} from "@modules/channel-access";
 import type {
   DiscordChoiceButton,
   DiscordChoiceChannel,
   DiscordChoiceRequest,
-} from "@modules/discord/domain/discord-choice";
+} from "@modules/discord";
 import type { DiscordMessage } from "@shared/kernel/discord-message";
 import {
   createEphemeralTextContainerMessage,
   createTextContainer,
   type DiscordContainerMessage,
   type DiscordEphemeralContainerMessage,
-} from "../discord-component-message";
+} from "@discord/discord-component-message";
 
 const REJECTION_MESSAGES: Readonly<Record<DiscordChoiceRejection, string>> = {
   expired: "この質問は既に回答済みか、期限切れです。",

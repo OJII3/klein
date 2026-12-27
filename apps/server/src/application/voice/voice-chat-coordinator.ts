@@ -2,15 +2,15 @@ import { randomUUID } from "node:crypto";
 import type { Logger } from "pino";
 
 import type { DiscordConversationAgent } from "@agents/discord/discord-agent";
-import type { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
+import type { DiscordUserDirectory } from "@modules/discord";
 import type { DiscordMessage } from "@shared/kernel/discord-message";
 import type {
   VoiceChatConversation,
   VoiceChatConversationContext,
   VoiceChatConversationFactory,
-} from "@modules/voice/ports/voice-chat-conversation";
-import type { VoiceTranscriptQueueSelector } from "@modules/voice/ports/voice-transcript-queue-selector";
-import type { UserMemoryObserver } from "@modules/user-memory/ports/user-memory-observer";
+  VoiceTranscriptQueueSelector,
+} from "@modules/voice";
+import type { UserMemoryObserver } from "@modules/user-memory";
 import { VoiceTranscriptQueue } from "./voice-transcript-queue";
 
 export interface VoiceChatCoordinatorDependencies {

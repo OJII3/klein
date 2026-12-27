@@ -1,8 +1,8 @@
 import type { Logger } from "pino";
 
 import type { ConversationAgent } from "@agents/core/conversation-agent";
-import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import type { DiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
+import type { DiscordChannelApi } from "@modules/discord";
+import type { DiscordAccessPolicy } from "@modules/channel-access";
 import {
   ownerAccessScope,
   parseAccessScope,

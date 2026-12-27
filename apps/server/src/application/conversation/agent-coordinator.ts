@@ -7,20 +7,17 @@ import type { DiscordConversationAgent } from "@agents/discord/discord-agent";
 import type {
   DiscordAccessPolicy,
   DiscordDmAccess,
-} from "@modules/channel-access/domain/discord-access-policy";
-import type { DiscordDmAccessRequest } from "@modules/channel-access/domain/discord-dm-access-request";
+  DiscordDmAccessRequest,
+  DiscordChannelRuleStore,
+} from "@modules/channel-access";
 import type { DiscordMessage } from "@shared/kernel/discord-message";
-import type { DiscordOperatingStatus } from "../discord-operating-lifecycle";
-import type { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
-import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import type { SharedMemoryConversation } from "@modules/shared-memory/ports/shared-memory-conversation";
-import type { InitiativeWorkerResultHandler } from "@modules/initiative/ports/initiative-operations";
-import type { ProactiveDeliveryOperations } from "@modules/proactivity/ports/proactive-operations";
-import type { UserMemoryObserver } from "@modules/user-memory/ports/user-memory-observer";
-import type { UserMemoryStore } from "@modules/user-memory/ports/user-memory-store";
-import type { DiscordChannelRuleStore } from "@modules/channel-access/ports/discord-channel-rule-store";
-import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
-import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
+import type { DiscordOperatingStatus } from "@application/discord-operating-lifecycle";
+import type { DiscordUserDirectory, DiscordChannelApi } from "@modules/discord";
+import type { SharedMemoryConversation } from "@modules/shared-memory";
+import type { InitiativeWorkerResultHandler } from "@modules/initiative";
+import type { ProactiveDeliveryOperations } from "@modules/proactivity";
+import type { UserMemoryObserver, UserMemoryStore } from "@modules/user-memory";
+import type { ScheduledTaskStore, WatchCheckRunner } from "@modules/scheduling";
 import { parseAccessScope, PUBLIC_ACCESS_SCOPE, type AccessScope } from "@shared/kernel/access";
 import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import type { ChannelSessionStateStore } from "@shared/contracts/channel-session-state";
@@ -33,9 +30,9 @@ import {
   type InboxItem,
   type InboxItemOutcome,
 } from "./conversation-inbox";
-import { ScheduledTaskDeliveryCoordinator } from "../scheduling/scheduled-task-delivery-coordinator";
-import type { ClosedWorker } from "../worker/worker-agent-coordinator";
-import { SessionSpeakerTracker } from "../voice/session-speaker-tracker";
+import { ScheduledTaskDeliveryCoordinator } from "@application/scheduling/scheduled-task-delivery-coordinator";
+import type { ClosedWorker } from "@application/worker/worker-agent-coordinator";
+import { SessionSpeakerTracker } from "@application/voice/session-speaker-tracker";
 import { ConversationPacingTracker } from "./conversation-pacing";
 import { AgentResultDelivery, type AgentEventDeliveryInput } from "./agent-coordinator-delivery";
 import { DiscordMessageTurnProcessor } from "./agent-coordinator-message-processor";

@@ -5,7 +5,7 @@ import {
   createStubDiscordChannelApi,
   createStubExtensionToolContext,
 } from "../../../testing/test-stubs";
-import { normalizeDiscordUsername } from "@modules/discord/domain/discord-user";
+import { normalizeDiscordUsername } from "@shared/kernel/discord-user";
 import type { DiscordUserProfile } from "@modules/discord/domain/discord-user-profile";
 import { isRecord } from "@shared/kernel/type-guards";
 import { createDiscordUserProfileTool, formatDiscordUserProfile } from "./discord-user-profile";

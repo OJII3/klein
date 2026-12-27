@@ -18,19 +18,18 @@ import { createAuthRequestTools } from "@agents/tools/auth-requests";
 import { createSecretTools } from "@agents/tools/secrets";
 import { createSiteLoginTools } from "@agents/tools/site-login";
 import { createAgentBrowserEnvironment } from "@klein/pi-agent-browser-mcp";
-import {
-  createPiCodingBackend,
-  resolveCodingProjectRoots,
-} from "@modules/coding/infrastructure/pi/pi-coding-backend";
-import { CodingBackendRegistry } from "@modules/coding/application/coding-backend-registry";
+import { createPiCodingBackend, resolveCodingProjectRoots } from "@modules/coding/composition";
+import { CodingBackendRegistry } from "@modules/coding";
 import {
   SiteLoginService,
   saveSiteLoginFromSecret,
-} from "@modules/site-login/application/site-login-service";
-import { isSiteLoginSecretFields } from "@modules/site-login/domain/site-login";
-import { CdpSiteLoginBrowser } from "@modules/site-login/infrastructure/cdp-site-login-browser";
-import { NodeSha1Hasher } from "@modules/site-login/infrastructure/node-sha1-hasher";
-import { FileSiteLoginStore } from "@modules/site-login/infrastructure/file-site-login-store";
+  isSiteLoginSecretFields,
+} from "@modules/site-login";
+import {
+  CdpSiteLoginBrowser,
+  NodeSha1Hasher,
+  FileSiteLoginStore,
+} from "@modules/site-login/composition";
 import {
   agentBrowserProfileDirectory,
   agentBrowserSessionName,
@@ -59,22 +58,26 @@ import {
   type AccessScope,
 } from "@shared/kernel/access";
 import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/io/user-environment";
-import type { DiscordUserResolver } from "@modules/discord/ports/discord-user-resolver";
-import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
-import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
+import type { DiscordUserResolver } from "@modules/discord";
 import {
+  type ScheduledTaskStore,
+  type WatchCheckRunner,
   hasOwnedWatch,
   releaseWatchesOwnedByWorker,
-} from "@modules/scheduling/application/watch-ownership";
-import { AuthRequestService } from "@modules/auth-requests/application/auth-request-service";
-import { formatAuthResolutionMessage } from "@modules/auth-requests/application/auth-request-worker-message";
-import { createAuthRequestVerifier } from "@modules/auth-requests/application/auth-request-verifier";
-import { FileAuthRequestStore } from "@modules/auth-requests/infrastructure/file-auth-request-store";
-import { SecretService } from "@modules/secrets/application/secret-service";
-import { formatSecretResolutionMessage } from "@modules/secrets/application/secret-worker-message";
-import { FileSecretStore } from "@modules/secrets/infrastructure/file-secret-store";
-import { SecretCipher, secretKeyPath } from "@modules/secrets/infrastructure/secret-cipher";
-import { FileSecretRequestStore } from "@modules/secrets/infrastructure/file-secret-request-store";
+} from "@modules/scheduling";
+import {
+  AuthRequestService,
+  formatAuthResolutionMessage,
+  createAuthRequestVerifier,
+} from "@modules/auth-requests";
+import { FileAuthRequestStore } from "@modules/auth-requests/composition";
+import { SecretService, formatSecretResolutionMessage } from "@modules/secrets";
+import {
+  FileSecretStore,
+  SecretCipher,
+  secretKeyPath,
+  FileSecretRequestStore,
+} from "@modules/secrets/composition";
 import type { PiAgentFactory, PiModelRuntime } from "./bootstrap-model-runtime";
 import type { PiStandaloneSessionRunner } from "@runtime/pi/pi-standalone-session-runner";
 import type { BrowserDisplay } from "@runtime/browser/display";

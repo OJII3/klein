@@ -3,7 +3,7 @@ import { link, mkdir, readdir, rename, stat, unlink, writeFile } from "node:fs/p
 import { dirname, resolve } from "node:path";
 
 import type { AgentEvent, AgentEventContent } from "@shared/contracts/agent-event";
-import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
+import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
 import type {
   DiscordImageAttachment,
   DiscordMessage,

@@ -1,5 +1,5 @@
-import { createEphemeralTextContainerMessage } from "../discord-component-message";
-import type { DiscordChatInputInteraction } from "../discord-js-interaction-types";
+import { createEphemeralTextContainerMessage } from "@discord/discord-component-message";
+import type { DiscordChatInputInteraction } from "@discord/discord-js-interaction-types";
 import type { DiscordVoiceChatController } from "./discord-voice-chat-controller";
 
 export class DiscordVoiceCommandHandler {

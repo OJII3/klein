@@ -2,18 +2,17 @@ import { randomUUID } from "node:crypto";
 
 import type { Logger } from "pino";
 
-import { PiSharedMemoryAgent } from "@modules/shared-memory/infrastructure/pi/pi-shared-memory-agent";
-import { PiUserMemoryAgent } from "@modules/user-memory/infrastructure/pi/pi-user-memory-agent";
+import {
+  PiSharedMemoryAgent,
+  type PiMemoryRelevanceFilter,
+  MarkdownSharedMemoryStore,
+} from "@modules/shared-memory/composition";
+import { PiUserMemoryAgent, MarkdownUserMemoryStore } from "@modules/user-memory/composition";
 import { createPiMinimalAgentFactory } from "@runtime/pi/pi-minimal-agent-factory";
 import { resolveConfiguredModel } from "@runtime/pi/pi-agent-runtime";
 import type { PiStandaloneSessionRunner } from "@runtime/pi/pi-standalone-session-runner";
-import type { PiMemoryRelevanceFilter } from "@modules/shared-memory/infrastructure/pi/pi-memory-relevance-filter";
-import { MarkdownUserMemoryStore } from "@modules/user-memory/infrastructure/markdown-user-memory-store";
-import { UserMemoryCoordinator } from "@modules/user-memory/application/user-memory-coordinator";
-import type { UserMemoryConfig } from "@modules/user-memory/application/user-memory-config";
-import { SharedMemoryCoordinator } from "@modules/shared-memory/application/shared-memory-coordinator";
-import type { SharedMemoryConfig } from "@modules/shared-memory/application/shared-memory-config";
-import { MarkdownSharedMemoryStore } from "@modules/shared-memory/infrastructure/markdown-shared-memory-store";
+import { UserMemoryCoordinator, type UserMemoryConfig } from "@modules/user-memory";
+import { SharedMemoryCoordinator, type SharedMemoryConfig } from "@modules/shared-memory";
 import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import type { PiModelRuntime } from "./bootstrap-model-runtime";
 import { pickDefined, whenEnabled } from "./feature-wiring";

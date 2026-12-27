@@ -22,7 +22,7 @@ import { pickDefined, whenEnabled } from "./feature-wiring";
 import { flushLogger } from "./logger";
 import { createShutdownRunner } from "./shutdown";
 import { BrowserDisplayManager, type BrowserDisplayOptions } from "@runtime/browser/display";
-import { createDiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
+import { createDiscordAccessPolicy } from "@modules/channel-access";
 
 const SHUTDOWN_TIMEOUT_MS = 20 * 1_000;
 

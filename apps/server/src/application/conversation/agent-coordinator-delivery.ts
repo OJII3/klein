@@ -5,22 +5,19 @@ import type { Logger } from "pino";
 import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { WorkerResult } from "@shared/contracts/worker-control";
 import type { WorkerResultTranslation } from "@shared/kernel/worker-result-translation";
-import type { DiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
-import type { DiscordOperatingStatus } from "../discord-operating-lifecycle";
-import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import type {
-  InitiativeGoalResult,
-  InitiativeWorkerResultHandler,
-} from "@modules/initiative/ports/initiative-operations";
-import { describeDeliveryMode } from "@modules/proactivity/domain/proactive-delivery-mode";
-import type {
-  ProactiveDeliveryOperations,
-  ProactiveDigestBatch,
-} from "@modules/proactivity/ports/proactive-operations";
+import type { DiscordAccessPolicy } from "@modules/channel-access";
+import type { DiscordOperatingStatus } from "@application/discord-operating-lifecycle";
+import type { DiscordChannelApi } from "@modules/discord";
+import type { InitiativeGoalResult, InitiativeWorkerResultHandler } from "@modules/initiative";
+import {
+  describeDeliveryMode,
+  type ProactiveDeliveryOperations,
+  type ProactiveDigestBatch,
+} from "@modules/proactivity";
 import type { AccessScope } from "@shared/kernel/access";
 import { formatJapanLongTimestamp } from "@shared/kernel/japan-time";
 import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
-import { ScheduledTaskDeliveryCoordinator } from "../scheduling/scheduled-task-delivery-coordinator";
+import { ScheduledTaskDeliveryCoordinator } from "@application/scheduling/scheduled-task-delivery-coordinator";
 import type { WorkerResultTranslationService } from "./agent-coordinator-translation";
 import type { InboxEventCompletion } from "./conversation-inbox";
 

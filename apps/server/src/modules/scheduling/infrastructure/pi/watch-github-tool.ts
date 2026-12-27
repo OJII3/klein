@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 
 import type { CodemodeJsonSchema } from "@earendil-works/pi-codemode";
-import type { WatchTool } from "@modules/scheduling/ports/watch-tool";
+import type { WatchTool } from "../../ports/watch-tool";
 import { isRecord } from "@shared/kernel/type-guards";
 
 const GITHUB_API_ORIGIN = "https://api.github.com";

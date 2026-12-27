@@ -1,21 +1,21 @@
-import type { DiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
-import type { DiscordAccessRuleStore } from "@modules/channel-access/ports/discord-access-rule-store";
 import {
+  type DiscordAccessPolicy,
+  type DiscordAccessRuleStore,
   buildAllowedDiscordChannelLines,
   buildDiscordChannelAccessStatusLines,
-} from "@modules/channel-access/application/discord-channel-list";
-import { truncateTextLines } from "@modules/discord/application/truncate-text-lines";
+  type DiscordChannelAccessUpdateResult,
+} from "@modules/channel-access";
+import { truncateTextLines } from "@modules/discord";
 import {
   createEphemeralTextContainerMessage,
   createTextContainerMessage,
-} from "../discord-component-message";
-import type { DiscordChannelAccessUpdateResult } from "@modules/channel-access/application/discord-channel-access-service";
-import { resolveCommandLocation } from "../discord-interaction-location";
+} from "@discord/discord-component-message";
+import { resolveCommandLocation } from "@discord/discord-interaction-location";
 import type {
   DiscordChannelAccessCommand,
   DiscordChannelLinkCommand,
   DiscordChatInputInteraction,
-} from "../discord-js-interaction-types";
+} from "@discord/discord-js-interaction-types";
 
 export interface DiscordAccessCommandHandlerOptions {
   readonly accessPolicy: DiscordAccessPolicy;

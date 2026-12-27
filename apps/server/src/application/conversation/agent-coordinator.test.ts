@@ -7,7 +7,7 @@ import type { DiscordMessage } from "@shared/kernel/discord-message";
 import { createDiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import type { ProactiveDigestBatch } from "@modules/proactivity/application/proactive-coordinator";
-import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
+import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
 import type { UserMemory } from "@modules/user-memory/domain/user-memory";
 
 import {

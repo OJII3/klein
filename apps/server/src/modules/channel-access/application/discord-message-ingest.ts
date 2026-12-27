@@ -1,11 +1,11 @@
 import type { DiscordAccessPolicy } from "../domain/discord-access-policy";
 import type { DiscordChannelAccessRequest } from "../domain/discord-access-request";
 import type { DiscordMessage } from "@shared/kernel/discord-message";
-import type { DiscordMessageHandler } from "@modules/discord/ports/discord-gateway";
 import type {
+  DiscordMessageHandler,
   DiscordGatewayMessage,
   DiscordGatewayMessageReader,
-} from "@modules/discord/ports/discord-gateway-message";
+} from "@modules/discord";
 
 export interface DiscordMessageIngestDependencies {
   readonly accessPolicy: Pick<

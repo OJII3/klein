@@ -9,7 +9,7 @@ import type {
   AuthRequestLifecycle,
   AuthRequestOutcome,
   AuthVerification,
-} from "@modules/auth-requests/ports/auth-request-service";
+} from "@modules/auth-requests";
 import {
   createEphemeralTextContainerMessage,
   createTextContainer,
@@ -17,7 +17,7 @@ import {
   type DiscordContainerMessage,
   type DiscordEphemeralContainerMessage,
   type DiscordMessageTone,
-} from "../discord-component-message";
+} from "@discord/discord-component-message";
 
 const AUTH_BUTTON_PREFIX = "klein-auth";
 

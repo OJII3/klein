@@ -6,7 +6,7 @@ import type {
   MemoryRelevanceFilter,
   MemoryRelevanceFilterResult,
   MemoryRelevanceVerdict,
-} from "@modules/shared-memory/ports/memory-relevance-filter";
+} from "../../ports/memory-relevance-filter";
 
 const MESSAGE_LIMIT = 2_000;
 const FACT_LIMIT = 400;

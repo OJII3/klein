@@ -6,28 +6,29 @@ import { ConversationInbox } from "@application/conversation/conversation-inbox"
 import { FileChannelSessionStateStore } from "@application/conversation/channel-session-state-store";
 import { createDiscordStores } from "./bootstrap-discord";
 import { TaskCoordinator } from "@shared/kernel/task-coordinator";
-import { createWatchFetchTool } from "@modules/scheduling/infrastructure/pi/watch-fetch-tool";
-import { createWatchGitHubApiTool } from "@modules/scheduling/infrastructure/pi/watch-github-tool";
-import { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
-import { FileDiscordUserStore } from "@modules/discord/infrastructure/file-discord-user-store";
-import { MarkdownUserMemoryStore } from "@modules/user-memory/infrastructure/markdown-user-memory-store";
-import type { resolveUserMemoryConfig } from "@modules/user-memory/application/user-memory-config";
-import { FileScheduledTaskStore } from "@modules/scheduling/infrastructure/file-scheduled-task-store";
-import { QuickJsWatchCheckRunner } from "@modules/scheduling/infrastructure/quickjs-watch-check-runner";
-import { LocationCoordinator } from "@modules/location/application/location-coordinator";
-import { FileLocationStore } from "@modules/location/infrastructure/file-location-store";
-import { MapService } from "@modules/map/application/map-service";
+import {
+  createWatchFetchTool,
+  createWatchGitHubApiTool,
+  FileScheduledTaskStore,
+  QuickJsWatchCheckRunner,
+} from "@modules/scheduling/composition";
+import { DiscordUserDirectory } from "@modules/discord";
+import { FileDiscordUserStore } from "@modules/discord/composition";
+import { MarkdownUserMemoryStore } from "@modules/user-memory/composition";
+import type { resolveUserMemoryConfig } from "@modules/user-memory";
+import { LocationCoordinator } from "@modules/location";
+import { FileLocationStore } from "@modules/location/composition";
+import { MapService } from "@modules/map";
 import {
   NominatimGeocoder,
   NOMINATIM_SEARCH_ENDPOINT,
-} from "@modules/map/infrastructure/nominatim-geocoder";
-import { OSM_TILE_ENDPOINT, OsmTileSource } from "@modules/map/infrastructure/osm-tile-source";
-import { SvgMapRenderer } from "@modules/map/infrastructure/svg-map-renderer";
-import {
+  OSM_TILE_ENDPOINT,
+  OsmTileSource,
+  SvgMapRenderer,
   VALHALLA_ROUTE_ENDPOINT,
   ValhallaRoutePlanner,
-} from "@modules/map/infrastructure/valhalla-route-planner";
-import { Sbv2Tts } from "@modules/voice/infrastructure/tts/sbv2-tts";
+} from "@modules/map/composition";
+import { Sbv2Tts } from "@modules/voice/composition";
 import type { AppConfig } from "./config/config-schema";
 import { whenEnabled } from "./feature-wiring";
 

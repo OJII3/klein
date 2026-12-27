@@ -1,7 +1,7 @@
 import { Type } from "typebox";
 
-import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import type { SurfaceTextAdapter } from "../../core/surface-text-adapter";
+import type { DiscordChannelApi } from "@modules/discord";
+import type { SurfaceTextAdapter } from "@agents/core/surface-text-adapter";
 import { defineSurfaceTool } from "./surface-tool";
 
 export const DISCORD_ASK_TEXT_ADAPTER: SurfaceTextAdapter = {

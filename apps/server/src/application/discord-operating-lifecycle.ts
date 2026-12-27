@@ -1,7 +1,4 @@
-import {
-  DiscordOperatingState,
-  type DiscordOperatingMode,
-} from "@modules/discord/domain/discord-operating-state";
+import { DiscordOperatingState, type DiscordOperatingMode } from "@modules/discord";
 
 export interface DiscordOperatingStatus {
   readonly mode: DiscordOperatingMode;

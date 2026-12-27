@@ -5,9 +5,8 @@ import { type InteractionReplyOptions, type ModalBuilder } from "discord.js";
 
 import { isRecord } from "@shared/kernel/type-guards";
 
-import type { SecretRequestLifecycle } from "@modules/secrets/ports/secret-request-service";
-import type { SecretRequest, SecretRequestDraft } from "@modules/secrets/domain/secret-request";
-import type { PendingDiscordChannelLinkRequest } from "@modules/channel-access/domain/discord-channel-link-request";
+import type { SecretRequestLifecycle, SecretRequest, SecretRequestDraft } from "@modules/secrets";
+import type { PendingDiscordChannelLinkRequest } from "@modules/channel-access";
 import type {
   DiscordChatInputInteraction,
   DiscordModalSubmitInteraction,

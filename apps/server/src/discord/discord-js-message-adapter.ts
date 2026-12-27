@@ -14,7 +14,7 @@ import type {
   DiscordGatewayChannel,
   DiscordGatewayMessage,
   DiscordGatewayMessageReader,
-} from "@modules/discord/ports/discord-gateway-message";
+} from "@modules/discord";
 
 export type DiscordAdapterAttachment = DiscordGatewayAttachment;
 export type DiscordAdapterChannel = DiscordGatewayChannel;

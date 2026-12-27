@@ -2,20 +2,18 @@ import type { Logger } from "pino";
 
 import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { WorkerControl } from "@shared/contracts/worker-control";
-import type { WatchTask } from "@modules/scheduling/domain/scheduled-task";
-import { normalizeWatchOutput, truncateWatchOutput } from "@modules/scheduling/domain/watch-output";
-import type {
-  WatchCheckResult,
-  WatchCheckRunner,
-} from "@modules/scheduling/ports/watch-check-runner";
-import type { AccessScope } from "@shared/kernel/access";
-import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import {
+  type WatchTask,
+  normalizeWatchOutput,
+  truncateWatchOutput,
+  type WatchCheckResult,
+  type WatchCheckRunner,
+  type ScheduledTaskStore,
   mutateScheduledTask,
   scheduledTaskScope,
-} from "@modules/scheduling/ports/scheduled-task-store-operations";
-import { describeDeliveryMode } from "@modules/proactivity/domain/proactive-delivery-mode";
-import type { ProactiveWatchDelivery } from "@modules/proactivity/ports/proactive-operations";
+} from "@modules/scheduling";
+import type { AccessScope } from "@shared/kernel/access";
+import { describeDeliveryMode, type ProactiveWatchDelivery } from "@modules/proactivity";
 import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
 import { failureReason, requireNextRunAt } from "./scheduled-task-delivery-helpers";
 

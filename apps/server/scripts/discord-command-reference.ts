@@ -4,7 +4,7 @@ import {
   type SharedSlashCommand,
 } from "discord.js";
 
-import { createDiscordCommands } from "@discord/discord-command-catalog.ts";
+import { createDiscordCommands } from "@discord";
 
 export function renderDiscordCommandsReference(
   commands: readonly SharedSlashCommand[] = createDiscordCommands({ voiceChatEnabled: true }),

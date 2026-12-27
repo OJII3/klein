@@ -1,10 +1,7 @@
 import type { Logger } from "pino";
 
 import type { DiscordMessage } from "@shared/kernel/discord-message";
-import type {
-  VoiceTranscriptQueueAction,
-  VoiceTranscriptQueueSelector,
-} from "@modules/voice/ports/voice-transcript-queue-selector";
+import type { VoiceTranscriptQueueAction, VoiceTranscriptQueueSelector } from "@modules/voice";
 
 interface VoiceTranscriptQueueOptions {
   readonly selector: VoiceTranscriptQueueSelector;

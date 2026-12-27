@@ -4,11 +4,11 @@ import type {
   SharedMemoryScope as ContractSharedMemoryScope,
 } from "@klein/webui-api";
 
-import type { SharedMemoryScope as SourceSharedMemoryScope } from "@modules/shared-memory/domain/shared-memory";
 import type {
+  SharedMemoryScope as SourceSharedMemoryScope,
   SharedMemoryEditor as SourceSharedMemoryEditor,
   SharedMemoryReader as SourceSharedMemoryReader,
-} from "@modules/shared-memory/ports/shared-memory-store";
+} from "@modules/shared-memory";
 
 export type SharedMemoryWebSource = SourceSharedMemoryReader & SourceSharedMemoryEditor;
 

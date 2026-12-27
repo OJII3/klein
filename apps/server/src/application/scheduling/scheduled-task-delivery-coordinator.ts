@@ -2,23 +2,21 @@ import type { Logger } from "pino";
 
 import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { WorkerControl } from "@shared/contracts/worker-control";
-import type { DiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
-import type { DiscordOperatingStatus } from "../discord-operating-lifecycle";
-import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import type { ProactiveWatchDelivery } from "@modules/proactivity/ports/proactive-operations";
-import { getNextRunAt } from "@modules/scheduling/domain/schedule";
-import type {
-  ScheduledTask,
-  ScheduledTaskAccessScope,
-} from "@modules/scheduling/domain/scheduled-task";
-import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
+import type { DiscordAccessPolicy } from "@modules/channel-access";
+import type { DiscordOperatingStatus } from "@application/discord-operating-lifecycle";
+import type { DiscordChannelApi } from "@modules/discord";
+import type { ProactiveWatchDelivery } from "@modules/proactivity";
 import {
+  getNextRunAt,
+  type ScheduledTask,
+  type ScheduledTaskAccessScope,
+  type WatchCheckRunner,
   getScheduledTask,
   mutateScheduledTask,
   scheduledTaskScope,
-} from "@modules/scheduling/ports/scheduled-task-store-operations";
+  type ScheduledTaskStore,
+} from "@modules/scheduling";
 import { PUBLIC_ACCESS_SCOPE, type AccessScope } from "@shared/kernel/access";
-import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
 import { ReminderDelivery } from "./scheduled-task-reminder-delivery";

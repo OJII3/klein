@@ -7,16 +7,15 @@ import type {
   ProactivitySnapshot,
 } from "@klein/webui-api";
 
-import type { InitiativeGoal } from "@modules/initiative/domain/initiative-goal";
-import type { InitiativeGoalStore } from "@modules/initiative/ports/initiative-goal-store";
-import type { FollowUp } from "@modules/proactivity/domain/follow-up";
-import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
-import type { FollowUpStore } from "@modules/proactivity/ports/follow-up-store";
+import type { InitiativeGoal, InitiativeGoalStore } from "@modules/initiative";
 import type {
+  FollowUp,
+  FollowUpStore,
   ProactivePreferenceStore,
   StoredProactivePreferences,
-} from "@modules/proactivity/ports/proactive-preference-store";
-import type { ProactiveSignalStore } from "@modules/proactivity/ports/proactive-signal-store";
+  ProactiveSignalStore,
+} from "@modules/proactivity";
+import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
 
 const DEFAULT_SIGNAL_LIMIT = 200;
 

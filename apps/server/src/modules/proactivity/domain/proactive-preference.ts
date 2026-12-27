@@ -1,13 +1,5 @@
-import type { ProactiveTopicMode } from "./proactive-preferences";
+import type { ProactiveTopicMode } from "@shared/contracts/proactive-preferences";
 
-export type {
-  ProactiveDeliveryMode,
-  ProactiveDeliveryPreferences,
-  ProactivePreferences,
-  ProactivePreferenceTarget,
-  ProactiveTopicMode,
-  ProactiveTopicPreference,
-} from "./proactive-preferences";
 export { DEFAULT_PROACTIVE_PREFERENCES } from "./proactive-preferences";
 
 export type ProactivePreferenceErrorCode =

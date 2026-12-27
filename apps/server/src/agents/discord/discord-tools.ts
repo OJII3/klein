@@ -3,14 +3,12 @@ import type { Logger } from "pino";
 
 import type { AgentImageAnalyzer } from "@agents/core/agent-factory";
 import type { WorkerControl } from "@shared/contracts/worker-control";
-import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import type { DiscordUserResolver } from "@modules/discord/ports/discord-user-resolver";
-import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
-import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
-import type { TextToSpeech } from "@modules/voice/ports/text-to-speech";
-import type { UserMemoryStore } from "@modules/user-memory/ports/user-memory-store";
-import type { LocationReader } from "@modules/location/ports/location-store";
-import type { RouteMapService } from "@modules/map/ports/map-sources";
+import type { DiscordChannelApi, DiscordUserResolver } from "@modules/discord";
+import type { ScheduledTaskStore, WatchCheckRunner } from "@modules/scheduling";
+import type { TextToSpeech } from "@modules/voice";
+import type { UserMemoryStore } from "@modules/user-memory";
+import type { LocationReader } from "@modules/location";
+import type { RouteMapService } from "@modules/map";
 import {
   isOwnerScopeWithoutFeatures,
   ownerAccessScope,
@@ -18,16 +16,16 @@ import {
   resolveConversationPrincipal,
   type AccessScope,
 } from "@shared/kernel/access";
-import { createReminderTools } from "../tools/reminder";
-import type { ProactiveToolOperations } from "@modules/proactivity/ports/proactive-operations";
-import { createProactiveTools } from "../tools/proactive";
-import type { InitiativeGoalTools } from "@modules/initiative/ports/initiative-operations";
-import { createInitiativeTools } from "../tools/initiative";
-import { createPromiseGuard, type PromiseGuardMode } from "../tools/promise-guard";
-import { createUserMemoryTools } from "../tools/user-memory";
-import { createWatchTools } from "../tools/watch";
-import { createLocationTools } from "../tools/location";
-import { createRouteMapTools } from "../tools/route-map";
+import { createReminderTools } from "@agents/tools/reminder";
+import type { ProactiveToolOperations } from "@modules/proactivity";
+import { createProactiveTools } from "@agents/tools/proactive";
+import type { InitiativeGoalTools } from "@modules/initiative";
+import { createInitiativeTools } from "@agents/tools/initiative";
+import { createPromiseGuard, type PromiseGuardMode } from "@agents/tools/promise-guard";
+import { createUserMemoryTools } from "@agents/tools/user-memory";
+import { createWatchTools } from "@agents/tools/watch";
+import { createLocationTools } from "@agents/tools/location";
+import { createRouteMapTools } from "@agents/tools/route-map";
 import { createDiscordAskTool } from "./tools/discord-ask";
 import {
   createDiscordChannelHistoryContentTool,

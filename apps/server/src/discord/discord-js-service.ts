@@ -1,48 +1,46 @@
 import { Client, Events, GatewayIntentBits, Partials, type ClientOptions } from "discord.js";
 import type { Logger } from "pino";
 
-import { DiscordMessageIngest } from "@modules/channel-access/application/discord-message-ingest";
-import { DiscordReactionIngest } from "@modules/channel-access/application/discord-reaction-ingest";
-import type { DiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
-import type { DiscordChoiceRequest } from "@modules/discord/domain/discord-choice";
+import {
+  DiscordMessageIngest,
+  DiscordReactionIngest,
+  type DiscordAccessPolicy,
+  type PendingDiscordChannelLinkRequest,
+  type PendingDiscordDmAccessRequest,
+  type DiscordAccessRequestStore,
+  type DiscordAccessRuleStore,
+  type DiscordApprovalRequestStore,
+  type DiscordChannelLinkStore,
+  type DiscordChannelRuleStore,
+  type DiscordDmAccessStore,
+} from "@modules/channel-access";
+import {
+  type DiscordChoiceRequest,
+  DiscordOperatingState,
+  type DiscordOperatingMode,
+  type DiscordUserProfile,
+  type DiscordChannelLocation,
+  type DiscordMessageRequester,
+  type DiscordGateway,
+  type DiscordMessageHandler,
+  type DiscordReactionHandler,
+} from "@modules/discord";
 import type {
   DiscordChannelHistoryMessage,
   DiscordChannelHistoryPageRequest,
   DiscordMessage,
   DiscordMessageLocator,
 } from "@shared/kernel/discord-message";
-import {
-  DiscordOperatingState,
-  type DiscordOperatingMode,
-} from "@modules/discord/domain/discord-operating-state";
-import type { DiscordUserProfile } from "@modules/discord/domain/discord-user-profile";
 import type {
   AuthRequestDraft,
   AuthRequestLifecycle,
   AuthRequestOutcome,
-} from "@modules/auth-requests/ports/auth-request-service";
+} from "@modules/auth-requests";
 import type {
   SecretRequestDraft,
   SecretRequestLifecycle,
   SecretRequestOutcome,
-} from "@modules/secrets/ports/secret-request-service";
-import type { PendingDiscordChannelLinkRequest } from "@modules/channel-access/domain/discord-channel-link-request";
-import type { PendingDiscordDmAccessRequest } from "@modules/channel-access/domain/discord-dm-access-request";
-import type {
-  DiscordChannelLocation,
-  DiscordMessageRequester,
-} from "@modules/discord/ports/discord-channel-api";
-import type { DiscordAccessRequestStore } from "@modules/channel-access/ports/discord-access-request-store";
-import type { DiscordAccessRuleStore } from "@modules/channel-access/ports/discord-access-rule-store";
-import type { DiscordApprovalRequestStore } from "@modules/channel-access/ports/discord-approval-request-store";
-import type { DiscordChannelLinkStore } from "@modules/channel-access/ports/discord-channel-link-store";
-import type { DiscordChannelRuleStore } from "@modules/channel-access/ports/discord-channel-rule-store";
-import type { DiscordDmAccessStore } from "@modules/channel-access/ports/discord-dm-access-store";
-import type {
-  DiscordGateway,
-  DiscordMessageHandler,
-  DiscordReactionHandler,
-} from "@modules/discord/ports/discord-gateway";
+} from "@modules/secrets";
 import {
   DiscordJsApprovalRequesters,
   type DiscordJsApprovalRequestersOptions,

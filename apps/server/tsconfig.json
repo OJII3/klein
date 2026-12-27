@@ -5,10 +5,13 @@
       "@app/*": ["./src/app/*"],
       "@application/*": ["./src/application/*"],
       "@agents/*": ["./src/agents/*"],
+      "@discord": ["./src/discord/index.ts"],
       "@discord/*": ["./src/discord/*"],
       "@modules/*": ["./src/modules/*"],
       "@runtime/*": ["./src/runtime/*"],
       "@shared/*": ["./src/shared/*"],
+      "@testing/*": ["./src/testing/*"],
+      "@webui": ["./src/webui/index.ts"],
       "@webui/*": ["./src/webui/*"]
     }
   },

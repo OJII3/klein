@@ -4,10 +4,7 @@ import {
   type CodemodeTool,
 } from "@earendil-works/pi-codemode";
 
-import {
-  filterWatchToolsForAudience,
-  type WatchToolCatalog,
-} from "@modules/scheduling/ports/watch-tool";
+import { filterWatchToolsForAudience, type WatchToolCatalog } from "@modules/scheduling";
 
 const TEXT_OUTPUT_SCHEMA: CodemodeJsonSchema = { type: "string" };
 

@@ -6,7 +6,7 @@ import { Check, Errors } from "typebox/value";
 import { writeFileAtomic, type AtomicWriteOptions } from "./atomic-file";
 import { withPathLock } from "./path-lock";
 import { quarantineFile, readJsonRecord } from "./record-file";
-import { isFileNotFound, parseJson } from "../kernel/type-guards";
+import { isFileNotFound, parseJson } from "@shared/kernel/type-guards";
 
 const DEFAULT_UPDATE_ATTEMPTS = 5;
 

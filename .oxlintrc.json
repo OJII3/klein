@@ -62,6 +62,178 @@
   },
   "overrides": [
     {
+      "files": ["apps/server/src/app/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@modules/*/**", "!@modules/*/composition"],
+                "message": "app may import modules only via @modules/<name> or @modules/<name>/composition"
+              },
+              {
+                "regex": "^@(?:discord|webui)/.+",
+                "message": "app must use @discord/@webui public surfaces"
+              },
+              {
+                "regex": "^\\.\\./",
+                "message": "app must import outside its directory via path aliases"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/server/src/application/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@app/**", "@runtime/**", "@discord/**", "@webui/**"],
+                "message": "application layer must not import app, runtime, discord, or webui"
+              },
+              {
+                "regex": "^@modules/[^/]+/.+",
+                "message": "application layer must import modules via their public index"
+              },
+              {
+                "regex": "^\\.\\./",
+                "message": "application layer must import outside its directory via path aliases"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/server/src/agents/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@app/**", "@runtime/**", "@application/**", "@discord/**", "@webui/**"],
+                "message": "agents layer must not import app, runtime, application, discord, or webui"
+              },
+              {
+                "regex": "^@modules/[^/]+/.+",
+                "message": "agents layer must import modules via their public index"
+              },
+              {
+                "regex": "^\\.\\./",
+                "message": "agents layer must import outside its directory via path aliases"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/server/src/runtime/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@app/**", "@application/**", "@discord/**", "@webui/**"],
+                "message": "runtime layer must not import app, application, discord, or webui"
+              },
+              {
+                "regex": "^@modules/[^/]+/.+",
+                "message": "runtime layer must import modules via their public index"
+              },
+              {
+                "regex": "^\\.\\./",
+                "message": "runtime layer must import outside its directory via path aliases"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/server/src/discord/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@app/**", "@agents/**", "@runtime/**", "@application/**", "@webui/**"],
+                "message": "discord layer must not import app, agents, runtime, application, or webui"
+              },
+              {
+                "regex": "^@modules/[^/]+/.+",
+                "message": "discord layer must import modules via their public index"
+              },
+              {
+                "regex": "^\\.\\./",
+                "message": "discord layer must import outside its directory via path aliases"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/server/src/webui/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@app/**", "@agents/**", "@runtime/**", "@application/**", "@discord/**"],
+                "message": "webui layer must not import app, agents, runtime, application, or discord"
+              },
+              {
+                "regex": "^@modules/[^/]+/.+",
+                "message": "webui layer must import modules via their public index"
+              },
+              {
+                "regex": "^\\.\\./",
+                "message": "webui layer must import outside its directory via path aliases"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/server/src/shared/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@app/**",
+                  "@agents/**",
+                  "@runtime/**",
+                  "@application/**",
+                  "@discord/**",
+                  "@webui/**",
+                  "@modules/**"
+                ],
+                "message": "shared layer must not import app, agents, runtime, application, discord, webui, or modules"
+              },
+              {
+                "regex": "^\\.\\./",
+                "message": "shared layer must import outside its directory via path aliases"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["apps/server/src/modules/**/*.ts"],
       "rules": {
         "no-restricted-imports": [
@@ -69,12 +241,23 @@
           {
             "patterns": [
               {
-                "group": ["@app/**"],
-                "message": "modules must not import app; use @shared/contracts or dependency injection"
+                "group": [
+                  "@app/**",
+                  "@agents/**",
+                  "@runtime/**",
+                  "@application/**",
+                  "@discord/**",
+                  "@webui/**"
+                ],
+                "message": "modules must not import app, agents, runtime, application, discord, or webui"
               },
               {
-                "regex": "^\\.\\./(?:\\.\\./)*app/",
-                "message": "modules must not import app; use @shared/contracts or dependency injection"
+                "regex": "^@modules/[^/]+/.+",
+                "message": "modules must import other modules via their public index"
+              },
+              {
+                "regex": "^\\.\\./",
+                "message": "module root files must use relative imports within the module"
               }
             ]
           }
@@ -96,9 +279,21 @@
                   "@app/**",
                   "@agents/**",
                   "@runtime/**",
+                  "@application/**",
+                  "@discord/**",
+                  "@webui/**",
+                  "@klein/**",
                   "@shared/io/**"
                 ],
-                "message": "domain layer must not import ports, application, infrastructure, app, agents, runtime, or shared/io"
+                "message": "domain layer must not import ports, application, infrastructure, app, agents, runtime, application, discord, webui, @klein, or shared/io"
+              },
+              {
+                "regex": "^@modules/",
+                "message": "domain layer must not import modules; use @shared/contracts"
+              },
+              {
+                "regex": "^\\.\\./\\.\\./",
+                "message": "domain layer must not import outside its module; use @shared/contracts"
               }
             ]
           }
@@ -118,9 +313,20 @@
                   "**/infrastructure/**",
                   "@app/**",
                   "@agents/**",
-                  "@runtime/**"
+                  "@runtime/**",
+                  "@application/**",
+                  "@discord/**",
+                  "@webui/**"
                 ],
-                "message": "ports layer must not import application, infrastructure, app, agents, or runtime"
+                "message": "ports layer must not import application, infrastructure, app, agents, runtime, application, discord, or webui"
+              },
+              {
+                "regex": "^@modules/",
+                "message": "ports layer must not import modules; use @shared/contracts"
+              },
+              {
+                "regex": "^\\.\\./\\.\\./",
+                "message": "ports layer must not import outside its module; use @shared/contracts"
               }
             ]
           }
@@ -135,48 +341,25 @@
           {
             "patterns": [
               {
-                "group": ["**/application/**", "**/infrastructure/**"],
-                "message": "application layer must not import application or infrastructure layers; use its own domain/ports or @shared/contracts"
-              },
-              {
-                "group": ["@app/**", "@agents/**", "@runtime/**", "@modules/**"],
-                "message": "application layer must not import app, agents, runtime, or another module; use its own domain/ports or @shared/contracts"
-              },
-              {
-                "regex": "^\\.\\./\\.\\./",
-                "message": "application layer must not import another module; use its own domain/ports or @shared/contracts"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": ["apps/server/src/modules/channel-access/application/**/*.ts"],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": ["**/application/**", "**/infrastructure/**"],
-                "message": "application layer must not import application or infrastructure layers; use its own domain/ports or @shared/contracts"
-              },
-              {
-                "group": ["@app/**", "@agents/**", "@runtime/**"],
-                "message": "application layer must not import app, agents, or runtime; use its own domain/ports or @shared/contracts"
-              },
-              {
                 "group": [
-                  "@modules/**",
-                  "!@modules/discord/domain/**",
-                  "!@modules/discord/ports/**"
+                  "**/application/**",
+                  "**/infrastructure/**",
+                  "@app/**",
+                  "@agents/**",
+                  "@runtime/**",
+                  "@application/**",
+                  "@discord/**",
+                  "@webui/**"
                 ],
-                "message": "application layer must not import another module; use its own domain/ports or @shared/contracts"
+                "message": "application layer must not import application, infrastructure, app, agents, runtime, application, discord, or webui layers"
+              },
+              {
+                "regex": "^@modules/[^/]+/.+",
+                "message": "application layer must import other modules via their public index"
               },
               {
                 "regex": "^\\.\\./\\.\\./",
-                "message": "application layer must not import another module; use its own domain/ports or @shared/contracts"
+                "message": "application layer must not import outside its module; use public surfaces or @shared/contracts"
               }
             ]
           }
@@ -191,16 +374,24 @@
           {
             "patterns": [
               {
-                "group": ["@app/**", "@agents/**", "@runtime/**"],
-                "message": "infrastructure layer must not import app, agents, or runtime; use shared contracts or ports"
+                "group": [
+                  "**/infrastructure/**",
+                  "@app/**",
+                  "@agents/**",
+                  "@runtime/**",
+                  "@application/**",
+                  "@discord/**",
+                  "@webui/**"
+                ],
+                "message": "infrastructure layer must not import infrastructure, app, agents, runtime, application, discord, or webui"
               },
               {
-                "group": ["**/infrastructure/**"],
-                "message": "infrastructure layer must not import another module's infrastructure"
+                "regex": "^@modules/[^/]+/.+",
+                "message": "infrastructure layer must import other modules via their public index"
               },
               {
-                "group": ["@modules/*/application/**"],
-                "message": "infrastructure layer must not import another module's application"
+                "regex": "^\\.\\./\\.\\./",
+                "message": "infrastructure layer must not import outside its module; use public surfaces or @shared/contracts"
               }
             ]
           }
@@ -208,31 +399,40 @@
       }
     },
     {
-      "files": ["apps/server/src/runtime/**/*.ts"],
+      "files": ["apps/server/src/modules/*/infrastructure/*/*.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
           {
             "patterns": [
               {
-                "group": ["@app/**", "@modules/*/application/**"],
-                "message": "runtime layer must not import app or module application layers"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": ["apps/server/src/agents/**/*.ts"],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
+                "group": [
+                  "**/infrastructure/**",
+                  "@app/**",
+                  "@agents/**",
+                  "@runtime/**",
+                  "@application/**",
+                  "@discord/**",
+                  "@webui/**"
+                ],
+                "message": "infrastructure layer must not import infrastructure, app, agents, runtime, application, discord, or webui"
+              },
               {
-                "group": ["**/application/**", "**/infrastructure/**"],
-                "message": "agents layer must not import module application or infrastructure layers; use ports or @shared/contracts"
+                "regex": "^@modules/[^/]+/.+",
+                "message": "infrastructure layer must import other modules via their public index"
+              },
+              {
+                "group": [
+                  "../../**",
+                  "!../../domain/**",
+                  "!../../ports/**",
+                  "!../../application/**"
+                ],
+                "message": "infrastructure layer must not import outside its module; use public surfaces or @shared/contracts"
+              },
+              {
+                "regex": "^\\.\\./\\.\\./\\.\\./",
+                "message": "infrastructure layer must not import outside its module; use public surfaces or @shared/contracts"
               }
             ]
           }
@@ -240,19 +440,7 @@
       }
     },
     {
-      "files": ["apps/server/src/modules/*/application/**/*.test.ts"],
-      "rules": {
-        "no-restricted-imports": "off"
-      }
-    },
-    {
-      "files": ["apps/server/src/runtime/**/*.test.ts", "apps/server/src/agents/**/*.test.ts"],
-      "rules": {
-        "no-restricted-imports": "off"
-      }
-    },
-    {
-      "files": ["apps/server/src/modules/*/infrastructure/**/*.test.ts"],
+      "files": ["apps/server/src/**/*.test.ts", "apps/server/src/testing/**/*.ts"],
       "rules": {
         "no-restricted-imports": "off"
       }

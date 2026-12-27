@@ -1,7 +1,4 @@
-import type {
-  DiscordUserGuildProfile,
-  DiscordUserProfile,
-} from "@modules/discord/domain/discord-user-profile";
+import type { DiscordUserGuildProfile, DiscordUserProfile } from "@modules/discord";
 
 export interface DiscordServiceProfileUser {
   readonly id: string;

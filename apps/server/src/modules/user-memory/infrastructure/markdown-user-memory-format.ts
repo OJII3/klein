@@ -1,1 +1,1 @@
-export * from "@modules/user-memory/domain/markdown-user-memory-format";
+export * from "../domain/markdown-user-memory-format";

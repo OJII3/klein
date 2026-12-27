@@ -2,17 +2,15 @@ import { randomUUID } from "node:crypto";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import {
+  type ScheduledTaskStore,
   formatSchedule,
   resolveSchedule,
   type ScheduleInput,
-} from "@modules/scheduling/domain/schedule";
-import { ScheduleSchema } from "@modules/scheduling/domain/schedule-schema";
-import type {
-  ReminderTask,
-  ScheduledTaskAccessScope,
-} from "@modules/scheduling/domain/scheduled-task";
+  ScheduleSchema,
+  type ReminderTask,
+  type ScheduledTaskAccessScope,
+} from "@modules/scheduling";
 import { toScheduleToolError } from "./schedule-error";
 
 const scheduleSchema = ScheduleSchema;

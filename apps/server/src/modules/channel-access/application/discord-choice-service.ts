@@ -8,7 +8,7 @@ import {
   type DiscordChoiceButton,
   type DiscordChoiceRequest,
   type PendingDiscordChoice,
-} from "@modules/discord/domain/discord-choice";
+} from "@modules/discord";
 import type { DiscordMessage } from "@shared/kernel/discord-message";
 
 const MAX_PENDING_CHOICES = 100;

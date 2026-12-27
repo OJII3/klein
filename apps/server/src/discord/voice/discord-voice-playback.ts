@@ -10,7 +10,7 @@ import {
 } from "@discordjs/voice";
 import { Readable } from "node:stream";
 
-import type { TextToSpeech } from "@modules/voice/ports/text-to-speech";
+import type { TextToSpeech } from "@modules/voice";
 
 export interface VoiceLogger {
   child(bindings: Record<string, unknown>): VoiceLogger;

@@ -6,23 +6,21 @@ import { formatDiscordLocationContext } from "@agents/discord/discord-message-ag
 import type {
   DiscordAccessPolicy,
   DiscordDmAccess,
-} from "@modules/channel-access/domain/discord-access-policy";
-import type { DiscordDmAccessRequest } from "@modules/channel-access/domain/discord-dm-access-request";
+  DiscordDmAccessRequest,
+  DiscordChannelRuleStore,
+} from "@modules/channel-access";
 import {
   isDiscordMessageAddressedToCharacter,
   type DiscordMessage,
 } from "@shared/kernel/discord-message";
-import type { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
-import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import type { SharedMemoryConversation } from "@modules/shared-memory/ports/shared-memory-conversation";
-import type {
-  ProactiveContext,
-  ProactiveDeliveryOperations,
-} from "@modules/proactivity/ports/proactive-operations";
-import type { UserMemoryObserver } from "@modules/user-memory/ports/user-memory-observer";
-import { renderFirstSpeakerUserMemory } from "@modules/user-memory/application/user-memory-context-renderer";
-import type { UserMemoryStore } from "@modules/user-memory/ports/user-memory-store";
-import type { DiscordChannelRuleStore } from "@modules/channel-access/ports/discord-channel-rule-store";
+import type { DiscordUserDirectory, DiscordChannelApi } from "@modules/discord";
+import type { SharedMemoryConversation } from "@modules/shared-memory";
+import type { ProactiveContext, ProactiveDeliveryOperations } from "@modules/proactivity";
+import {
+  type UserMemoryObserver,
+  renderFirstSpeakerUserMemory,
+  type UserMemoryStore,
+} from "@modules/user-memory";
 import {
   ownerAccessScope,
   PUBLIC_ACCESS_SCOPE,
@@ -36,7 +34,7 @@ import {
 } from "@shared/kernel/discord-conversation-key";
 import type { ChannelSessionManager } from "./channel-session-manager";
 import type { InboxItemOutcome } from "./conversation-inbox";
-import { SessionSpeakerTracker } from "../voice/session-speaker-tracker";
+import { SessionSpeakerTracker } from "@application/voice/session-speaker-tracker";
 import {
   ConversationPacingTracker,
   formatSpontaneousReplyPacingGuidance,

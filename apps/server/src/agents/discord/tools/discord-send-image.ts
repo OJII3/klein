@@ -3,9 +3,9 @@ import { basename, extname, isAbsolute } from "node:path";
 
 import { Type } from "typebox";
 
-import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import { optionalSingleTextField } from "../../core/surface-text-adapter";
-import { PROMISE_BLOCK_ERROR, type PromiseGuard } from "../../tools/promise-guard";
+import type { DiscordChannelApi } from "@modules/discord";
+import { optionalSingleTextField } from "@agents/core/surface-text-adapter";
+import { PROMISE_BLOCK_ERROR, type PromiseGuard } from "@agents/tools/promise-guard";
 import { defineSurfaceTool } from "./surface-tool";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;

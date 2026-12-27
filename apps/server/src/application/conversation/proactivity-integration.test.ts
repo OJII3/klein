@@ -17,7 +17,7 @@ import type { InitiativeGoalResult } from "@modules/initiative/ports/initiative-
 import type { InitiativeGoal } from "@modules/initiative/domain/initiative-goal";
 import { ProactiveCoordinator } from "@modules/proactivity/application/proactive-coordinator";
 import type { FollowUp } from "@modules/proactivity/domain/follow-up";
-import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
+import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
 import { FileFollowUpStore } from "@modules/proactivity/infrastructure/file-follow-up-store";
 import { FileProactivePreferenceStore } from "@modules/proactivity/infrastructure/file-proactive-preference-store";
 import { FileProactiveSignalStore } from "@modules/proactivity/infrastructure/file-proactive-signal-store";

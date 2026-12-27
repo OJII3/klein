@@ -3,20 +3,16 @@ import type { Logger } from "pino";
 import {
   DiscordChannelLinkService,
   type DiscordChannelUnlinkResult,
-} from "@modules/channel-access/application/discord-channel-link-service";
-import type { DiscordApprovalNoticeOutcome } from "@modules/channel-access/domain/discord-approval-request";
-import type {
-  DiscordChannelLink,
-  DiscordChannelLinkTarget,
-} from "@modules/channel-access/domain/discord-channel-link";
-import {
+  type DiscordApprovalNoticeOutcome,
+  type DiscordChannelLink,
+  type DiscordChannelLinkTarget,
   DISCORD_CHANNEL_LINK_BUTTON_PREFIX,
   type DiscordChannelLinkRequest,
   type PendingDiscordChannelLinkRequest,
-} from "@modules/channel-access/domain/discord-channel-link-request";
-import type { DiscordApprovalRequestStore } from "@modules/channel-access/ports/discord-approval-request-store";
-import type { DiscordAccessRuleStore } from "@modules/channel-access/ports/discord-access-rule-store";
-import type { DiscordChannelLinkStore } from "@modules/channel-access/ports/discord-channel-link-store";
+  type DiscordApprovalRequestStore,
+  type DiscordAccessRuleStore,
+  type DiscordChannelLinkStore,
+} from "@modules/channel-access";
 import {
   DiscordApprovalRequester,
   type DiscordApprovalButtonInteraction,
@@ -29,12 +25,12 @@ import {
   createTextContainerMessage,
   type DiscordContainerMessage,
   type DiscordInteractionMessage,
-} from "../discord-component-message";
+} from "@discord/discord-component-message";
 import {
   resolveCommandLocation,
   type DiscordCommandChannel,
   type DiscordCommandLocationInteraction,
-} from "../discord-interaction-location";
+} from "@discord/discord-interaction-location";
 
 export type DiscordChannelLinkChannel = DiscordCommandChannel;
 

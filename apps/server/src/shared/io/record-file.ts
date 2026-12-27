@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 
-import { isFileNotFound, parseJson } from "../kernel/type-guards";
+import { isFileNotFound, parseJson } from "@shared/kernel/type-guards";
 
 export interface ReadJsonRecordOptions {
   readonly onCorrupt?: (path: string, error: unknown) => void;

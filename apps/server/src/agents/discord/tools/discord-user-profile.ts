@@ -1,11 +1,13 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import { isValidDiscordUserId, isValidDiscordUsername } from "@modules/discord/domain/discord-user";
-import type { DiscordUserProfile } from "@modules/discord/domain/discord-user-profile";
-import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import type { DiscordUserProfileReader } from "@modules/discord/ports/discord-user-profile-reader";
-import type { DiscordUserResolver } from "@modules/discord/ports/discord-user-resolver";
+import { isValidDiscordUserId, isValidDiscordUsername } from "@shared/kernel/discord-user";
+import type {
+  DiscordUserProfile,
+  DiscordChannelApi,
+  DiscordUserProfileReader,
+  DiscordUserResolver,
+} from "@modules/discord";
 
 const MAX_PROFILE_ROLES = 30;
 

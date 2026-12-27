@@ -1,4 +1,4 @@
-import type { DiscordChannelLinkTarget } from "@modules/channel-access/domain/discord-channel-link";
+import type { DiscordChannelLinkTarget } from "@modules/channel-access";
 
 export interface DiscordCommandChannel {
   readonly id: string;

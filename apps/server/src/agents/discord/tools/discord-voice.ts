@@ -1,8 +1,8 @@
 import { Type } from "typebox";
 
-import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import type { TextToSpeech } from "@modules/voice/ports/text-to-speech";
-import { singleTextField } from "../../core/surface-text-adapter";
+import type { DiscordChannelApi } from "@modules/discord";
+import type { TextToSpeech } from "@modules/voice";
+import { singleTextField } from "@agents/core/surface-text-adapter";
 import { defineSurfaceTool } from "./surface-tool";
 
 export function createDiscordVoiceTool(

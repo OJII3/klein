@@ -9,11 +9,13 @@ import {
   type DiscordGatewayAdapterCreator,
 } from "@discordjs/voice";
 
-import type { AsrClient, AsrConnection, AsrRequest } from "@modules/voice/ports/asr-client";
 import type {
+  AsrClient,
+  AsrConnection,
+  AsrRequest,
   VoiceActivityDetector,
   VoiceActivityEvent,
-} from "@modules/voice/ports/voice-activity-detector";
+} from "@modules/voice";
 import {
   DiscordVoicePlayback,
   type DiscordVoicePlaybackOptions,

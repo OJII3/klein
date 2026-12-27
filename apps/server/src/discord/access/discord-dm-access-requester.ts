@@ -4,18 +4,14 @@ import {
   DiscordDmAccessService,
   type DiscordDmAccessButtonResult,
   type DiscordDmAccessRequestOutcome,
-} from "@modules/channel-access/application/discord-dm-access-service";
-import type {
-  DiscordApprovalNoticeOutcome,
-  DiscordApprovalRejection,
-} from "@modules/channel-access/domain/discord-approval-request";
-import {
+  type DiscordApprovalNoticeOutcome,
+  type DiscordApprovalRejection,
   DISCORD_DM_ACCESS_BUTTON_PREFIX,
   type DiscordDmAccessRequest,
   type PendingDiscordDmAccessRequest,
-} from "@modules/channel-access/domain/discord-dm-access-request";
-import type { DiscordApprovalRequestStore } from "@modules/channel-access/ports/discord-approval-request-store";
-import type { DiscordDmAccessStore } from "@modules/channel-access/ports/discord-dm-access-store";
+  type DiscordApprovalRequestStore,
+  type DiscordDmAccessStore,
+} from "@modules/channel-access";
 import {
   DiscordApprovalRequester,
   type DiscordApprovalButtonInteraction,
@@ -23,7 +19,7 @@ import {
   type DiscordApprovalMessages,
 } from "./discord-approval-requester";
 
-export type { DiscordDmAccessRequest } from "@modules/channel-access/domain/discord-dm-access-request";
+export type { DiscordDmAccessRequest } from "@modules/channel-access";
 export type DiscordDmAccessButtonInteraction = DiscordApprovalButtonInteraction;
 export type DiscordDmAccessClient = DiscordApprovalClient;
 

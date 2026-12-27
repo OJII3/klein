@@ -1,8 +1,7 @@
 import type { Logger } from "pino";
 
-import { isValidDiscordUserId } from "@modules/discord/domain/discord-user";
-import type { DiscordUserProfile } from "@modules/discord/domain/discord-user-profile";
-import type { DiscordUserProfileReader } from "@modules/discord/ports/discord-user-profile-reader";
+import { isValidDiscordUserId } from "@shared/kernel/discord-user";
+import type { DiscordUserProfile, DiscordUserProfileReader } from "@modules/discord";
 import type { DiscordServiceClient } from "./discord-js-client-types";
 import {
   toDiscordUserProfile,

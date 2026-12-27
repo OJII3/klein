@@ -1,5 +1,5 @@
 import type { DiscordAccessPolicy } from "../domain/discord-access-policy";
-import type { DiscordReactionEvent } from "@modules/discord/domain/discord-reaction";
+import type { DiscordReactionEvent } from "@modules/discord";
 
 export interface DiscordReactionMessageSnapshot {
   readonly id: string;

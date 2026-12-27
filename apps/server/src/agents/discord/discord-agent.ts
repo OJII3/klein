@@ -1,14 +1,14 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 
 import type { AgentEvent } from "@shared/contracts/agent-event";
-import type { AgentFactory, AgentToolContext } from "../core/agent-factory";
+import type { AgentFactory, AgentToolContext } from "@agents/core/agent-factory";
 import type {
   AgentConversationMessage,
   AgentRuntime,
   AgentTurnProgress,
-} from "../core/agent-runtime";
-import type { AgentTurn, AgentTurnContext } from "../core/agent-turn";
-import type { ConversationAgent } from "../core/conversation-agent";
+} from "@agents/core/agent-runtime";
+import type { AgentTurn, AgentTurnContext } from "@agents/core/agent-turn";
+import type { ConversationAgent } from "@agents/core/conversation-agent";
 import type { DiscordMessage } from "@shared/kernel/discord-message";
 import {
   createDiscordMessageAgentTurn,

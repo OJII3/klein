@@ -1,18 +1,17 @@
 import type { Logger } from "pino";
 
 import type { WorkerControl } from "@shared/contracts/worker-control";
-import { getNextRunAt, isRecurringSchedule } from "@modules/scheduling/domain/schedule";
-import type {
-  ReminderTask,
-  ScheduledTaskAccessScope,
-} from "@modules/scheduling/domain/scheduled-task";
-import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import {
+  getNextRunAt,
+  isRecurringSchedule,
+  type ReminderTask,
+  type ScheduledTaskAccessScope,
+  type ScheduledTaskStore,
   getScheduledTask,
   mutateScheduledTask,
   scheduledTaskScope,
-} from "@modules/scheduling/ports/scheduled-task-store-operations";
-import type { ProactiveWatchDelivery } from "@modules/proactivity/ports/proactive-operations";
+} from "@modules/scheduling";
+import type { ProactiveWatchDelivery } from "@modules/proactivity";
 import { failureReason } from "./scheduled-task-delivery-helpers";
 
 export interface ReminderDeliveryDependencies {

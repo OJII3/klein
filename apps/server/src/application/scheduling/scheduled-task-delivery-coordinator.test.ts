@@ -13,8 +13,8 @@ import type {
   WatchSignalInput,
   WatchSignalResult,
 } from "@modules/proactivity/ports/proactive-operations";
-import type { ProactiveDeliveryMode } from "@modules/proactivity/domain/proactive-preference";
-import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
+import type { ProactiveDeliveryMode } from "@shared/contracts/proactive-preferences";
+import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
 import type { ReminderTask, WatchTask } from "@modules/scheduling/domain/scheduled-task";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
 import type { AccessScope } from "@shared/kernel/access";

@@ -11,8 +11,8 @@ import {
   ProactivePreferenceError,
   type ProactivePreferenceChange,
   type ProactivePreferenceErrorCode,
-  type ProactivePreferences,
 } from "../domain/proactive-preference";
+import type { ProactivePreferences } from "@shared/contracts/proactive-preferences";
 import {
   parseProactivePreferences,
   updateProactivePreferences,

@@ -1,7 +1,4 @@
-import {
-  isValidDiscordUsername,
-  normalizeDiscordUsername,
-} from "@modules/discord/domain/discord-user";
+import { isValidDiscordUsername, normalizeDiscordUsername } from "@shared/kernel/discord-user";
 import {
   clampImpression,
   USER_MEMORY_DEFAULT_SECTION_CONTENT,

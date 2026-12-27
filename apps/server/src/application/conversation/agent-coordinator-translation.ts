@@ -7,7 +7,7 @@ import {
   shouldTranslateWorkerResultText,
   type WorkerResultTranslator,
 } from "@agents/core/worker-result-translator";
-import type { InitiativeGoalResult } from "@modules/initiative/ports/initiative-operations";
+import type { InitiativeGoalResult } from "@modules/initiative";
 
 export interface WorkerResultTranslationDependencies {
   readonly translator?: WorkerResultTranslator;

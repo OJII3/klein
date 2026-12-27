@@ -10,15 +10,15 @@ import {
 } from "discord.js";
 import type { Logger } from "pino";
 
-import type {
-  SecretRequest,
-  SecretRequestDraft,
-  SecretRequestIntake,
-  SecretRequestLifecycle,
-  SecretRequestOutcome,
-  SecretSubmissionOutcome,
-} from "@modules/secrets/ports/secret-request-service";
-import { normalizeSecretLabel } from "@modules/secrets/domain/secret";
+import {
+  type SecretRequest,
+  type SecretRequestDraft,
+  type SecretRequestIntake,
+  type SecretRequestLifecycle,
+  type SecretRequestOutcome,
+  type SecretSubmissionOutcome,
+  normalizeSecretLabel,
+} from "@modules/secrets";
 import {
   createEphemeralTextContainerMessage,
   createTextContainer,
@@ -26,7 +26,7 @@ import {
   type DiscordContainerMessage,
   type DiscordEphemeralContainerMessage,
   type DiscordMessageTone,
-} from "../discord-component-message";
+} from "@discord/discord-component-message";
 
 const SECRET_BUTTON_PREFIX = "klein-secret";
 const SECRET_MODAL_PREFIX = "klein-secret-modal";

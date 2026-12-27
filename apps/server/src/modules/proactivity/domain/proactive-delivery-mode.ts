@@ -1,5 +1,5 @@
-import type { ProactiveDeliveryMode } from "./proactive-preferences";
-import type { ProactiveUrgency } from "./proactive-signal";
+import type { ProactiveDeliveryMode } from "@shared/contracts/proactive-preferences";
+import type { ProactiveUrgency } from "@shared/contracts/proactive-signal";
 
 export interface ProactiveDeliveryModeBehavior {
   readonly urgency: ProactiveUrgency;

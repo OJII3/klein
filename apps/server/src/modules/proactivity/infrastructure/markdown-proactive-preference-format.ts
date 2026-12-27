@@ -6,12 +6,14 @@ import {
 import { parseJapanTime } from "@shared/kernel/japan-time";
 import {
   ProactivePreferenceError,
-  type ProactiveDeliveryMode,
   type ProactivePreferenceChange,
-  type ProactivePreferences,
-  type ProactiveTopicMode,
-  type ProactiveTopicPreference,
 } from "../domain/proactive-preference";
+import type {
+  ProactiveDeliveryMode,
+  ProactivePreferences,
+  ProactiveTopicMode,
+  ProactiveTopicPreference,
+} from "@shared/contracts/proactive-preferences";
 
 type DeliveryKey = "default" | "quiet_hours" | "digest_at" | "max_per_day";
 

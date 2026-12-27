@@ -1,5 +1,4 @@
-import { getNextRunAt, type StoredSchedule } from "@modules/scheduling/domain/schedule";
-import type { ScheduledTask } from "@modules/scheduling/domain/scheduled-task";
+import { getNextRunAt, type StoredSchedule, type ScheduledTask } from "@modules/scheduling";
 
 export function requireNextRunAt(schedule: StoredSchedule, now: number): string {
   const nextRunAt = getNextRunAt(schedule, now);

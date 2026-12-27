@@ -3,8 +3,8 @@ import { PermissionFlagsBits } from "discord.js";
 import {
   decideDiscordOperatingModeCommand,
   type DiscordOperatingModeCommandRejection,
-} from "@modules/discord/application/discord-operating-mode-command";
-import type { DiscordOperatingMode } from "@modules/discord/domain/discord-operating-state";
+  type DiscordOperatingMode,
+} from "@modules/discord";
 import {
   createEphemeralTextContainerMessage,
   createTextContainerMessage,

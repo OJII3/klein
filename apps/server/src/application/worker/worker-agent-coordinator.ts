@@ -19,7 +19,7 @@ import { isSameDiscordConversationKey } from "@shared/kernel/discord-conversatio
 import type { WorkerStore } from "./worker-store";
 import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
 import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
-import { isTerminalInboxEventError } from "../conversation/conversation-inbox";
+import { isTerminalInboxEventError } from "@application/conversation/conversation-inbox";
 
 export const WORKER_SYSTEM_PROMPT = `You are a worker for a Discord conversation. You work in your own session and never post in the conversation.
 

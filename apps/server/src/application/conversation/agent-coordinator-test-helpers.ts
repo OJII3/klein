@@ -15,15 +15,13 @@ import type {
   WorkerScope,
   WorkerStartInput,
 } from "@shared/contracts/worker-control";
-import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
-import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
-import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
+import { DiscordOperatingState, type DiscordChannelApi } from "@modules/discord";
+import type { ScheduledTaskStore, WatchCheckRunner } from "@modules/scheduling";
 import { parseAccessScope } from "@shared/kernel/access";
 import { TaskCoordinator } from "@shared/kernel/task-coordinator";
+import { MemoryInbox } from "@testing/memory-inbox";
 
 import { AgentCoordinator, type AgentCoordinatorDependencies } from "./agent-coordinator";
-import { MemoryInbox } from "../../testing/memory-inbox";
 
 export interface TestHarness {
   readonly agentCoordinator: AgentCoordinator;

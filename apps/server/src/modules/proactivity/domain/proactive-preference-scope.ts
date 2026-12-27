@@ -1,4 +1,4 @@
-import type { ProactivePreferenceTarget } from "./proactive-preferences";
+import type { ProactivePreferenceTarget } from "@shared/contracts/proactive-preferences";
 import { accessScopeUserId } from "@shared/kernel/access";
 
 import { ProactivePreferenceError } from "./proactive-preference";
