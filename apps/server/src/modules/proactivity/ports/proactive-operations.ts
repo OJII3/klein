@@ -1,9 +1,9 @@
 import type { AccessScope } from "@shared/kernel/access";
 
 import type { FollowUp, FollowUpWatcher } from "../domain/follow-up";
-import type { DeliveryDecision } from "../domain/proactive-delivery-policy";
-import type { ProactiveDeliveryMode } from "../domain/proactive-preference";
-import type { ProactiveSignal } from "../domain/proactive-signal";
+import type { DeliveryDecision } from "@shared/contracts/proactive-delivery";
+import type { ProactiveDeliveryMode } from "@shared/contracts/proactive-preferences";
+import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
 
 export interface ProactiveContext {
   readonly preferences?: string;

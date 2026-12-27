@@ -1,11 +1,11 @@
 import type { Logger } from "pino";
 
-import type { DiscordReactionEvent } from "@modules/discord/domain/discord-reaction";
-import type { DiscordMessage } from "@modules/discord/domain/discord-message";
 import type {
+  DiscordReactionEvent,
   DiscordMessageHandler,
   DiscordReactionHandler,
-} from "@modules/discord/ports/discord-gateway";
+} from "@modules/discord";
+import type { DiscordMessage } from "@shared/kernel/discord-message";
 import {
   APPLICATION_SHUTDOWN_STEPS,
   APPLICATION_STARTUP_STEPS,

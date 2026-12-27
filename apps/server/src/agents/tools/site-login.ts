@@ -1,10 +1,7 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import {
-  SITE_LOGIN_SERVICE_PATTERN,
-  type SiteLoginOutcome,
-} from "@modules/site-login/domain/site-login";
+import { SITE_LOGIN_SERVICE_PATTERN, type SiteLoginOutcome } from "@modules/site-login";
 
 export interface SiteLoginEnsurer {
   ensureLogin(userId: string, service: string): Promise<SiteLoginOutcome>;

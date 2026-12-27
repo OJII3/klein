@@ -1,7 +1,5 @@
-import type {
-  ProactivePreferenceChange,
-  ProactivePreferences,
-} from "../domain/proactive-preference";
+import type { ProactivePreferenceChange } from "../domain/proactive-preference";
+import type { ProactivePreferences } from "@shared/contracts/proactive-preferences";
 import type { ProactivePreferenceTarget } from "../domain/proactive-preference-scope";
 
 export interface StoredProactivePreferences {

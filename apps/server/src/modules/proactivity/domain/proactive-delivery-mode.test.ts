@@ -4,7 +4,7 @@ import { test } from "bun:test";
 
 import { PROACTIVE_DELIVERY_MODE_BEHAVIOR, describeDeliveryMode } from "./proactive-delivery-mode";
 import { MODE_BY_URGENCY } from "./proactive-delivery-policy";
-import type { ProactiveDeliveryMode } from "./proactive-preference";
+import type { ProactiveDeliveryMode } from "@shared/contracts/proactive-preferences";
 
 const MODES: readonly ProactiveDeliveryMode[] = ["interrupt", "attach", "digest", "silent"];
 

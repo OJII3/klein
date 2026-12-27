@@ -2,14 +2,14 @@ import {
   isSameDiscordConversationKey,
   serializeDiscordConversationKey,
   type DiscordConversationKey,
-} from "@shared/contracts/discord-conversation-key";
+} from "@shared/kernel/discord-conversation-key";
 import type {
   ConversationInboxStore,
   InboxItem,
   InboxItemOutcome,
   NewInboxItem,
-} from "../app/conversation-inbox";
-import { MAX_INBOX_ATTEMPTS } from "../app/conversation-inbox";
+} from "@application/conversation/conversation-inbox";
+import { MAX_INBOX_ATTEMPTS } from "@application/conversation/conversation-inbox";
 
 export class MemoryInbox implements ConversationInboxStore {
   private readonly items = new Map<string, InboxItem>();

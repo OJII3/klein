@@ -1,10 +1,8 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { GeoPoint } from "@modules/map/domain/geo";
-import type { Place, RouteStep, TravelMode } from "@modules/map/domain/route";
-import type { RouteMapService } from "@modules/map/ports/map-sources";
-import type { LocationReader } from "@modules/location/ports/location-store";
+import type { GeoPoint, Place, RouteStep, TravelMode, RouteMapService } from "@modules/map";
+import type { LocationReader } from "@modules/location";
 
 const STALE_AFTER_SECONDS = 120;
 const CAPTION_ATTRIBUTION =

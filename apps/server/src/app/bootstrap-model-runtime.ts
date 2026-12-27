@@ -9,24 +9,24 @@ import {
   resolveConfiguredModel,
 } from "@runtime/pi/pi-agent-runtime";
 import { PiStandaloneSessionRunner } from "@runtime/pi/pi-standalone-session-runner";
-import { PiVoiceTranscriptQueueSelector } from "@modules/discord/infrastructure/pi/pi-voice-transcript-queue-selector";
-import { PiMemoryRelevanceFilter } from "@modules/shared-memory/infrastructure/pi/pi-memory-relevance-filter";
+import { PiVoiceTranscriptQueueSelector } from "@modules/voice/composition";
+import { PiMemoryRelevanceFilter } from "@modules/shared-memory/composition";
 import { PiWorkerResultTranslator } from "@runtime/pi/pi-worker-result-translator";
-import { PiInitiativePlanner } from "@modules/initiative/infrastructure/pi/pi-initiative-planner";
-import type { AppConfig } from "./config-schema";
+import { PiInitiativePlanner } from "@modules/initiative/composition";
+import type { AppConfig } from "./config/config-schema";
 import type { CliOptions } from "./cli-options";
 import type { LoadedProfile } from "./profile";
-import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
+import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import {
   getModelProviderDescriptor,
   type ModelProviderDescriptor,
   type ModelProviderRuntimeAuthTiming,
-} from "@shared/contracts/model-provider-registry";
-import type { WatchToolCatalog } from "@modules/scheduling/ports/watch-tool";
-import type { SharedMemoryConfig } from "@modules/shared-memory/application/shared-memory-config";
-import type { ResolvedInitiativeConfig } from "@modules/initiative/application/initiative-config";
-import type { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
-import type { resolveVoiceChatConfig } from "@modules/discord/application/voice-chat-config";
+} from "@shared/kernel/model-provider-registry";
+import type { WatchToolCatalog } from "@modules/scheduling";
+import type { SharedMemoryConfig } from "@modules/shared-memory";
+import type { ResolvedInitiativeConfig } from "@modules/initiative";
+import type { createDiscordAccessPolicy } from "@modules/channel-access";
+import type { resolveVoiceChatConfig } from "@modules/voice";
 import type { BrowserDisplay } from "@runtime/browser/display";
 import { whenEnabled } from "./feature-wiring";
 

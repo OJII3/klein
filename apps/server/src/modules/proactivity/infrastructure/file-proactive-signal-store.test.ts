@@ -9,8 +9,8 @@ import {
   markSignalDismissed,
   markSignalExpired,
   markSignalSurfaced,
-  type ProactiveSignal,
 } from "../domain/proactive-signal";
+import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
 import { FileProactiveSignalStore } from "./file-proactive-signal-store";
 
 async function withTempDir(run: (directory: string) => Promise<void>): Promise<void> {

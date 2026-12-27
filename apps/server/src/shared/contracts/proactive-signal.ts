@@ -31,3 +31,15 @@ export interface ProactiveSignal {
     readonly messageIds?: readonly string[];
   };
 }
+
+export type ProactiveSignalErrorCode =
+  | "invalid_stored_signal_format"
+  | "invalid_stored_signal"
+  | "invalid_evidence"
+  | "invalid_evidence_url"
+  | "invalid_evidence_text"
+  | "invalid_requested_mode"
+  | "invalid_delivery"
+  | "invalid_delivery_time"
+  | "invalid_delivery_message_ids"
+  | "invalid_signal_field";

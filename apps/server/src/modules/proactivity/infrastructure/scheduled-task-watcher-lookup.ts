@@ -1,6 +1,5 @@
 import type { AccessScope } from "@shared/kernel/access";
-import { formatSchedule } from "@modules/scheduling/domain/schedule";
-import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
+import { formatSchedule, type ScheduledTaskStore } from "@modules/scheduling";
 
 import type {
   ProactiveWatcherInfo,

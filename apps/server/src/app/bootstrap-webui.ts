@@ -1,23 +1,24 @@
 import type { Logger } from "pino";
 
 import { DEFAULT_PROFILE, type LoadedProfile } from "./profile";
-import type { AppConfig } from "./config-schema";
-import { createWebUiDependencies } from "@modules/webui/infrastructure/create-webui-dependencies";
-import type { ChannelNameSource } from "@modules/webui/ports/channel-name-source";
-import type { GuildNameSource } from "@modules/webui/ports/guild-name-source";
+import type { AppConfig } from "./config/config-schema";
 import {
+  createWebUiDependencies,
   resolveWebUiConfig,
   resolveWebUiStaticDirectory,
-} from "@modules/webui/infrastructure/webui-config";
-import { startWebUi } from "@modules/webui/infrastructure/elysia-webui-app";
+  startWebUi,
+  type SharedMemoryWebSource,
+  type UserMemoryWebSource,
+} from "@webui";
 import { resolveSkillAudienceCapabilities } from "@runtime/pi/skill-availability";
-import type { SharedMemoryWebSource } from "@modules/webui/infrastructure/adapters/shared-memory-web-adapter";
-import type { UserMemoryWebSource } from "@modules/webui/infrastructure/adapters/user-memory-web-adapter";
-import type { ProactivePreferenceStore } from "@modules/proactivity/ports/proactive-preference-store";
-import type { FollowUpStore } from "@modules/proactivity/ports/follow-up-store";
-import type { ProactiveSignalStore } from "@modules/proactivity/ports/proactive-signal-store";
-import type { InitiativeGoalStore } from "@modules/initiative/ports/initiative-goal-store";
-import type { LocationStore } from "@modules/location/ports/location-store";
+import type {
+  ProactivePreferenceStore,
+  FollowUpStore,
+  ProactiveSignalStore,
+} from "@modules/proactivity";
+import type { InitiativeGoalStore } from "@modules/initiative";
+import type { LocationStore } from "@modules/location";
+import type { ChannelSessionStateStore } from "@shared/contracts/channel-session-state";
 import { pickDefined } from "./feature-wiring";
 
 export interface WebUiRuntimeDependencies {
@@ -26,8 +27,8 @@ export interface WebUiRuntimeDependencies {
   readonly logger: Logger;
   readonly sharedMemoryCoordinator: SharedMemoryWebSource | undefined;
   readonly userMemoryStore: UserMemoryWebSource | undefined;
-  readonly channelSessionStateStore: ChannelNameSource;
-  readonly discordService: GuildNameSource;
+  readonly channelSessionStateStore: Pick<ChannelSessionStateStore, "listChannelNames">;
+  readonly discordService: { listGuildNames(): ReadonlyMap<string, string> };
   readonly agentDir: string;
   readonly logDirectory: string;
   readonly ownerUserId: string | undefined;
@@ -75,8 +76,8 @@ export async function createWebUiRuntime(dependencies: WebUiRuntimeDependencies)
       config.permissions,
       ownerUserId !== undefined,
     ),
-    channelNameSource: channelSessionStateStore,
-    guildNameSource: discordService,
+    channelNames: { read: () => channelSessionStateStore.listChannelNames() },
+    guildNames: { read: async () => discordService.listGuildNames() },
     ...pickDefined({
       sharedMemory: sharedMemoryCoordinator,
       userMemory: userMemoryStore,

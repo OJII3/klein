@@ -1,7 +1,7 @@
 import type { Logger } from "pino";
 
 import type { AgentEvent } from "@shared/contracts/agent-event";
-import type { DiscordConversationKey } from "@shared/contracts/discord-conversation-key";
+import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
 import type { OperatingState } from "@shared/contracts/operating-state";
 import { ownerAccessScope, type AccessScope } from "@shared/kernel/access";
 

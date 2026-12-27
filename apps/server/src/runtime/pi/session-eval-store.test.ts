@@ -9,7 +9,7 @@ import {
   type FileEntry,
 } from "@earendil-works/pi-coding-agent";
 
-import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
+import { createDiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
 import { createTempDir } from "../../testing/temp-dir";
 import {
   createStubExtensionContext,

@@ -45,7 +45,20 @@ export function isValidSharedMemoryId(value: string): boolean {
   return SHARED_MEMORY_ID_PATTERN.test(value);
 }
 
-export { sharedMemoryScopeKey } from "@klein/webui-api";
+export function sharedMemoryScopeKey(scope: SharedMemoryScope): string {
+  switch (scope.type) {
+    case "guild":
+      return "guild";
+    case "channel":
+      return `channel:${scope.channelId}`;
+    case "thread":
+      return `thread:${scope.channelId}:${scope.threadId}`;
+    default: {
+      const exhaustive: never = scope;
+      throw new Error(`Unsupported shared memory scope: ${String(exhaustive)}`);
+    }
+  }
+}
 
 export function sharedMemoryRelativePath(scope: SharedMemoryScope): string {
   switch (scope.type) {

@@ -10,7 +10,7 @@ import {
   createStubExtensionToolContext,
   createStubTextToSpeech,
 } from "../../testing/test-stubs";
-import type { DiscordMessage } from "@modules/discord/domain/discord-message";
+import type { DiscordMessage } from "@shared/kernel/discord-message";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";

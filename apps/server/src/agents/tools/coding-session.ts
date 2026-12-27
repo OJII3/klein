@@ -1,14 +1,14 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { CodingBackendLookup } from "@modules/coding/ports/coding-backend";
 import {
+  type CodingBackendLookup,
   formatCodingSessionRef,
   isCodingSessionWaiting,
   type CodingSessionRun,
   type CodingSessionSummary,
   type CodingSessionWaitResult,
-} from "@modules/coding/domain/coding-session";
+} from "@modules/coding";
 
 const MAX_MESSAGE_LENGTH = 8_000;
 const MAX_PROJECT_LENGTH = 1_000;

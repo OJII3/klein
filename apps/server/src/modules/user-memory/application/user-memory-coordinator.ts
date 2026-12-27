@@ -1,12 +1,12 @@
 import type { Logger } from "pino";
 
-import { IdleBatchQueue } from "@shared/contracts/idle-batch-queue";
-import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
+import { IdleBatchQueue } from "@shared/kernel/idle-batch-queue";
+import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import {
   formatDiscordMessage,
   type DiscordMessage,
   type DiscordUser,
-} from "@shared/contracts/discord-message";
+} from "@shared/kernel/discord-message";
 import type { UserMemoryIdentity, UserMemoryMessage } from "../domain/user-memory";
 import type { UserMemoryProcessor } from "../ports/user-memory-processor";
 import type { UserMemoryObserver } from "../ports/user-memory-observer";

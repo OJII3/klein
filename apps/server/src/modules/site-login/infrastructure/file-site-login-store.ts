@@ -12,7 +12,7 @@ import {
   EncryptedSecretPayloadSchema,
   type EncryptedSecretPayload,
   type SecretCipherPort,
-} from "@modules/secrets/ports/secret-cipher";
+} from "@modules/secrets";
 
 import {
   SITE_LOGIN_SERVICE_PATTERN,

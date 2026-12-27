@@ -22,8 +22,8 @@ import {
   type SharedMemoryMessage,
   type SharedMemoryScope,
   type SharedMemoryScopeState,
-} from "@modules/shared-memory/domain/shared-memory";
-import type { SharedMemoryProcessor } from "@modules/shared-memory/ports/shared-memory-processor";
+} from "../../domain/shared-memory";
+import type { SharedMemoryProcessor } from "../../ports/shared-memory-processor";
 
 export const SHARED_MEMORY_AGENT_SYSTEM_PROMPT = `You are Klein's background shared-memory curator.
 You update Markdown memory files for one Discord guild with the read, write, and edit tools.

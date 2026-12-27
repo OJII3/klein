@@ -1,11 +1,9 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type {
-  SecretQuery,
-  SecretRequestIntake,
-} from "@modules/secrets/ports/secret-request-service";
 import {
+  type SecretQuery,
+  type SecretRequestIntake,
   SECRET_ENVIRONMENT_ALIAS_PATTERN,
   SECRET_FIELD_KEY_PATTERN,
   SECRET_ALLOWED_COMMAND_MAX_LENGTH,
@@ -14,7 +12,7 @@ import {
   matchAllowedSecretCommand,
   secretEnvironmentVariableName,
   type SecretSummary,
-} from "@modules/secrets/domain/secret";
+} from "@modules/secrets";
 import type { AccessScope } from "@shared/kernel/access";
 
 export interface SecretCommandOptions {

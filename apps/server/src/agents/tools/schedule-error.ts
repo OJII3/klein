@@ -2,7 +2,7 @@ import {
   MAX_SCHEDULE_INTERVAL_MINUTES,
   ScheduleError,
   type ScheduleErrorCode,
-} from "@modules/scheduling/domain/schedule";
+} from "@modules/scheduling";
 
 const SCHEDULE_ERROR_MESSAGES: Readonly<Record<ScheduleErrorCode, string>> = {
   relative_minutes_too_small: "Specify a relative time of at least 1 minute.",

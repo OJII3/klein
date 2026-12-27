@@ -16,7 +16,7 @@ import type {
   WatchTask,
 } from "@modules/scheduling/domain/scheduled-task";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
-import type { TextToSpeech } from "@modules/tts/ports/text-to-speech";
+import type { TextToSpeech } from "@modules/voice/ports/text-to-speech";
 
 export async function createStubExtensionRunner(): Promise<ExtensionRunner> {
   const modelRuntime = await ModelRuntime.create({

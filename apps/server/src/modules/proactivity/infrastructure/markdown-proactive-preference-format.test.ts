@@ -3,10 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "bun:test";
 
 import { renderProactivePreferences } from "../application/proactive-preference-renderer";
-import {
-  DEFAULT_PROACTIVE_PREFERENCES,
-  type ProactivePreferences,
-} from "../domain/proactive-preference";
+import { DEFAULT_PROACTIVE_PREFERENCES } from "../domain/proactive-preference";
+import type { ProactivePreferences } from "@shared/contracts/proactive-preferences";
 import {
   parseProactivePreferences,
   updateProactivePreferences,

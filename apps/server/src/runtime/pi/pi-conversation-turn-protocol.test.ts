@@ -15,7 +15,7 @@ import {
 
 import type { AgentTool } from "@agents/core/agent-tool";
 import { createDiscordSilentTool } from "@agents/discord/tools/discord-silent";
-import { CONVERSATION_TURN_PROTOCOL_CUSTOM_TYPE } from "@shared/contracts/session-custom-types";
+import { CONVERSATION_TURN_PROTOCOL_CUSTOM_TYPE } from "@shared/kernel/session-custom-types";
 import { isRecord } from "@shared/kernel/type-guards";
 import { createTempDir } from "../../testing/temp-dir";
 import { createPiAgentFactory } from "./pi-agent-runtime";

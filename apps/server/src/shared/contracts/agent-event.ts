@@ -1,4 +1,4 @@
-import type { WorkerResultTranslation } from "./worker-result-translation";
+import type { WorkerResultTranslation } from "@shared/kernel/worker-result-translation";
 
 export type AgentEventContent =
   | { readonly type: "text"; readonly text: string }

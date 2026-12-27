@@ -34,7 +34,7 @@ import type {
   CodingSessionWaitResult,
 } from "../../domain/coding-session";
 import type { CodingBackend } from "../../ports/coding-backend";
-import { excludedSkillNamesFor } from "@shared/contracts/skill-availability";
+import { excludedSkillNamesFor } from "@shared/kernel/skill-availability";
 import type {
   CodingAgentSession,
   CodingAgentSessionOptions,

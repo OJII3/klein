@@ -1,9 +1,8 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { DiscordUserResolver } from "@modules/discord/ports/discord-user-resolver";
-import { renderUserMemory } from "@modules/user-memory/domain/markdown-user-memory-format";
-import type { UserMemoryStore } from "@modules/user-memory/ports/user-memory-store";
+import type { DiscordUserResolver } from "@modules/discord";
+import { renderUserMemory, type UserMemoryStore } from "@modules/user-memory";
 
 const discordIdSchema = Type.String({ minLength: 1, maxLength: 100 });
 

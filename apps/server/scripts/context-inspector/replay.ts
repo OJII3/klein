@@ -13,14 +13,16 @@ import type { FileEntry, ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { DiscordAgent } from "@agents/discord/discord-agent";
 import { createDiscordAgentTools } from "@agents/discord/discord-tools";
 import { loadProfile } from "@app/profile";
-import { loadPromptFile } from "@app/prompt";
-import { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
-import type { DiscordMessage } from "@modules/discord/domain/discord-message";
-import { FileDiscordUserStore } from "@modules/discord/infrastructure/file-discord-user-store";
-import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import { FileScheduledTaskStore } from "@modules/scheduling/infrastructure/file-scheduled-task-store";
-import { QuickJsWatchCheckRunner } from "@modules/scheduling/infrastructure/quickjs-watch-check-runner";
-import { MarkdownUserMemoryStore } from "@modules/user-memory/infrastructure/markdown-user-memory-store";
+import { loadPromptFile } from "@application/conversation/prompt";
+import { DiscordUserDirectory, type DiscordChannelApi } from "@modules/discord";
+import type { DiscordMessage } from "@shared/kernel/discord-message";
+import { FileDiscordUserStore } from "@modules/discord/composition";
+import {
+  FileScheduledTaskStore,
+  QuickJsWatchCheckRunner,
+  createWatchFetchTool,
+} from "@modules/scheduling/composition";
+import { MarkdownUserMemoryStore } from "@modules/user-memory/composition";
 import { parseDiscordChannelId } from "@shared/kernel/discord-channel-session-key";
 import {
   createPiAgentFactory,
@@ -33,7 +35,6 @@ import {
   serializeSessionEntriesToJsonl,
   type LoadedEvalFeedbackCase,
 } from "@runtime/pi/session-eval-store";
-import { createWatchFetchTool } from "@runtime/pi/watch-fetch-tool";
 
 import {
   attachLiveRequestCapture,

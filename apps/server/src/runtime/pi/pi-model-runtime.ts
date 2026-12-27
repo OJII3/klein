@@ -99,7 +99,7 @@ export function toApiModel(
   return { ...model, api: model.api };
 }
 
-export { withOpenCodeSessionHeader } from "@shared/contracts/model-session-header";
+export { withOpenCodeSessionHeader } from "@shared/kernel/model-session-header";
 
 export function resolveConfiguredImageModel(
   provider: string,

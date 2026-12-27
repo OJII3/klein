@@ -28,7 +28,7 @@ import { toImageAnalysisFailure } from "@agents/core/image-analysis";
 import {
   WORKER_RESULT_TRANSLATION_CUSTOM_TYPE,
   type WorkerResultTranslation,
-} from "@shared/contracts/worker-result-translation";
+} from "@shared/kernel/worker-result-translation";
 import { isRecord } from "@shared/kernel/type-guards";
 import {
   buildHandoffSummaryRequest,

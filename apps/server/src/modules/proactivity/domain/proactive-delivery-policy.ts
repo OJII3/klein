@@ -9,8 +9,6 @@ import { isWithinQuietHours, japanDateKey } from "@shared/kernel/japan-time";
 
 import { describeDeliveryMode } from "./proactive-delivery-mode";
 
-export type { DeliveryDecision };
-
 export interface ProactivePolicyDefaults {
   readonly defaultMode: ProactiveDeliveryMode;
   readonly quietHours?: { readonly start: string; readonly end: string };

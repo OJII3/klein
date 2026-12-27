@@ -1,6 +1,6 @@
 import { Type } from "typebox";
 
-import { defineSilentTool } from "../../core/silent-tool";
+import { defineSilentTool } from "@agents/core/silent-tool";
 
 export function createDiscordSilentTool() {
   return defineSilentTool({

@@ -34,10 +34,31 @@ Large or risky changes — short-lived branch and PR:
 
 - Cross-cutting refactors, schema or migration changes, auth/security or data-loss risk, infrastructure or CI changes, and designs uncertain enough to need review go on a short-lived branch with a PR instead. Keep the branch short-lived, require CI green before merging, and squash-merge.
 
+## Architecture
+
+`apps/server/src` is a modular monolith. Dependencies point inward; `.oxlintrc.json` enforces the roles and `repository-conventions.test.ts` checks module surfaces.
+
+- `shared/contracts/` — type-only contracts shared across boundaries. `shared/kernel/` — pure shared primitives. `shared/io/` — filesystem persistence primitives.
+- `modules/<name>/` — a bounded context with `domain/`, `ports/`, `application/`, `infrastructure/`.
+  - `index.ts` is the module's public surface: domain, ports, and application. It must not export `infrastructure/`.
+  - `composition.ts` exposes concrete adapters for the composition root only.
+  - Domain and ports do not import other modules. Application and infrastructure import another module only through `@modules/<name>`.
+  - Within a module, domain does not import ports, application, or infrastructure; ports do not import application or infrastructure; application does not import infrastructure.
+- `agents/` — LLM-facing roles and tools. Imports module public surfaces and `shared/`.
+- `runtime/` — Pi runtime adapter. Imports `agents/`, module public surfaces, and `shared/`.
+- `application/` — cross-module use cases. Imports `agents/`, module public surfaces, and `shared/`; not `app/`, `runtime/`, or integration layers.
+- `discord/` — Discord.js delivery integration. Imports module public surfaces and `shared/`.
+- `webui/` — HTTP BFF. Imports module public surfaces, `shared/`, and `@klein/webui-api`.
+- `app/` — composition root: bootstraps, configuration, CLI. The only layer that imports module `composition.ts`, `discord`, `webui`, and concrete runtime wiring.
+- `apps/web/` — frontend SPA, consuming `@klein/webui-api`.
+
+Non-test code imports outside its own directory through path aliases (`@app`, `@application`, `@agents`, `@runtime`, `@discord`, `@webui`, `@shared`, `@modules/<name>`); parent-relative imports (`../`) are rejected. Tests and `src/testing/` helpers are exempt from import restrictions so they can inspect internals.
+
 ## Rules
 
 | Rule                                                                                                                                                                                                                                                                                | Enforced by                                                                               |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Architecture roles and dependency direction follow the Architecture section: layers and modules import each other only through their declared public surfaces.                                                                                                                      | `bun lint` (`.oxlintrc.json` overrides) and `bun test` (`repository-conventions.test.ts`) |
 | A non-character Discord message uses `createTextContainerMessage` or `createEphemeralTextContainerMessage`. `reply` and `editReply` take `DiscordInteractionMessage`, never `content`.                                                                                              | `bun run typecheck` (interaction types) and `bun test` (`repository-conventions.test.ts`) |
 | Web UI copy is English. Japanese belongs in the Discord character's reply.                                                                                                                                                                                                          | `bun test` (`repository-conventions.test.ts`)                                             |
 | Any change to LLM-facing surfaces (prompts, events, memory, tools, `toolResult`s/errors, skills) follows `.agents/skills/llm-ux/SKILL.md`.                                                                                                                                          | Review & `self-improvement` / `investigate-feedback` workflows                            |

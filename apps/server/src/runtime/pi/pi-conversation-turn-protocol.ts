@@ -1,7 +1,7 @@
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 
 import type { AgentTool } from "@agents/core/agent-tool";
-import { CONVERSATION_TURN_PROTOCOL_CUSTOM_TYPE } from "@shared/contracts/session-custom-types";
+import { CONVERSATION_TURN_PROTOCOL_CUSTOM_TYPE } from "@shared/kernel/session-custom-types";
 
 /**
  * Protocol: Every completed conversation run must end with a successful Discord surface delivery tool call or a

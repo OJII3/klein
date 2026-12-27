@@ -11,16 +11,16 @@ import {
   NO_PROMPT_CAPABILITIES,
   PROACTIVITY_PROMPT_PATH,
   renderConditionalPrompt,
-} from "./prompt";
+} from "@application/conversation/prompt";
 import { loadProfile } from "./profile";
 import { resolveStateDir } from "./runtime-paths";
 import { migrateStateDirectories } from "./state-migration";
-import { resolveVoiceChatConfig } from "@modules/discord/application/voice-chat-config";
-import { resolveSharedMemoryConfig } from "@modules/shared-memory/application/shared-memory-config";
-import { resolveProactivityConfig } from "@modules/proactivity/infrastructure/proactive-config";
-import { resolveInitiativeConfig } from "@modules/initiative/infrastructure/initiative-config";
-import { resolveUserMemoryConfig } from "@modules/user-memory/application/user-memory-config";
-import { resolveLogDirectory } from "@modules/webui/infrastructure/webui-config";
+import { resolveVoiceChatConfig } from "@modules/voice";
+import { resolveSharedMemoryConfig } from "@modules/shared-memory";
+import { resolveProactivityConfig } from "@modules/proactivity/composition";
+import { resolveInitiativeConfig } from "@modules/initiative/composition";
+import { resolveUserMemoryConfig } from "@modules/user-memory";
+import { resolveLogDirectory } from "@webui";
 import { pickDefined, whenEnabled } from "./feature-wiring";
 
 export interface BootstrapProcessInput {

@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { test } from "bun:test";
 
 import { decideDelivery, type ProactivePolicyDefaults } from "./proactive-delivery-policy";
-import {
-  DEFAULT_PROACTIVE_PREFERENCES,
-  type ProactiveDeliveryMode,
-  type ProactivePreferences,
-} from "./proactive-preference";
-import type { ProactiveSignal, ProactiveUrgency } from "./proactive-signal";
+import { DEFAULT_PROACTIVE_PREFERENCES } from "./proactive-preference";
+import type {
+  ProactiveDeliveryMode,
+  ProactivePreferences,
+} from "@shared/contracts/proactive-preferences";
+import type { ProactiveSignal, ProactiveUrgency } from "@shared/contracts/proactive-signal";
 
 const MINUTE = 60_000;
 const JST_OFFSET = 9 * 60 * MINUTE;

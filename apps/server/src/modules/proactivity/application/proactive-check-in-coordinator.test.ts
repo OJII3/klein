@@ -7,7 +7,7 @@ import { DiscordOperatingState } from "@modules/discord/domain/discord-operating
 import type {
   DiscordChannelHistoryMessage,
   DiscordChannelHistoryPageRequest,
-} from "@modules/discord/domain/discord-message";
+} from "@shared/kernel/discord-message";
 import type { DiscordMessageRequester } from "@modules/discord/ports/discord-channel-api";
 import { createTempDir } from "../../../testing/temp-dir";
 

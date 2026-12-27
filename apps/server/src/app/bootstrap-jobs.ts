@@ -1,11 +1,11 @@
 import type { Logger } from "pino";
 
-import type { TaskCoordinator } from "@shared/contracts/task-coordinator";
-import type { AgentCoordinator } from "./agent-coordinator";
-import type { WorkerAgentCoordinator } from "./worker-agent-coordinator";
-import type { InitiativeCoordinator } from "@modules/initiative/application/initiative-coordinator";
-import type { ProactiveCheckInCoordinator } from "@modules/proactivity/application/proactive-check-in-coordinator";
-import { PeriodicScheduler, type PeriodicTimers } from "./periodic-scheduler";
+import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
+import type { AgentCoordinator } from "@application/conversation/agent-coordinator";
+import type { WorkerAgentCoordinator } from "@application/worker/worker-agent-coordinator";
+import type { InitiativeCoordinator } from "@modules/initiative";
+import type { ProactiveCheckInCoordinator } from "@modules/proactivity";
+import { PeriodicScheduler, type PeriodicTimers } from "@application/scheduling/periodic-scheduler";
 
 export const DISCORD_USAGE_STATUS_REFRESH_INTERVAL_MS = 60 * 60 * 1_000;
 export const CHANNEL_CONTEXT_ROTATION_CHECK_INTERVAL_MS = 60 * 1_000;

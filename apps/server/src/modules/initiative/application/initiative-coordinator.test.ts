@@ -4,7 +4,7 @@ import test from "node:test";
 
 import type { WorkerInfo, WorkerStartInput } from "@shared/contracts/worker-control";
 import { DEFAULT_PROACTIVE_PREFERENCES } from "@modules/proactivity/domain/proactive-preference";
-import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
+import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
 import type { UserMemory } from "@modules/user-memory/domain/user-memory";
 import { renderUserMemoryForContext } from "@modules/user-memory/application/user-memory-context-renderer";
 import type { AccessScope } from "@shared/kernel/access";

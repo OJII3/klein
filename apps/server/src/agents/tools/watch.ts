@@ -9,20 +9,16 @@ import {
   resolveSchedule,
   type ScheduleInput,
   type StoredSchedule,
-} from "@modules/scheduling/domain/schedule";
-import { RecurringScheduleSchema } from "@modules/scheduling/domain/schedule-schema";
-import type {
-  ScheduledTask,
-  ScheduledTaskAccessScope,
-  WatchTask,
-} from "@modules/scheduling/domain/scheduled-task";
-import {
+  RecurringScheduleSchema,
+  type ScheduledTask,
+  type ScheduledTaskAccessScope,
+  type WatchTask,
   mutateScheduledTask,
   scheduledTaskScope,
-} from "@modules/scheduling/ports/scheduled-task-store-operations";
-import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
+  type ScheduledTaskStore,
+  type WatchCheckRunner,
+} from "@modules/scheduling";
 import { toScheduleToolError } from "./schedule-error";
-import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
 
 const watchPrioritySchema = Type.Union([Type.Literal("normal"), Type.Literal("urgent")]);
 

@@ -7,7 +7,7 @@ import {
   isValidDiscordUserId,
   isValidDiscordUsername,
   normalizeDiscordUsername,
-} from "@modules/discord/domain/discord-user";
+} from "@shared/kernel/discord-user";
 import { isFileNotFound } from "@shared/kernel/type-guards";
 import {
   clampImpression,

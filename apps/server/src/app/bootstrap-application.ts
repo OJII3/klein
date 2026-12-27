@@ -1,9 +1,9 @@
-import { AgentCoordinator } from "./agent-coordinator";
+import { AgentCoordinator } from "@application/conversation/agent-coordinator";
 import { createApplicationShutdown, startApplicationRuntime } from "./application-lifecycle";
 import { loadBootstrapEnvironment, type BootstrapProcessInput } from "./bootstrap-environment";
 import { createApplicationPeriodicScheduler } from "./bootstrap-jobs";
 import { createApplicationStores } from "./bootstrap-stores";
-import { createDiscordOperatingLifecycle } from "./discord-operating-lifecycle";
+import { createDiscordOperatingLifecycle } from "@application/discord-operating-lifecycle";
 import { createModelRuntime } from "./bootstrap-model-runtime";
 import { createWorkerRuntime } from "./bootstrap-worker";
 import { createMemoryRuntime } from "./bootstrap-memory";
@@ -22,7 +22,7 @@ import { pickDefined, whenEnabled } from "./feature-wiring";
 import { flushLogger } from "./logger";
 import { createShutdownRunner } from "./shutdown";
 import { BrowserDisplayManager, type BrowserDisplayOptions } from "@runtime/browser/display";
-import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
+import { createDiscordAccessPolicy } from "@modules/channel-access";
 
 const SHUTDOWN_TIMEOUT_MS = 20 * 1_000;
 

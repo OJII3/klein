@@ -1,6 +1,6 @@
 import type { Logger } from "pino";
 
-import type { FollowUp } from "@modules/proactivity/domain/follow-up";
+import type { FollowUp } from "@modules/proactivity";
 
 export type PromiseGuardMode = "off" | "log" | "block";
 

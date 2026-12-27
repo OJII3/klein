@@ -1,4 +1,4 @@
-import type { ProactiveDeliveryMode } from "../domain/proactive-preference";
+import type { ProactiveDeliveryMode } from "@shared/contracts/proactive-preferences";
 import type { ProactivePolicyDefaults } from "../domain/proactive-delivery-policy";
 import {
   resolveCheckInConfig,

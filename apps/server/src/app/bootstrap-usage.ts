@@ -1,12 +1,12 @@
 import type { Logger } from "pino";
 
-import type { AppConfig } from "./config-schema";
+import type { AppConfig } from "./config/config-schema";
 import {
   createDiscordUsageStatusUpdater,
   type DiscordActivityPort,
-} from "@modules/usage/application/discord-usage-status";
-import { createGetMonthlyUsageLimit } from "@modules/usage/application/get-monthly-usage-limit";
-import { resolveUsageProvider } from "@modules/usage/infrastructure/resolve-usage-provider";
+  createGetMonthlyUsageLimit,
+} from "@modules/usage";
+import { resolveUsageProvider } from "@modules/usage/composition";
 
 export interface DiscordUsageRuntimeDependencies {
   readonly agentDirectory: string;

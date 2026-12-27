@@ -1,9 +1,8 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { ProactiveToolOperations } from "@modules/proactivity/ports/proactive-operations";
-import { formatFollowUp } from "@modules/proactivity/domain/follow-up";
-import type { ProactiveSignal } from "@modules/proactivity/domain/proactive-signal";
+import { type ProactiveToolOperations, formatFollowUp } from "@modules/proactivity";
+import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
 import type { AccessScope } from "@shared/kernel/access";
 
 export function createProactiveTools(
