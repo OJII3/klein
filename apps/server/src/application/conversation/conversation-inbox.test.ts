@@ -11,7 +11,7 @@ import {
 } from "@shared/kernel/discord-conversation-key";
 import { isRecord, parseJson } from "@shared/kernel/type-guards";
 import { ConversationInbox, type InboxItemStatus, type NewInboxItem } from "./conversation-inbox";
-import { createTempDir } from "../testing/temp-dir";
+import { createTempDir } from "../../testing/temp-dir";
 
 const channelA: DiscordConversationKey = { kind: "discord", channelId: "channel-a" };
 const channelB: DiscordConversationKey = { kind: "discord", channelId: "channel-b" };

@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import test from "node:test";
 
 import { FileWorkerStore, type StoredWorker } from "./worker-store";
-import { createTempDir } from "../testing/temp-dir";
+import { createTempDir } from "../../testing/temp-dir";
 
 function createWorker(overrides: Partial<StoredWorker> = {}): StoredWorker {
   return {

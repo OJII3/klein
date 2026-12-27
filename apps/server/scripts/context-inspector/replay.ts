@@ -13,7 +13,7 @@ import type { FileEntry, ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { DiscordAgent } from "@agents/discord/discord-agent";
 import { createDiscordAgentTools } from "@agents/discord/discord-tools";
 import { loadProfile } from "@app/profile";
-import { loadPromptFile } from "@app/prompt";
+import { loadPromptFile } from "@application/conversation/prompt";
 import { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
 import type { DiscordMessage } from "@shared/kernel/discord-message";
 import { FileDiscordUserStore } from "@modules/discord/infrastructure/file-discord-user-store";

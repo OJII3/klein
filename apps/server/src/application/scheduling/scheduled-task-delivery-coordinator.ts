@@ -3,7 +3,7 @@ import type { Logger } from "pino";
 import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { WorkerControl } from "@shared/contracts/worker-control";
 import type { DiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
-import type { DiscordOperatingStatus } from "./discord-operating-lifecycle";
+import type { DiscordOperatingStatus } from "../discord-operating-lifecycle";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type { ProactiveWatchDelivery } from "@modules/proactivity/ports/proactive-operations";
 import { getNextRunAt } from "@modules/scheduling/domain/schedule";

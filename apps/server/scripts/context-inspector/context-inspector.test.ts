@@ -20,7 +20,7 @@ import pino from "pino";
 
 import { DiscordAgent } from "@agents/discord/discord-agent";
 import { createDiscordAgentTools } from "@agents/discord/discord-tools";
-import { loadPromptFile } from "@app/prompt";
+import { loadPromptFile } from "@application/conversation/prompt";
 import type { DiscordMessage } from "@shared/kernel/discord-message";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import { QuickJsWatchCheckRunner } from "@modules/scheduling/infrastructure/quickjs-watch-check-runner";

@@ -31,8 +31,8 @@ import {
   getChannelRotationBucket,
 } from "./channel-session-state-store";
 import { MAX_INBOX_ATTEMPTS } from "./conversation-inbox";
-import { createTempDir } from "../testing/temp-dir";
-import { MemoryInbox } from "../testing/memory-inbox";
+import { createTempDir } from "../../testing/temp-dir";
+import { MemoryInbox } from "../../testing/memory-inbox";
 
 function createScheduledTaskStore(initial: ScheduledTask) {
   let stored: ScheduledTask | undefined = initial;

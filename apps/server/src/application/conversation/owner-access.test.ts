@@ -18,8 +18,8 @@ import {
   getChannelRotationBucket,
 } from "./channel-session-state-store";
 import { TaskCoordinator } from "@shared/kernel/task-coordinator";
-import { MemoryInbox } from "../testing/memory-inbox";
-import { createTempDir } from "../testing/temp-dir";
+import { MemoryInbox } from "../../testing/memory-inbox";
+import { createTempDir } from "../../testing/temp-dir";
 
 const ownerId = "123";
 const message: DiscordMessage = {

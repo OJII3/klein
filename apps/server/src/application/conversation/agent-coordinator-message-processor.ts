@@ -36,7 +36,7 @@ import {
 } from "@shared/kernel/discord-conversation-key";
 import type { ChannelSessionManager } from "./channel-session-manager";
 import type { InboxItemOutcome } from "./conversation-inbox";
-import { SessionSpeakerTracker } from "./session-speaker-tracker";
+import { SessionSpeakerTracker } from "../voice/session-speaker-tracker";
 import {
   ConversationPacingTracker,
   formatSpontaneousReplyPacingGuidance,

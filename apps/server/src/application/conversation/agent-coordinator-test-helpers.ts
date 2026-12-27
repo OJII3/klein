@@ -23,7 +23,7 @@ import { parseAccessScope } from "@shared/kernel/access";
 import { TaskCoordinator } from "@shared/kernel/task-coordinator";
 
 import { AgentCoordinator, type AgentCoordinatorDependencies } from "./agent-coordinator";
-import { MemoryInbox } from "../testing/memory-inbox";
+import { MemoryInbox } from "../../testing/memory-inbox";
 
 export interface TestHarness {
   readonly agentCoordinator: AgentCoordinator;

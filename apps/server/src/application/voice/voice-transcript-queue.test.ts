@@ -4,7 +4,7 @@ import pino from "pino";
 
 import type { DiscordMessage } from "@shared/kernel/discord-message";
 import { isRecord, parseJson } from "@shared/kernel/type-guards";
-import { createLogger } from "./logger";
+import { createLogger } from "@app/logger";
 import { VoiceTranscriptQueue } from "./voice-transcript-queue";
 
 function createMessage(id: string, content: string): DiscordMessage {

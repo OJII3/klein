@@ -12,7 +12,7 @@ import {
   getChannelRotationBucket,
   isChannelRotationDue,
 } from "./channel-session-state-store";
-import { createTempDir } from "../testing/temp-dir";
+import { createTempDir } from "../../testing/temp-dir";
 
 function jst(isoLocal: string): number {
   return Date.parse(`${isoLocal}+09:00`);

@@ -12,7 +12,7 @@ import {
   WORKER_IDLE_CHECK_INTERVAL_MS,
   createApplicationPeriodicScheduler,
 } from "./bootstrap-jobs";
-import type { PeriodicTimers } from "./periodic-scheduler";
+import type { PeriodicTimers } from "@application/scheduling/periodic-scheduler";
 
 interface FakeInterval {
   readonly callback: () => void;

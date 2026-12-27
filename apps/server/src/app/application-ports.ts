@@ -2,7 +2,7 @@ import type { DiscordConversationKey } from "@shared/kernel/discord-conversation
 import type { WorkerResult } from "@shared/contracts/worker-control";
 import type { AccessScope } from "@shared/kernel/access";
 import type { DiscordJsService } from "@modules/discord/infrastructure/discord-js-service";
-import type { ClosedWorker } from "./worker-agent-coordinator";
+import type { ClosedWorker } from "@application/worker/worker-agent-coordinator";
 
 export type DiscordToolPort = Pick<
   DiscordJsService,

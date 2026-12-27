@@ -3,6 +3,7 @@
   "compilerOptions": {
     "paths": {
       "@app/*": ["./src/app/*"],
+      "@application/*": ["./src/application/*"],
       "@agents/*": ["./src/agents/*"],
       "@modules/*": ["./src/modules/*"],
       "@runtime/*": ["./src/runtime/*"],

@@ -11,7 +11,7 @@ import {
   renderConversationSystemPrompt,
   resolveConversationPromptCapabilities,
 } from "./prompt";
-import { createTempDir } from "../testing/temp-dir";
+import { createTempDir } from "../../testing/temp-dir";
 
 test("loads and trims an external system prompt", async () => {
   await using temp = await createTempDir("klein-prompt-");

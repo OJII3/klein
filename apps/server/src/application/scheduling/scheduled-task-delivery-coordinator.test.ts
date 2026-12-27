@@ -4,7 +4,7 @@ import pino from "pino";
 
 import type { AgentEvent } from "@shared/contracts/agent-event";
 import type { WorkerInfo, WorkerScope, WorkerStartInput } from "@shared/contracts/worker-control";
-import { createStubDiscordChannelApi, InMemoryScheduledTaskStore } from "../testing/test-stubs";
+import { createStubDiscordChannelApi, InMemoryScheduledTaskStore } from "../../testing/test-stubs";
 import { createDiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import type { DiscordAccessPolicy } from "@modules/discord/domain/discord-access-policy";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";

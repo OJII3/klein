@@ -33,7 +33,7 @@ import { resolveConfiguredModel } from "@runtime/pi/pi-agent-runtime";
 import type { WorkerControl } from "@shared/contracts/worker-control";
 import type { ProactiveCheckInChannel } from "@modules/proactivity/ports/proactive-check-in-channel";
 import type { PiModelRuntime } from "./bootstrap-model-runtime";
-import type { AgentCoordinator } from "./agent-coordinator";
+import type { AgentCoordinator } from "@application/conversation/agent-coordinator";
 import { whenEnabled } from "./feature-wiring";
 
 type ProactiveCheckInDiscord = ProactiveCheckInChannel & {

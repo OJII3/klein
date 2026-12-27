@@ -3,8 +3,11 @@ import { join, resolve } from "node:path";
 
 import type { Logger } from "pino";
 
-import { buildWorkerSystemPrompt, WorkerAgentCoordinator } from "./worker-agent-coordinator";
-import { FileWorkerStore } from "./worker-store";
+import {
+  buildWorkerSystemPrompt,
+  WorkerAgentCoordinator,
+} from "@application/worker/worker-agent-coordinator";
+import { FileWorkerStore } from "@application/worker/worker-store";
 import {
   createDeferredValue,
   type DiscordToolPort,

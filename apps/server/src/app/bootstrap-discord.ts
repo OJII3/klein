@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 
 import type { Logger } from "pino";
 
-import { VoiceChatCoordinator } from "./voice-chat-coordinator";
+import { VoiceChatCoordinator } from "@application/voice/voice-chat-coordinator";
 import type { WorkerControl } from "@shared/contracts/worker-control";
 import { DiscordAgent } from "@agents/discord/discord-agent";
 import { createDiscordAgentTools } from "@agents/discord/discord-tools";
@@ -48,7 +48,7 @@ import {
   renderConversationSystemPrompt,
   resolveConversationPromptCapabilities,
   type ConversationPromptSources,
-} from "./prompt";
+} from "@application/conversation/prompt";
 import { pickDefined } from "./feature-wiring";
 
 export interface DiscordStores {

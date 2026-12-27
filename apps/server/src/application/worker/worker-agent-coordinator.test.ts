@@ -22,7 +22,7 @@ import {
 } from "./worker-agent-coordinator";
 import type { WorkerStore, StoredWorker } from "./worker-store";
 import { TaskCoordinator } from "@shared/kernel/task-coordinator";
-import { TerminalInboxEventError } from "./conversation-inbox";
+import { TerminalInboxEventError } from "../conversation/conversation-inbox";
 
 function scope(
   channelId: string,

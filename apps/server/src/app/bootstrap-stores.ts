@@ -2,8 +2,8 @@ import { resolve } from "node:path";
 
 import type { Logger } from "pino";
 
-import { ConversationInbox } from "./conversation-inbox";
-import { FileChannelSessionStateStore } from "./channel-session-state-store";
+import { ConversationInbox } from "@application/conversation/conversation-inbox";
+import { FileChannelSessionStateStore } from "@application/conversation/channel-session-state-store";
 import { createDiscordStores } from "./bootstrap-discord";
 import { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import { createWatchFetchTool } from "@modules/scheduling/infrastructure/pi/watch-fetch-tool";

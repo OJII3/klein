@@ -14,7 +14,7 @@ import {
   createProactiveStub,
   eventText,
 } from "./agent-coordinator-test-helpers";
-import { MemoryInbox } from "../testing/memory-inbox";
+import { MemoryInbox } from "../../testing/memory-inbox";
 
 test("delivers a worker result to the conversation agent", async () => {
   const harness = createHarness();

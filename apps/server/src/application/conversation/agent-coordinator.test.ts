@@ -17,7 +17,7 @@ import {
   eventText,
 } from "./agent-coordinator-test-helpers";
 import { getChannelRotationBucket } from "./channel-session-state-store";
-import { MemoryInbox } from "../testing/memory-inbox";
+import { MemoryInbox } from "../../testing/memory-inbox";
 
 test("reuses one Pi session for messages in the same Discord channel", async () => {
   const harness = createHarness();

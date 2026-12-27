@@ -10,7 +10,7 @@ import type {
 } from "@modules/discord/domain/discord-access-policy";
 import type { DiscordDmAccessRequest } from "@modules/discord/domain/discord-dm-access-request";
 import type { DiscordMessage } from "@shared/kernel/discord-message";
-import type { DiscordOperatingStatus } from "./discord-operating-lifecycle";
+import type { DiscordOperatingStatus } from "../discord-operating-lifecycle";
 import type { DiscordUserDirectory } from "@modules/discord/application/discord-user-directory";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type { SharedMemoryConversation } from "@modules/shared-memory/ports/shared-memory-conversation";
@@ -33,9 +33,9 @@ import {
   type InboxItem,
   type InboxItemOutcome,
 } from "./conversation-inbox";
-import { ScheduledTaskDeliveryCoordinator } from "./scheduled-task-delivery-coordinator";
-import type { ClosedWorker } from "./worker-agent-coordinator";
-import { SessionSpeakerTracker } from "./session-speaker-tracker";
+import { ScheduledTaskDeliveryCoordinator } from "../scheduling/scheduled-task-delivery-coordinator";
+import type { ClosedWorker } from "../worker/worker-agent-coordinator";
+import { SessionSpeakerTracker } from "../voice/session-speaker-tracker";
 import { ConversationPacingTracker } from "./conversation-pacing";
 import { AgentResultDelivery, type AgentEventDeliveryInput } from "./agent-coordinator-delivery";
 import { DiscordMessageTurnProcessor } from "./agent-coordinator-message-processor";
