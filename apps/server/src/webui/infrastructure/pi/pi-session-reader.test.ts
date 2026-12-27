@@ -10,7 +10,7 @@ import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@shared/kernel/worker-res
 import { TURN_CONTEXT_CUSTOM_TYPE } from "@runtime/pi/pi-turn-context";
 import { createPiSessionManager } from "@runtime/pi/pi-agent-runtime";
 import { PiSessionReader } from "./pi-session-reader";
-import { createTempDir } from "../../../../testing/temp-dir";
+import { createTempDir } from "../../../testing/temp-dir";
 
 test("lists worker sessions and ignores standalone session directories", async () => {
   await using temp = await createTempDir("klein-pi-reader-");

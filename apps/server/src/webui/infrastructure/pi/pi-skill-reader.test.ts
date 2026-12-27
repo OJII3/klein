@@ -7,7 +7,7 @@ import type { SkillSummary } from "@klein/webui-api";
 
 import type { SkillAudienceCapabilities } from "@runtime/pi/skill-availability";
 import { PiSkillReader } from "./pi-skill-reader";
-import { createTempDir } from "../../../../testing/temp-dir";
+import { createTempDir } from "../../../testing/temp-dir";
 
 const CAPABILITIES: SkillAudienceCapabilities = {
   conversation: { browser: false, coding: false },

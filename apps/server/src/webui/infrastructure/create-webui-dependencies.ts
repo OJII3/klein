@@ -1,10 +1,12 @@
-import type { LocationStore, WebUiDependencies, WebUiLogger } from "@klein/webui-api";
+import type {
+  DiscordNameReader,
+  LocationStore,
+  WebUiDependencies,
+  WebUiLogger,
+} from "@klein/webui-api";
 
 import type { SkillAudienceCapabilities } from "@shared/kernel/skill-availability";
 
-import type { ChannelNameSource } from "../ports/channel-name-source";
-import type { GuildNameSource } from "../ports/guild-name-source";
-import { createChannelNameReader, createGuildNameReader } from "./adapters/discord-name-adapters";
 import {
   createSharedMemoryWebAdapter,
   type SharedMemoryWebSource,
@@ -29,8 +31,8 @@ export interface WebUiSourceDependencies {
   readonly profile: string;
   readonly skillsDirectories: readonly string[];
   readonly skillCapabilities: SkillAudienceCapabilities;
-  readonly channelNameSource: ChannelNameSource;
-  readonly guildNameSource: GuildNameSource;
+  readonly channelNames: DiscordNameReader;
+  readonly guildNames: DiscordNameReader;
   readonly sharedMemory?: SharedMemoryWebSource;
   readonly userMemory?: UserMemoryWebSource;
   readonly proactivity?: ProactivityStoreReaderOptions;
@@ -39,17 +41,16 @@ export interface WebUiSourceDependencies {
 }
 
 export function createWebUiDependencies(source: WebUiSourceDependencies): WebUiDependencies {
-  const channelNames = createChannelNameReader(source.channelNameSource);
   const sharedMemory = createSharedMemoryWebAdapter(source.sharedMemory);
   const userMemory = createUserMemoryWebAdapter(source.userMemory);
 
   return {
     displayName: source.displayName,
-    channelNames,
-    guildNames: createGuildNameReader(source.guildNameSource),
+    channelNames: source.channelNames,
+    guildNames: source.guildNames,
     ...(sharedMemory ? { memory: sharedMemory, memoryEditor: sharedMemory } : {}),
     ...(userMemory ? { userMemory, userMemoryEditor: userMemory } : {}),
-    piSessions: new PiSessionReader(source.agentDir, channelNames),
+    piSessions: new PiSessionReader(source.agentDir, source.channelNames),
     pinoLogs: new PinoJsonlReader(source.logDirectory),
     toolUsage: new PiToolUsageReader(source.agentDir),
     skills: new PiSkillReader({

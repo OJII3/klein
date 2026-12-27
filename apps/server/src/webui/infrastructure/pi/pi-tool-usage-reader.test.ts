@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { createPiSessionManager } from "@runtime/pi/pi-agent-runtime";
 import { PiToolUsageReader } from "./pi-tool-usage-reader";
-import { createTempDir } from "../../../../testing/temp-dir";
+import { createTempDir } from "../../../testing/temp-dir";
 
 test("aggregates tool calls and MCP servers from Pi sessions", async () => {
   await using temp = await createTempDir("klein-tool-usage-");

@@ -10,7 +10,7 @@ import { FileProactivePreferenceStore } from "@modules/proactivity/infrastructur
 import { FileProactiveSignalStore } from "@modules/proactivity/infrastructure/file-proactive-signal-store";
 import { FileInitiativeGoalStore } from "@modules/initiative/infrastructure/file-initiative-goal-store";
 import { ProactivityStoreReader } from "./proactivity-store-reader";
-import { createTempDir } from "../../../testing/temp-dir";
+import { createTempDir } from "../../testing/temp-dir";
 
 const signalBase: ProactiveSignal = {
   version: 1,

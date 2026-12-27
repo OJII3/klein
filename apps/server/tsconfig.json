@@ -6,7 +6,8 @@
       "@agents/*": ["./src/agents/*"],
       "@modules/*": ["./src/modules/*"],
       "@runtime/*": ["./src/runtime/*"],
-      "@shared/*": ["./src/shared/*"]
+      "@shared/*": ["./src/shared/*"],
+      "@webui/*": ["./src/webui/*"]
     }
   },
   "include": [

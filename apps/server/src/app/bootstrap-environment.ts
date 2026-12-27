@@ -20,7 +20,7 @@ import { resolveSharedMemoryConfig } from "@modules/shared-memory/application/sh
 import { resolveProactivityConfig } from "@modules/proactivity/infrastructure/proactive-config";
 import { resolveInitiativeConfig } from "@modules/initiative/infrastructure/initiative-config";
 import { resolveUserMemoryConfig } from "@modules/user-memory/application/user-memory-config";
-import { resolveLogDirectory } from "@modules/webui/infrastructure/webui-config";
+import { resolveLogDirectory } from "@webui/infrastructure/webui-config";
 import { pickDefined, whenEnabled } from "./feature-wiring";
 
 export interface BootstrapProcessInput {

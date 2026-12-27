@@ -33,7 +33,7 @@ import {
   serializeSessionEntriesToJsonl,
   type LoadedEvalFeedbackCase,
 } from "@runtime/pi/session-eval-store";
-import { createWatchFetchTool } from "@runtime/pi/watch-fetch-tool";
+import { createWatchFetchTool } from "@modules/scheduling/infrastructure/pi/watch-fetch-tool";
 
 import {
   attachLiveRequestCapture,

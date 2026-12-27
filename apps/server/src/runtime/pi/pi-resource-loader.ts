@@ -22,7 +22,7 @@ import { createConversationTurnProtocolExtension } from "./pi-conversation-turn-
 import { loadKleinMcpConfig } from "./pi-mcp-config";
 import { setEmbeddedQuickJSWasmPath } from "./pi-internals";
 import { createTurnContextExtension } from "./pi-turn-context";
-import { resolveQuickJsWasmPath } from "./quickjs-wasm";
+import { resolveQuickJsWasmPath } from "@shared/kernel/quickjs-wasm";
 import {
   createSurfaceTextRewriteExtension,
   type SurfaceTextRewriteMode,

@@ -9,7 +9,7 @@ import { createWebUiApp } from "@klein/webui-api";
 import { PinoJsonlReader } from "./pino-jsonl-reader";
 import { PiSessionReader } from "./pi/pi-session-reader";
 import { PiToolUsageReader } from "./pi/pi-tool-usage-reader";
-import { createTempDir } from "../../../testing/temp-dir";
+import { createTempDir } from "../../testing/temp-dir";
 
 test("serves health, logs, Pi sessions, and scoped memory through Elysia", async () => {
   await using temp = await createTempDir("klein-webui-");

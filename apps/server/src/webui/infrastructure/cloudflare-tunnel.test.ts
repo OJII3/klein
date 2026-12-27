@@ -12,7 +12,7 @@ import { startWebUi } from "./elysia-webui-app";
 import { PiSessionReader } from "./pi/pi-session-reader";
 import { PiToolUsageReader } from "./pi/pi-tool-usage-reader";
 import { PinoJsonlReader } from "./pino-jsonl-reader";
-import { createTempDir } from "../../../testing/temp-dir";
+import { createTempDir } from "../../testing/temp-dir";
 
 function captureLogs() {
   const records: Record<string, unknown>[] = [];

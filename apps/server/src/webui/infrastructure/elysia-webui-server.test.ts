@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createStubWebUiDependencies } from "@klein/webui-api/testing";
 
 import { createWebUiServerApp } from "./elysia-webui-app";
-import { createTempDir } from "../../../testing/temp-dir";
+import { createTempDir } from "../../testing/temp-dir";
 
 const dependencies = createStubWebUiDependencies();
 

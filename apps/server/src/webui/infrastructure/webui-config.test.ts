@@ -4,7 +4,7 @@ import test from "node:test";
 import { join } from "node:path";
 
 import { resolveWebUiConfig, resolveWebUiStaticDirectory } from "./webui-config";
-import { createTempDir } from "../../../testing/temp-dir";
+import { createTempDir } from "../../testing/temp-dir";
 
 interface TestAppConfig {
   readonly version: 1;

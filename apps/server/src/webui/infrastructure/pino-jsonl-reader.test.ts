@@ -4,7 +4,7 @@ import test from "node:test";
 import { join } from "node:path";
 
 import { PinoJsonlReader } from "./pino-jsonl-reader";
-import { createTempDir } from "../../../testing/temp-dir";
+import { createTempDir } from "../../testing/temp-dir";
 
 test("reads newest pino entries first and paginates across files", async () => {
   await using temp = await createTempDir("klein-pino-reader-");

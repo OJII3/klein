@@ -4,7 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { listPiSessionFiles, resolveToolUsageDirectories } from "./pi-session-files";
-import { createTempDir } from "../../../../testing/temp-dir";
+import { createTempDir } from "../../../testing/temp-dir";
 
 test("walks flat and per-key session directories for every tool usage scope", async () => {
   await using temp = await createTempDir("klein-session-files-");
