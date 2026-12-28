@@ -1,4 +1,4 @@
-import type { ProactiveTopicMode } from "@shared/contracts/proactive-preferences";
+import type { ProactiveTopicMode } from "@shared/model/proactivity/proactive-preferences";
 
 export { DEFAULT_PROACTIVE_PREFERENCES } from "./proactive-preferences";
 

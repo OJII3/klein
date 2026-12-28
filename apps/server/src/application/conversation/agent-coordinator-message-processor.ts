@@ -11,9 +11,11 @@ import type {
 } from "@modules/channel-access";
 import {
   isDiscordMessageAddressedToCharacter,
-  type DiscordMessage,
-} from "@shared/kernel/discord-message";
-import type { DiscordUserDirectory, DiscordChannelApi } from "@modules/discord";
+  serializeDiscordConversationKey,
+  type DiscordChannelApi,
+  type DiscordUserDirectory,
+} from "@modules/discord";
+import type { DiscordMessage } from "@shared/model/discord/message";
 import type { SharedMemoryConversation } from "@modules/shared-memory";
 import type { ProactiveContext, ProactiveDeliveryOperations } from "@modules/proactivity";
 import {
@@ -27,11 +29,8 @@ import {
   resolveConversationPrincipal,
   userAccessScope,
   type AccessScope,
-} from "@shared/kernel/access";
-import {
-  serializeDiscordConversationKey,
-  type DiscordConversationKey,
-} from "@shared/kernel/discord-conversation-key";
+} from "@shared/model/access";
+import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
 import type { ChannelSessionManager } from "./channel-session-manager";
 import type { InboxItemOutcome } from "./conversation-inbox";
 import { SessionSpeakerTracker } from "@application/voice/session-speaker-tracker";

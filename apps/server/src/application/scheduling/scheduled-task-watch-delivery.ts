@@ -1,7 +1,7 @@
 import type { Logger } from "pino";
 
-import type { AgentEvent } from "@shared/contracts/agent-event";
-import type { WorkerControl } from "@shared/contracts/worker-control";
+import type { AgentEvent } from "@shared/model/agent/agent-event";
+import type { WorkerControl } from "@shared/model/worker/worker-control";
 import {
   type WatchTask,
   normalizeWatchOutput,
@@ -12,9 +12,9 @@ import {
   mutateScheduledTask,
   scheduledTaskScope,
 } from "@modules/scheduling";
-import type { AccessScope } from "@shared/kernel/access";
+import type { AccessScope } from "@shared/model/access";
 import { describeDeliveryMode, type ProactiveWatchDelivery } from "@modules/proactivity";
-import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
+import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
 import { failureReason, requireNextRunAt } from "./scheduled-task-delivery-helpers";
 
 export interface WatchDeliveryDependencies {

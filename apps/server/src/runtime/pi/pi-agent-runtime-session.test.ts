@@ -12,7 +12,7 @@ import {
   shouldStartBackgroundCompaction,
 } from "@klein/pi-background-compaction";
 import { resolveProfile } from "@app/profile";
-import { CONVERSATION_TURN_PROTOCOL_CUSTOM_TYPE } from "@shared/kernel/session-custom-types";
+import { CONVERSATION_TURN_PROTOCOL_CUSTOM_TYPE } from "@shared/model/session/session-custom-types";
 import { isRecord } from "@shared/kernel/type-guards";
 
 import {

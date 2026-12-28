@@ -56,7 +56,7 @@ import {
   resolveConversationPrincipal,
   resolveAccessScopeUserId,
   type AccessScope,
-} from "@shared/kernel/access";
+} from "@shared/model/access";
 import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/io/user-environment";
 import type { DiscordUserResolver } from "@modules/discord";
 import {

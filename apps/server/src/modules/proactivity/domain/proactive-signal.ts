@@ -1,13 +1,13 @@
-import { parseAccessScope } from "@shared/kernel/access";
+import { parseAccessScope } from "@shared/model/access";
 import { isRecord } from "@shared/kernel/type-guards";
 
-import type { ProactiveDeliveryMode } from "@shared/contracts/proactive-preferences";
+import type { ProactiveDeliveryMode } from "@shared/model/proactivity/proactive-preferences";
 import type {
   ProactiveSignal,
   ProactiveSignalErrorCode,
   ProactiveSignalStatus,
   ProactiveUrgency,
-} from "@shared/contracts/proactive-signal";
+} from "@shared/model/proactivity/proactive-signal";
 
 const SIGNAL_STATUSES: readonly ProactiveSignalStatus[] = [
   "queued",

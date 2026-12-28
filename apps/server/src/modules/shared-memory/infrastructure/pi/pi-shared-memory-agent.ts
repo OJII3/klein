@@ -14,7 +14,7 @@ import { isFileNotFound } from "@shared/kernel/type-guards";
 import type {
   StandaloneAgentFactory,
   StandaloneAgentTool,
-} from "@shared/contracts/standalone-agent";
+} from "@shared/model/agent/standalone-agent";
 import { renderSharedMemoryContext } from "../../application/shared-memory-context-renderer";
 import {
   sharedMemoryRelativePath,

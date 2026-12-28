@@ -1,6 +1,6 @@
-import type { AccessScope } from "@shared/kernel/access";
+import type { AccessScope } from "@shared/model/access";
 
-import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
+import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
 
 /**
  * Format: `interrupted` marks a worker whose prompt was still running when the process

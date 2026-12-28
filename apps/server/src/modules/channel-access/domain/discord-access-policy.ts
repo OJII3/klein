@@ -5,7 +5,7 @@ import {
   PUBLIC_ACCESS_SCOPE,
   type AccessLevel,
   type AccessScope,
-} from "@shared/kernel/access";
+} from "@shared/model/access";
 
 import type { DiscordChannelLinkTarget } from "./discord-channel-link";
 

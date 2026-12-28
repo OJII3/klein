@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import type { Logger } from "pino";
 
-import type { WorkerControl } from "@shared/contracts/worker-control";
-import type { AccessScope } from "@shared/kernel/access";
+import type { WorkerControl } from "@shared/model/worker/worker-control";
+import type { AccessScope } from "@shared/model/access";
 
 import {
   formatFollowUp,
@@ -22,11 +22,11 @@ import {
 } from "@shared/kernel/japan-time";
 import { describeDeliveryMode } from "../domain/proactive-delivery-mode";
 import { decideDelivery, type ProactivePolicyDefaults } from "../domain/proactive-delivery-policy";
-import type { DeliveryDecision } from "@shared/contracts/proactive-delivery";
+import type { DeliveryDecision } from "@shared/model/proactivity/proactive-delivery";
 import type {
   ProactiveDeliveryMode,
   ProactivePreferences,
-} from "@shared/contracts/proactive-preferences";
+} from "@shared/model/proactivity/proactive-preferences";
 import { renderProactivePreferences } from "./proactive-preference-renderer";
 import type { ProactivePreferenceTarget } from "../domain/proactive-preference-scope";
 import {
@@ -37,7 +37,7 @@ import {
   markSignalExpired,
   markSignalSurfaced,
 } from "../domain/proactive-signal";
-import type { ProactiveSignal, ProactiveUrgency } from "@shared/contracts/proactive-signal";
+import type { ProactiveSignal, ProactiveUrgency } from "@shared/model/proactivity/proactive-signal";
 import type { FollowUpStore } from "../ports/follow-up-store";
 import type { ProactivePreferenceStore } from "../ports/proactive-preference-store";
 import type { ProactiveSignalStore } from "../ports/proactive-signal-store";

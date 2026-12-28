@@ -1,4 +1,4 @@
-import { parseAccessScope, type AccessScope } from "@shared/kernel/access";
+import { parseAccessScope, type AccessScope } from "@shared/model/access";
 import { isRecord } from "@shared/kernel/type-guards";
 
 export type FollowUpStatus = "active" | "notified" | "done" | "orphaned" | "expired" | "dismissed";

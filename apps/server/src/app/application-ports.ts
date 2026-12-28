@@ -1,6 +1,6 @@
-import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
-import type { WorkerResult } from "@shared/contracts/worker-control";
-import type { AccessScope } from "@shared/kernel/access";
+import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
+import type { WorkerResult } from "@shared/model/worker/worker-control";
+import type { AccessScope } from "@shared/model/access";
 import type { DiscordJsService } from "@discord";
 import type { ClosedWorker } from "@application/worker/worker-agent-coordinator";
 

@@ -1,4 +1,4 @@
-import type { AccessScope } from "@shared/kernel/access";
+import type { AccessScope } from "@shared/model/access";
 import { JsonRecordStore } from "@shared/io/json-file-store";
 
 import { parseInitiativeGoal, type InitiativeGoal } from "../domain/initiative-goal";

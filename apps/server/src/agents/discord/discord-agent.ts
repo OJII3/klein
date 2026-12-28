@@ -1,6 +1,6 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 
-import type { AgentEvent } from "@shared/contracts/agent-event";
+import type { AgentEvent } from "@shared/model/agent/agent-event";
 import type { AgentFactory, AgentToolContext } from "@agents/core/agent-factory";
 import type {
   AgentConversationMessage,
@@ -9,13 +9,13 @@ import type {
 } from "@agents/core/agent-runtime";
 import type { AgentTurn, AgentTurnContext } from "@agents/core/agent-turn";
 import type { ConversationAgent } from "@agents/core/conversation-agent";
-import type { DiscordMessage } from "@shared/kernel/discord-message";
+import type { DiscordMessage } from "@shared/model/discord/message";
 import {
   createDiscordMessageAgentTurn,
   type DiscordTurnContext,
 } from "./discord-message-agent-turn";
 import { BOT_MESSAGE_GUIDANCE, BYSTANDER_MESSAGE_GUIDANCE } from "./prompt-policy";
-import { resolveConversationPrincipal, type AccessScope } from "@shared/kernel/access";
+import { resolveConversationPrincipal, type AccessScope } from "@shared/model/access";
 
 export interface DiscordAgentToolHooks {
   readonly onMessageSent: () => void;

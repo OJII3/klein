@@ -1,4 +1,4 @@
-import type { AccessScope } from "@shared/kernel/access";
+import type { AccessScope } from "@shared/model/access";
 
 export interface PlannerState {
   readonly version: 1;

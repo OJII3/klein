@@ -15,7 +15,7 @@ import {
   readRuleModal,
 } from "./discord-js-service-test-helpers";
 import { createDiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
-import type { DiscordMessage } from "@shared/kernel/discord-message";
+import type { DiscordMessage } from "@shared/model/discord/message";
 import type { PendingDiscordAccessRequest } from "@modules/channel-access/ports/discord-access-request-store";
 import type { PendingDiscordChannelLinkRequest } from "@modules/channel-access/domain/discord-channel-link-request";
 import { DiscordJsService } from "./discord-js-service";

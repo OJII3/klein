@@ -5,7 +5,7 @@ import type {
   WebUiLogger,
 } from "@klein/webui-api";
 
-import type { SkillAudienceCapabilities } from "@shared/kernel/skill-availability";
+import type { SkillAudienceCapabilities } from "@shared/model/skills/skill-availability";
 
 import {
   createSharedMemoryWebAdapter,

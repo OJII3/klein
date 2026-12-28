@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Logger } from "pino";
 
-import { accessScopeUserId } from "@shared/kernel/access";
+import { accessScopeUserId } from "@shared/model/access";
 
 import {
   SECRET_DEFAULT_REQUEST_TTL_MINUTES,

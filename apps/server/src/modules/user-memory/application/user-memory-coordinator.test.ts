@@ -3,7 +3,7 @@ import { join } from "node:path";
 import test from "node:test";
 import pino from "pino";
 
-import type { DiscordMessage } from "@shared/kernel/discord-message";
+import type { DiscordMessage } from "@shared/model/discord/message";
 import { TaskCoordinator } from "@shared/kernel/task-coordinator";
 
 import type { UserMemory, UserMemoryMessage } from "../domain/user-memory";

@@ -13,7 +13,7 @@ import type {
   ProactivePreferences,
   ProactiveTopicMode,
   ProactiveTopicPreference,
-} from "@shared/contracts/proactive-preferences";
+} from "@shared/model/proactivity/proactive-preferences";
 
 type DeliveryKey = "default" | "quiet_hours" | "digest_at" | "max_per_day";
 

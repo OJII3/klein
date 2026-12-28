@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type {
+  DiscordChannelHistoryMessage,
+  DiscordRole,
+  DiscordUser,
+} from "@shared/model/discord/message";
+
 import {
   formatDiscordChannelHistoryMessage,
   formatDiscordMessage,
@@ -8,10 +14,7 @@ import {
   formatDiscordUser,
   isDiscordMessageAddressedToCharacter,
   resolveDiscordMentions,
-  type DiscordChannelHistoryMessage,
-  type DiscordRole,
-  type DiscordUser,
-} from "./discord-message";
+} from "./discord-message-format";
 
 const user: DiscordUser = {
   bot: false,

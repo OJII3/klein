@@ -2,14 +2,14 @@ import { randomUUID } from "node:crypto";
 
 import type { Logger } from "pino";
 
-import type { WorkerControl, WorkerResult } from "@shared/contracts/worker-control";
+import type { WorkerControl, WorkerResult } from "@shared/model/worker/worker-control";
 import type {
   ChannelSessionState,
   ChannelSessionStateStore,
-} from "@shared/contracts/channel-session-state";
-import type { OperatingState } from "@shared/contracts/operating-state";
+} from "@shared/model/conversation/channel-session-state";
+import type { OperatingState } from "@shared/model/conversation/operating-state";
 import { formatJapanLongTimestamp, japanDateKey } from "@shared/kernel/japan-time";
-import { accessScopeUserId, parseAccessScope, type AccessScope } from "@shared/kernel/access";
+import { accessScopeUserId, parseAccessScope, type AccessScope } from "@shared/model/access";
 
 import { decideGoalProposal } from "../domain/initiative-goal-policy";
 import {

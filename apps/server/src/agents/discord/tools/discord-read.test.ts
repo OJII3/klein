@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { ImageAnalysisError } from "@agents/core/image-analysis";
 import { createStubExtensionToolContext } from "../../../testing/test-stubs";
-import type { DiscordMessage } from "@shared/kernel/discord-message";
+import type { DiscordMessage } from "@shared/model/discord/message";
 import { createDiscordReadTool } from "./discord-read";
 
 const message: DiscordMessage = {

@@ -1,13 +1,14 @@
-import type { DeliveryDecision } from "@shared/contracts/proactive-delivery";
+import type { DeliveryDecision } from "@shared/model/proactivity/proactive-delivery";
 import type {
   ProactiveDeliveryMode,
   ProactivePreferences,
   ProactiveTopicPreference,
-} from "@shared/contracts/proactive-preferences";
-import type { ProactiveSignal, ProactiveUrgency } from "@shared/contracts/proactive-signal";
-import { isWithinQuietHours, japanDateKey } from "@shared/kernel/japan-time";
+} from "@shared/model/proactivity/proactive-preferences";
+import type { ProactiveSignal, ProactiveUrgency } from "@shared/model/proactivity/proactive-signal";
+import { japanDateKey } from "@shared/kernel/japan-time";
 
 import { describeDeliveryMode } from "./proactive-delivery-mode";
+import { isWithinQuietHours } from "./quiet-hours";
 
 export interface ProactivePolicyDefaults {
   readonly defaultMode: ProactiveDeliveryMode;

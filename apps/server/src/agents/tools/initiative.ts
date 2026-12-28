@@ -2,7 +2,7 @@ import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import { type InitiativeGoalTools, formatGoal, isActiveGoal } from "@modules/initiative";
-import type { AccessScope } from "@shared/kernel/access";
+import type { AccessScope } from "@shared/model/access";
 
 const goalDeliverySchema = Type.Union([
   Type.Literal("interrupt"),

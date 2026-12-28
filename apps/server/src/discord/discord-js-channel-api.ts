@@ -13,7 +13,7 @@ import type {
   DiscordChannelHistoryPageRequest,
   DiscordMessage,
   DiscordMessageLocator,
-} from "@shared/kernel/discord-message";
+} from "@shared/model/discord/message";
 import type { DiscordChoiceRequester } from "./access/discord-choice-requester";
 import type {
   DiscordServiceChannel,

@@ -4,7 +4,7 @@ import test from "node:test";
 import { isRecord } from "@shared/kernel/type-guards";
 
 import { createDiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
-import type { DiscordMessage } from "@shared/kernel/discord-message";
+import type { DiscordMessage } from "@shared/model/discord/message";
 import { containerMessageText } from "../../testing/discord-container";
 import {
   DiscordChoiceRequester,

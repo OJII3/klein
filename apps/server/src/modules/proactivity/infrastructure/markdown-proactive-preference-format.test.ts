@@ -4,7 +4,7 @@ import { test } from "bun:test";
 
 import { renderProactivePreferences } from "../application/proactive-preference-renderer";
 import { DEFAULT_PROACTIVE_PREFERENCES } from "../domain/proactive-preference";
-import type { ProactivePreferences } from "@shared/contracts/proactive-preferences";
+import type { ProactivePreferences } from "@shared/model/proactivity/proactive-preferences";
 import {
   parseProactivePreferences,
   updateProactivePreferences,

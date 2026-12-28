@@ -1,4 +1,4 @@
-import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
+import type { ProactiveSignal } from "@shared/model/proactivity/proactive-signal";
 
 export interface SignalTitleInput {
   readonly source: ProactiveSignal["source"];

@@ -6,7 +6,7 @@ import {
   formatDiscordLocationContext,
 } from "./discord-message-agent-turn";
 import { BYSTANDER_MESSAGE_CONTENT_LIMIT } from "./prompt-policy";
-import type { DiscordMessage } from "@shared/kernel/discord-message";
+import type { DiscordMessage } from "@shared/model/discord/message";
 
 const message: DiscordMessage = {
   author: {

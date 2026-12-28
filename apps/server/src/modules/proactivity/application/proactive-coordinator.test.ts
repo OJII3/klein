@@ -3,8 +3,8 @@ import { join } from "node:path";
 
 import { test } from "bun:test";
 
-import type { WorkerControl, WorkerInfo } from "@shared/contracts/worker-control";
-import type { AccessScope } from "@shared/kernel/access";
+import type { WorkerControl, WorkerInfo } from "@shared/model/worker/worker-control";
+import type { AccessScope } from "@shared/model/access";
 import { InMemoryScheduledTaskStore } from "../../../testing/test-stubs";
 import type {
   ReminderTask,
@@ -15,9 +15,9 @@ import { createTempDir } from "../../../testing/temp-dir";
 
 import type { FollowUp } from "../domain/follow-up";
 import type { ProactivePolicyDefaults } from "../domain/proactive-delivery-policy";
-import type { ProactiveDeliveryMode } from "@shared/contracts/proactive-preferences";
+import type { ProactiveDeliveryMode } from "@shared/model/proactivity/proactive-preferences";
 import { markSignalSurfaced } from "../domain/proactive-signal";
-import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
+import type { ProactiveSignal } from "@shared/model/proactivity/proactive-signal";
 import { FileFollowUpStore } from "../infrastructure/file-follow-up-store";
 import { FileProactivePreferenceStore } from "../infrastructure/file-proactive-preference-store";
 import { FileProactiveSignalStore } from "../infrastructure/file-proactive-signal-store";

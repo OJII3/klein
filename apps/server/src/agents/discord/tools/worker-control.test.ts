@@ -5,7 +5,7 @@ import type {
   WorkerControl,
   WorkerScope,
   WorkerStartInput,
-} from "@shared/contracts/worker-control";
+} from "@shared/model/worker/worker-control";
 import { createStubExtensionToolContext } from "../../../testing/test-stubs";
 import { createWorkerControlTools } from "./worker-control";
 

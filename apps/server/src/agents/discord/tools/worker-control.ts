@@ -1,8 +1,8 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { WorkerControl, WorkerScope } from "@shared/contracts/worker-control";
-import { resolveAccessScopeUserId, type AccessScope } from "@shared/kernel/access";
+import type { WorkerControl, WorkerScope } from "@shared/model/worker/worker-control";
+import { resolveAccessScopeUserId, type AccessScope } from "@shared/model/access";
 export function createWorkerControlTools(
   target: WorkerControl,
   channelId: string,

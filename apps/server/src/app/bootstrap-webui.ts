@@ -18,7 +18,7 @@ import type {
 } from "@modules/proactivity";
 import type { InitiativeGoalStore } from "@modules/initiative";
 import type { LocationStore } from "@modules/location";
-import type { ChannelSessionStateStore } from "@shared/contracts/channel-session-state";
+import type { ChannelSessionStateStore } from "@shared/model/conversation/channel-session-state";
 import { pickDefined } from "./feature-wiring";
 
 export interface WebUiRuntimeDependencies {

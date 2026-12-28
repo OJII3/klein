@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import pino from "pino";
 
-import type { AgentEvent } from "@shared/contracts/agent-event";
-import type { WorkerInfo, WorkerScope, WorkerStartInput } from "@shared/contracts/worker-control";
+import type { AgentEvent } from "@shared/model/agent/agent-event";
+import type {
+  WorkerInfo,
+  WorkerScope,
+  WorkerStartInput,
+} from "@shared/model/worker/worker-control";
 import { createStubDiscordChannelApi, InMemoryScheduledTaskStore } from "../../testing/test-stubs";
 import { createDiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
 import type { DiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
@@ -13,12 +17,12 @@ import type {
   WatchSignalInput,
   WatchSignalResult,
 } from "@modules/proactivity/ports/proactive-operations";
-import type { ProactiveDeliveryMode } from "@shared/contracts/proactive-preferences";
-import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
+import type { ProactiveDeliveryMode } from "@shared/model/proactivity/proactive-preferences";
+import type { ProactiveSignal } from "@shared/model/proactivity/proactive-signal";
 import type { ReminderTask, WatchTask } from "@modules/scheduling/domain/scheduled-task";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
-import type { AccessScope } from "@shared/kernel/access";
-import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
+import type { AccessScope } from "@shared/model/access";
+import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
 import {
   MAX_REMINDER_WORKER_ATTEMPTS,
   reminderWorkerId,

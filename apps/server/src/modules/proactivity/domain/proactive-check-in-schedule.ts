@@ -1,9 +1,7 @@
-import {
-  isWithinQuietHours,
-  japanDateKey,
-  japanTimestampForToday,
-} from "@shared/kernel/japan-time";
+import { japanDateKey, japanTimestampForToday } from "@shared/kernel/japan-time";
+
 import { deliveredCheckInSlots, type ProactiveCheckInState } from "./proactive-check-in-state";
+import { isWithinQuietHours } from "./quiet-hours";
 
 export interface DueCheckInSlotsInput {
   readonly times: readonly string[];

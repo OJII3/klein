@@ -4,7 +4,6 @@ import { test } from "bun:test";
 
 import {
   isAtOrAfterJapanTime,
-  isWithinQuietHours,
   japanDateKey,
   japanTimestampForDateTime,
   japanTimestampForToday,
@@ -32,31 +31,6 @@ test("parses Japan times and rejects invalid values", () => {
   assert.throws(() => parseJapanTime("9:05"), /invalid_time_format/u);
   assert.throws(() => parseJapanTime("24:00"), /invalid_time/u);
   assert.throws(() => parseJapanTime("09:60"), /invalid_time/u);
-});
-
-test("handles quiet hours inside one day at both boundaries", () => {
-  const quietHours = { start: "09:00", end: "17:00" };
-  assert.equal(isWithinQuietHours(quietHours, japanTime(2026, 11, 20, 8, 59)), false);
-  assert.equal(isWithinQuietHours(quietHours, japanTime(2026, 11, 20, 9, 0)), true);
-  assert.equal(isWithinQuietHours(quietHours, japanTime(2026, 11, 20, 12, 0)), true);
-  assert.equal(isWithinQuietHours(quietHours, japanTime(2026, 11, 20, 16, 59)), true);
-  assert.equal(isWithinQuietHours(quietHours, japanTime(2026, 11, 20, 17, 0)), false);
-});
-
-test("handles quiet hours that cross midnight", () => {
-  const quietHours = { start: "23:00", end: "08:00" };
-  assert.equal(isWithinQuietHours(quietHours, japanTime(2026, 11, 20, 22, 59)), false);
-  assert.equal(isWithinQuietHours(quietHours, japanTime(2026, 11, 20, 23, 0)), true);
-  assert.equal(isWithinQuietHours(quietHours, japanTime(2026, 11, 21, 0, 0)), true);
-  assert.equal(isWithinQuietHours(quietHours, japanTime(2026, 11, 21, 7, 59)), true);
-  assert.equal(isWithinQuietHours(quietHours, japanTime(2026, 11, 21, 8, 0)), false);
-  assert.equal(isWithinQuietHours(quietHours, japanTime(2026, 11, 21, 12, 0)), false);
-});
-
-test("treats equal quiet hour bounds as empty instead of all day", () => {
-  const quietHours = { start: "23:00", end: "23:00" };
-  assert.equal(isWithinQuietHours(quietHours, japanTime(2026, 11, 20, 23, 0)), false);
-  assert.equal(isWithinQuietHours(quietHours, japanTime(2026, 11, 20, 12, 0)), false);
 });
 
 test("derives the Japan date key around the UTC day boundary", () => {

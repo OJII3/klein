@@ -1,4 +1,4 @@
-import type { DiscordUser } from "@shared/kernel/discord-message";
+import type { DiscordUser } from "@shared/model/discord/message";
 
 export interface KnownDiscordUser extends DiscordUser {
   readonly firstSeenAt: string;

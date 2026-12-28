@@ -29,8 +29,8 @@ import {
 } from "@agents/core/worker-agent";
 import { sharedBrowserDisplayManager, type BrowserDisplay } from "@runtime/browser/display";
 import { setPiCodingAgentDir } from "@runtime/pi-coding-agent-dir";
-import { parseAccessScope, resolveAccessScopeUserId } from "@shared/kernel/access";
-import { parseDiscordChannelId } from "@shared/kernel/discord-channel-session-key";
+import { parseAccessScope, resolveAccessScopeUserId } from "@shared/model/access";
+import { parseDiscordChannelId } from "@modules/discord";
 import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/io/user-environment";
 import type { WatchToolCatalog } from "@modules/scheduling";
 import {
@@ -76,7 +76,7 @@ import {
   withWatchToolDeclarations,
 } from "./pi-tool-authorization";
 import { PiAgentRuntime, type PiTurnState } from "./pi-runtime-session";
-import type { SessionMode } from "@shared/contracts/session-mode";
+import type { SessionMode } from "@shared/model/session/session-mode";
 
 const HANDOFF_CUSTOM_MESSAGE_TYPE = "klein-context-handoff";
 

@@ -234,6 +234,69 @@
       }
     },
     {
+      "files": ["apps/server/src/shared/kernel/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@app/**",
+                  "@agents/**",
+                  "@runtime/**",
+                  "@application/**",
+                  "@discord/**",
+                  "@webui/**",
+                  "@modules/**",
+                  "@shared/model/**",
+                  "@shared/io/**",
+                  "@klein/**"
+                ],
+                "message": "shared kernel must not import layers, shared model, shared io, or @klein"
+              },
+              {
+                "regex": "^\\.\\./",
+                "message": "shared kernel must import outside its directory via path aliases"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/server/src/shared/model/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "node:*",
+                  "node:*/**",
+                  "@app/**",
+                  "@agents/**",
+                  "@runtime/**",
+                  "@application/**",
+                  "@discord/**",
+                  "@webui/**",
+                  "@modules/**",
+                  "@shared/io/**",
+                  "@klein/**"
+                ],
+                "message": "shared model must not import node, layers, shared io, or @klein"
+              },
+              {
+                "regex": "^\\.\\./",
+                "message": "shared model must import outside its directory via path aliases"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["apps/server/src/modules/**/*.ts"],
       "rules": {
         "no-restricted-imports": [
@@ -289,11 +352,11 @@
               },
               {
                 "regex": "^@modules/",
-                "message": "domain layer must not import modules; use @shared/contracts"
+                "message": "domain layer must not import modules; use @shared/model"
               },
               {
                 "regex": "^\\.\\./\\.\\./",
-                "message": "domain layer must not import outside its module; use @shared/contracts"
+                "message": "domain layer must not import outside its module; use @shared/model"
               }
             ]
           }
@@ -322,11 +385,11 @@
               },
               {
                 "regex": "^@modules/",
-                "message": "ports layer must not import modules; use @shared/contracts"
+                "message": "ports layer must not import modules; use @shared/model"
               },
               {
                 "regex": "^\\.\\./\\.\\./",
-                "message": "ports layer must not import outside its module; use @shared/contracts"
+                "message": "ports layer must not import outside its module; use @shared/model"
               }
             ]
           }
@@ -359,7 +422,7 @@
               },
               {
                 "regex": "^\\.\\./\\.\\./",
-                "message": "application layer must not import outside its module; use public surfaces or @shared/contracts"
+                "message": "application layer must not import outside its module; use public surfaces or @shared/model"
               }
             ]
           }
@@ -391,7 +454,7 @@
               },
               {
                 "regex": "^\\.\\./\\.\\./",
-                "message": "infrastructure layer must not import outside its module; use public surfaces or @shared/contracts"
+                "message": "infrastructure layer must not import outside its module; use public surfaces or @shared/model"
               }
             ]
           }
@@ -428,11 +491,11 @@
                   "!../../ports/**",
                   "!../../application/**"
                 ],
-                "message": "infrastructure layer must not import outside its module; use public surfaces or @shared/contracts"
+                "message": "infrastructure layer must not import outside its module; use public surfaces or @shared/model"
               },
               {
                 "regex": "^\\.\\./\\.\\./\\.\\./",
-                "message": "infrastructure layer must not import outside its module; use public surfaces or @shared/contracts"
+                "message": "infrastructure layer must not import outside its module; use public surfaces or @shared/model"
               }
             ]
           }

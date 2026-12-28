@@ -1,4 +1,4 @@
-import type { AccessScope } from "@shared/kernel/access";
+import type { AccessScope } from "@shared/model/access";
 import type { AgentDefinition } from "./agent-definition";
 import type { AgentRole } from "./agent-role";
 import type { AgentPrompt, AgentRuntime } from "./agent-runtime";

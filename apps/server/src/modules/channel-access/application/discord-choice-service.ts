@@ -9,7 +9,7 @@ import {
   type DiscordChoiceRequest,
   type PendingDiscordChoice,
 } from "@modules/discord";
-import type { DiscordMessage } from "@shared/kernel/discord-message";
+import type { DiscordMessage } from "@shared/model/discord/message";
 
 const MAX_PENDING_CHOICES = 100;
 

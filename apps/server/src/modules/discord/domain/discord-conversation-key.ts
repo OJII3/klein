@@ -1,4 +1,4 @@
-export type DiscordConversationKey = { readonly kind: "discord"; readonly channelId: string };
+import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
 
 export function serializeDiscordConversationKey(key: DiscordConversationKey): string {
   return `discord:${encodeURIComponent(key.channelId)}`;

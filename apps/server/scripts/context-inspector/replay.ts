@@ -14,8 +14,12 @@ import { DiscordAgent } from "@agents/discord/discord-agent";
 import { createDiscordAgentTools } from "@agents/discord/discord-tools";
 import { loadProfile } from "@app/profile";
 import { loadPromptFile } from "@application/conversation/prompt";
-import { DiscordUserDirectory, type DiscordChannelApi } from "@modules/discord";
-import type { DiscordMessage } from "@shared/kernel/discord-message";
+import {
+  DiscordUserDirectory,
+  parseDiscordChannelId,
+  type DiscordChannelApi,
+} from "@modules/discord";
+import type { DiscordMessage } from "@shared/model/discord/message";
 import { FileDiscordUserStore } from "@modules/discord/composition";
 import {
   FileScheduledTaskStore,
@@ -23,7 +27,6 @@ import {
   createWatchFetchTool,
 } from "@modules/scheduling/composition";
 import { MarkdownUserMemoryStore } from "@modules/user-memory/composition";
-import { parseDiscordChannelId } from "@shared/kernel/discord-channel-session-key";
 import {
   createPiAgentFactory,
   createPiModelRuntime,

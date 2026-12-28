@@ -14,7 +14,7 @@ import type { Logger } from "pino";
 
 import type { DiscordAccessPolicy } from "@modules/channel-access";
 import type { DiscordReactionEvent } from "@modules/discord";
-import { parseDiscordChannelId } from "@shared/kernel/discord-channel-session-key";
+import { parseDiscordChannelId } from "@modules/discord";
 import { isRecord, parseJson } from "@shared/kernel/type-guards";
 import { TURN_CONTEXT_CUSTOM_TYPE } from "./pi-turn-context";
 

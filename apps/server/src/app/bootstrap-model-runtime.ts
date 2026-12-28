@@ -21,7 +21,7 @@ import {
   getModelProviderDescriptor,
   type ModelProviderDescriptor,
   type ModelProviderRuntimeAuthTiming,
-} from "@shared/kernel/model-provider-registry";
+} from "@shared/model/llm/model-provider-registry";
 import type { WatchToolCatalog } from "@modules/scheduling";
 import type { SharedMemoryConfig } from "@modules/shared-memory";
 import type { ResolvedInitiativeConfig } from "@modules/initiative";

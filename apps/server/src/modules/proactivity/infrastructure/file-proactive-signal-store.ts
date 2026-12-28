@@ -1,10 +1,10 @@
-import type { AccessScope } from "@shared/kernel/access";
+import type { AccessScope } from "@shared/model/access";
 import { JsonRecordStore } from "@shared/io/json-file-store";
 
 import { describeDeliveryMode } from "../domain/proactive-delivery-mode";
-import type { ProactiveDeliveryMode } from "@shared/contracts/proactive-preferences";
+import type { ProactiveDeliveryMode } from "@shared/model/proactivity/proactive-preferences";
 import { parseProactiveSignal } from "../domain/proactive-signal";
-import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
+import type { ProactiveSignal } from "@shared/model/proactivity/proactive-signal";
 import type {
   ProactiveSignalMutation,
   ProactiveSignalStore,

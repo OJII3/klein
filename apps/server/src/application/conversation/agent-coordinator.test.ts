@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { AgentConversationMessage } from "@agents/core/agent-runtime";
-import type { AgentEvent } from "@shared/contracts/agent-event";
-import type { DiscordMessage } from "@shared/kernel/discord-message";
+import type { AgentEvent } from "@shared/model/agent/agent-event";
+import type { DiscordMessage } from "@shared/model/discord/message";
 import { createDiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import type { ProactiveDigestBatch } from "@modules/proactivity/application/proactive-coordinator";
-import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
+import type { ProactiveSignal } from "@shared/model/proactivity/proactive-signal";
 import type { UserMemory } from "@modules/user-memory/domain/user-memory";
 
 import {

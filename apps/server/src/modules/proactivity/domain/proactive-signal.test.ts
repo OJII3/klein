@@ -11,7 +11,7 @@ import {
   markSignalSurfaced,
   parseProactiveSignal,
 } from "./proactive-signal";
-import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
+import type { ProactiveSignal } from "@shared/model/proactivity/proactive-signal";
 
 const observedAt = "2026-11-20T00:00:00.000Z";
 

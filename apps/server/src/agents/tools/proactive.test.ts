@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { createStubExtensionToolContext } from "../../testing/test-stubs";
 import type { FollowUp } from "@modules/proactivity/domain/follow-up";
-import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
+import type { ProactiveSignal } from "@shared/model/proactivity/proactive-signal";
 import { isRecord } from "@shared/kernel/type-guards";
 
 import type { ProactiveToolOperations } from "@modules/proactivity/ports/proactive-operations";

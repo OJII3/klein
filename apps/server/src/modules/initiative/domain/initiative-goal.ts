@@ -1,4 +1,4 @@
-import { parseAccessScope, type AccessScope } from "@shared/kernel/access";
+import { parseAccessScope, type AccessScope } from "@shared/model/access";
 import { formatJapanTimestamp } from "@shared/kernel/japan-time";
 import { isRecord } from "@shared/kernel/type-guards";
 

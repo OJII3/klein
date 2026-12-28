@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import type { Logger } from "pino";
 
 import { VoiceChatCoordinator } from "@application/voice/voice-chat-coordinator";
-import type { WorkerControl } from "@shared/contracts/worker-control";
+import type { WorkerControl } from "@shared/model/worker/worker-control";
 import { DiscordAgent } from "@agents/discord/discord-agent";
 import { createDiscordAgentTools } from "@agents/discord/discord-tools";
 import { DiscordJsService, type DiscordJsServiceOptions } from "@discord";
@@ -40,7 +40,7 @@ import type { LocationReader } from "@modules/location";
 import type { RouteMapService } from "@modules/map";
 import type { ProactiveToolOperations, ResolvedProactivityConfig } from "@modules/proactivity";
 import type { InitiativeGoalTools } from "@modules/initiative";
-import { parseAccessScope, resolveConversationPrincipal } from "@shared/kernel/access";
+import { parseAccessScope, resolveConversationPrincipal } from "@shared/model/access";
 import type { PiAgentFactory } from "./bootstrap-model-runtime";
 import {
   renderConversationSystemPrompt,

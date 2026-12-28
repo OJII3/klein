@@ -7,17 +7,17 @@ import type {
   AgentRuntime,
   AgentTurnProgress,
 } from "@agents/core/agent-runtime";
-import type { AgentEvent } from "@shared/contracts/agent-event";
+import type { AgentEvent } from "@shared/model/agent/agent-event";
 import type { AgentTurn } from "@agents/core/agent-turn";
-import type { DiscordMessage } from "@shared/kernel/discord-message";
+import type { DiscordMessage } from "@shared/model/discord/message";
 import type {
   WorkerControl,
   WorkerScope,
   WorkerStartInput,
-} from "@shared/contracts/worker-control";
+} from "@shared/model/worker/worker-control";
 import { DiscordOperatingState, type DiscordChannelApi } from "@modules/discord";
 import type { ScheduledTaskStore, WatchCheckRunner } from "@modules/scheduling";
-import { parseAccessScope } from "@shared/kernel/access";
+import { parseAccessScope } from "@shared/model/access";
 import { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import { MemoryInbox } from "@testing/memory-inbox";
 

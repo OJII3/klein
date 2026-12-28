@@ -7,12 +7,12 @@ import type { AgentTurn } from "@agents/core/agent-turn";
 import { DiscordAgent } from "@agents/discord/discord-agent";
 
 import { createDiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
-import type { DiscordMessage } from "@shared/kernel/discord-message";
+import type { DiscordMessage } from "@shared/model/discord/message";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import { parseAccessScope } from "@shared/kernel/access";
+import { parseAccessScope } from "@shared/model/access";
 import { AgentCoordinator } from "./agent-coordinator";
-import type { ChannelSessionStateStore } from "@shared/contracts/channel-session-state";
+import type { ChannelSessionStateStore } from "@shared/model/conversation/channel-session-state";
 import {
   FileChannelSessionStateStore,
   getChannelRotationBucket,

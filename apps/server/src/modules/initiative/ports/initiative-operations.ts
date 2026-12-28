@@ -1,8 +1,8 @@
-import type { DeliveryDecision } from "@shared/contracts/proactive-delivery";
-import type { ProactiveDeliveryMode } from "@shared/contracts/proactive-preferences";
-import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
-import type { WorkerResult } from "@shared/contracts/worker-control";
-import type { AccessScope } from "@shared/kernel/access";
+import type { DeliveryDecision } from "@shared/model/proactivity/proactive-delivery";
+import type { ProactiveDeliveryMode } from "@shared/model/proactivity/proactive-preferences";
+import type { ProactiveSignal } from "@shared/model/proactivity/proactive-signal";
+import type { WorkerResult } from "@shared/model/worker/worker-control";
+import type { AccessScope } from "@shared/model/access";
 
 import type {
   InitiativeGoal,

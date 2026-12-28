@@ -1,7 +1,7 @@
-import type { AccessScope } from "@shared/kernel/access";
+import type { AccessScope } from "@shared/model/access";
 
-import type { ProactiveDeliveryMode } from "@shared/contracts/proactive-preferences";
-import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
+import type { ProactiveDeliveryMode } from "@shared/model/proactivity/proactive-preferences";
+import type { ProactiveSignal } from "@shared/model/proactivity/proactive-signal";
 
 /**
  * Why: Returning `undefined` declines the change. The mutator runs against the

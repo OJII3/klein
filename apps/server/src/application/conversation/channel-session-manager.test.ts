@@ -9,8 +9,8 @@ import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-a
 import type {
   ChannelSessionState,
   ChannelSessionStateStore,
-} from "@shared/contracts/channel-session-state";
-import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
+} from "@shared/model/conversation/channel-session-state";
+import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
 import { getChannelRotationBucket } from "./channel-session-state-store";
 import { ChannelSessionManager } from "./channel-session-manager";
 

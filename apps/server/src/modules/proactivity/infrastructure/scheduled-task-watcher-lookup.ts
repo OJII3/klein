@@ -1,4 +1,4 @@
-import type { AccessScope } from "@shared/kernel/access";
+import type { AccessScope } from "@shared/model/access";
 import { formatSchedule, type ScheduledTaskStore } from "@modules/scheduling";
 
 import type {

@@ -1,4 +1,4 @@
-import type { AgentEvent } from "@shared/contracts/agent-event";
+import type { AgentEvent } from "@shared/model/agent/agent-event";
 import type { AgentImage, AgentPrompt } from "@agents/core/agent-runtime";
 import { formatJapanTimestamp } from "@shared/kernel/japan-time";
 

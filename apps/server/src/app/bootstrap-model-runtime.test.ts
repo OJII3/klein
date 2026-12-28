@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { getModelProviderDescriptor } from "@shared/kernel/model-provider-registry";
+import { getModelProviderDescriptor } from "@shared/model/llm/model-provider-registry";
 import { assertRuntimeProviderCredentials } from "./bootstrap-model-runtime";
 
 const PROVIDERS = ["google", "opencode", "opencode-go", "fireworks-nexus", "anthropic"] as const;

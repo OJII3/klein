@@ -3,8 +3,8 @@ import { readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 
-import type { ChannelSessionState } from "@shared/contracts/channel-session-state";
-import { serializeDiscordConversationKey } from "@shared/kernel/discord-conversation-key";
+import type { ChannelSessionState } from "@shared/model/conversation/channel-session-state";
+import { serializeDiscordConversationKey } from "@modules/discord";
 import {
   CHANNEL_ROTATION_IDLE_MS,
   FileChannelSessionStateStore,
