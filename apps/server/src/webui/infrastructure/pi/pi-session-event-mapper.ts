@@ -4,9 +4,9 @@ import {
   SURFACE_TEXT_REWRITE_CUSTOM_TYPE,
   TURN_CONTEXT_CUSTOM_TYPE,
   TURN_MARKER_CUSTOM_TYPE,
-} from "@shared/kernel/session-custom-types";
-import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@shared/kernel/worker-result-translation";
-import { parseDiscordChannelId } from "@shared/kernel/discord-channel-session-key";
+} from "@shared/model/session/session-custom-types";
+import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@shared/model/worker/worker-result-translation";
+import { parseDiscordChannelId } from "@modules/discord";
 import { isRecord } from "@shared/kernel/type-guards";
 import type {
   PiViewerEvent,

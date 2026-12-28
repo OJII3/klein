@@ -1,4 +1,4 @@
-import type { AgentEvent } from "@shared/contracts/agent-event";
+import type { AgentEvent } from "@shared/model/agent/agent-event";
 import type { AgentConversationMessage } from "./agent-runtime";
 import type { AgentTurn, AgentTurnContext } from "./agent-turn";
 export interface ConversationAgent {

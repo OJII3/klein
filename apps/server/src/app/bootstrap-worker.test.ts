@@ -16,7 +16,7 @@ import type { AgentTurn } from "@agents/core/agent-turn";
 import { fauxProvider, InMemoryCredentialStore } from "@earendil-works/pi-ai";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { TaskCoordinator } from "@shared/kernel/task-coordinator";
-import type { WorkerStartInput } from "@shared/contracts/worker-control";
+import type { WorkerStartInput } from "@shared/model/worker/worker-control";
 import { createWorkerRuntime } from "./bootstrap-worker";
 import {
   PiStandaloneSessionRunner,

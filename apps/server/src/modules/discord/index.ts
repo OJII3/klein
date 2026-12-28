@@ -13,6 +13,23 @@ export {
   type DiscordChoiceRequest,
   type PendingDiscordChoice,
 } from "./domain/discord-choice";
+export {
+  DISCORD_CHANNEL_SESSION_KEY_PREFIX,
+  parseDiscordChannelId,
+} from "./domain/discord-channel-session-key";
+export {
+  isDiscordConversationKey,
+  isSameDiscordConversationKey,
+  serializeDiscordConversationKey,
+} from "./domain/discord-conversation-key";
+export {
+  formatDiscordChannelHistoryMessage,
+  formatDiscordMessage,
+  formatDiscordReply,
+  formatDiscordUser,
+  isDiscordMessageAddressedToCharacter,
+  resolveDiscordMentions,
+} from "./domain/discord-message-format";
 export { DiscordOperatingState, type DiscordOperatingMode } from "./domain/discord-operating-state";
 export type { DiscordReactionEvent } from "./domain/discord-reaction";
 export { normalizeEscapedNewlines } from "./domain/discord-text";

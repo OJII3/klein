@@ -15,7 +15,7 @@ import type {
   StoredProactivePreferences,
   ProactiveSignalStore,
 } from "@modules/proactivity";
-import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
+import type { ProactiveSignal } from "@shared/model/proactivity/proactive-signal";
 
 const DEFAULT_SIGNAL_LIMIT = 200;
 

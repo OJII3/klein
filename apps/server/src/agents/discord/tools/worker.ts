@@ -3,7 +3,7 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { AgentImageAnalyzer } from "@agents/core/agent-factory";
 import type { DiscordChannelApi } from "@modules/discord";
 import type { ScheduledTaskStore, WatchCheckRunner } from "@modules/scheduling";
-import type { AccessScope } from "@shared/kernel/access";
+import type { AccessScope } from "@shared/model/access";
 import type { CodingBackendLookup } from "@modules/coding";
 import { createCodingSessionTools } from "@agents/tools/coding-session";
 import { createWatchTools } from "@agents/tools/watch";

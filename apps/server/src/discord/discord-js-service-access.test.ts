@@ -14,7 +14,7 @@ import {
   createChatInputInteraction,
 } from "./discord-js-service-test-helpers";
 import { createDiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
-import type { DiscordMessage } from "@shared/kernel/discord-message";
+import type { DiscordMessage } from "@shared/model/discord/message";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
 import type { PendingDiscordAccessRequest } from "@modules/channel-access/ports/discord-access-request-store";
 import { DiscordJsService } from "./discord-js-service";

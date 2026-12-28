@@ -1,4 +1,4 @@
-import { listModelProviderDescriptors } from "@shared/kernel/model-provider-registry";
+import { listModelProviderDescriptors } from "@shared/model/llm/model-provider-registry";
 import type { ConfiguredModel } from "./model-configuration";
 
 export interface EnvironmentCredentials {

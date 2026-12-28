@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -21,6 +21,19 @@ const ALLOWED_MARKDOWN_PATTERNS = [
 ] as const;
 
 const IGNORED_DIRECTORIES = new Set([".direnv", ".git", ".runtime", "dist", "node_modules"]);
+
+const SHARED_MODEL_OWNERS: Readonly<Record<string, string>> = {
+  agent: "apps/server/src/agents",
+  conversation: "apps/server/src/application/conversation",
+  discord: "apps/server/src/modules/discord",
+  llm: "apps/server/src/runtime/pi",
+  proactivity: "apps/server/src/modules/proactivity",
+  session: "apps/server/src/runtime/pi",
+  skills: "apps/server/src/runtime/pi",
+  worker: "apps/server/src/application/worker",
+};
+
+const SHARED_MODEL_ROOT_FILES = new Set(["access.ts", "access.test.ts"]);
 
 test("keeps the web UI in English", () => {
   const files = [
@@ -150,6 +163,49 @@ test("gives every module a public index without infrastructure exports", () => {
     [
       "Every module directory must expose an index.ts public surface.",
       "A module index.ts must not import or export anything from ./infrastructure/.",
+      ...violations,
+    ].join("\n"),
+  );
+});
+
+test("assigns every shared model context to its owning layer", () => {
+  const modelDirectory = join(repositoryRoot, "apps/server/src/shared/model");
+  const violations: string[] = [];
+  let hasAccess = false;
+  for (const entry of readdirSync(modelDirectory, { withFileTypes: true })) {
+    const path = join(modelDirectory, entry.name);
+    if (!entry.isDirectory()) {
+      if (entry.name === "access.ts") hasAccess = true;
+      if (!SHARED_MODEL_ROOT_FILES.has(entry.name)) {
+        violations.push(
+          `${relative(repositoryRoot, path)}: only access.ts and access.test.ts may live directly under shared/model`,
+        );
+      }
+      continue;
+    }
+    const owner = SHARED_MODEL_OWNERS[entry.name];
+    if (owner === undefined) {
+      violations.push(
+        `${relative(repositoryRoot, path)}: shared model context has no declared owner`,
+      );
+      continue;
+    }
+    if (!existsSync(join(repositoryRoot, owner))) {
+      violations.push(`${relative(repositoryRoot, path)}: owner ${owner} does not exist`);
+    }
+  }
+  if (!hasAccess) {
+    violations.push(
+      `${relative(repositoryRoot, join(modelDirectory, "access.ts"))}: missing access.ts`,
+    );
+  }
+
+  assert.deepEqual(
+    violations,
+    [],
+    [
+      "Every shared/model context directory must have an owner layer that exists,",
+      "and only access.ts and access.test.ts may live directly under shared/model.",
       ...violations,
     ].join("\n"),
   );

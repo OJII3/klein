@@ -2,7 +2,7 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { Logger } from "pino";
 
 import type { AgentImageAnalyzer } from "@agents/core/agent-factory";
-import type { WorkerControl } from "@shared/contracts/worker-control";
+import type { WorkerControl } from "@shared/model/worker/worker-control";
 import type { DiscordChannelApi, DiscordUserResolver } from "@modules/discord";
 import type { ScheduledTaskStore, WatchCheckRunner } from "@modules/scheduling";
 import type { TextToSpeech } from "@modules/voice";
@@ -15,7 +15,7 @@ import {
   PUBLIC_ACCESS_SCOPE,
   resolveConversationPrincipal,
   type AccessScope,
-} from "@shared/kernel/access";
+} from "@shared/model/access";
 import { createReminderTools } from "@agents/tools/reminder";
 import type { ProactiveToolOperations } from "@modules/proactivity";
 import { createProactiveTools } from "@agents/tools/proactive";

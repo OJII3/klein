@@ -2,22 +2,22 @@ import { randomUUID } from "node:crypto";
 import { link, mkdir, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
-import type { AgentEvent, AgentEventContent } from "@shared/contracts/agent-event";
-import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
+import type { AgentEvent, AgentEventContent } from "@shared/model/agent/agent-event";
+import type { ProactiveSignal } from "@shared/model/proactivity/proactive-signal";
 import type {
   DiscordImageAttachment,
   DiscordMessage,
   DiscordReplyReference,
   DiscordUser,
-} from "@shared/kernel/discord-message";
-import { parseAccessScope, type AccessScope } from "@shared/kernel/access";
+} from "@shared/model/discord/message";
+import { parseAccessScope, type AccessScope } from "@shared/model/access";
 import { writeFileAtomic } from "@shared/io/atomic-file";
+import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
 import {
   isDiscordConversationKey,
   isSameDiscordConversationKey,
   serializeDiscordConversationKey,
-  type DiscordConversationKey,
-} from "@shared/kernel/discord-conversation-key";
+} from "@modules/discord";
 import { readJsonRecord } from "@shared/io/record-file";
 import { getErrorCode, isFileNotFound, isRecord } from "@shared/kernel/type-guards";
 

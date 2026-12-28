@@ -13,7 +13,7 @@ import {
   secretEnvironmentVariableName,
   type SecretSummary,
 } from "@modules/secrets";
-import type { AccessScope } from "@shared/kernel/access";
+import type { AccessScope } from "@shared/model/access";
 
 export interface SecretCommandOptions {
   readonly timeoutSeconds?: number;

@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { createDiscordAccessPolicy, type DiscordAccess } from "../domain/discord-access-policy";
 import type { DiscordChannelAccessRequest } from "../domain/discord-access-request";
-import type { DiscordMessage, DiscordReplyReference } from "@shared/kernel/discord-message";
+import type { DiscordMessage, DiscordReplyReference } from "@shared/model/discord/message";
 import type {
   DiscordGatewayMessage,
   DiscordGatewayMessageReader,

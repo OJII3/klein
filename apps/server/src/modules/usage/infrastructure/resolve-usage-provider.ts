@@ -1,5 +1,5 @@
-import type { ModelConfiguration } from "@shared/contracts/model-configuration";
-import { getModelProviderDescriptor } from "@shared/kernel/model-provider-registry";
+import type { ModelConfiguration } from "@shared/model/llm/model-configuration";
+import { getModelProviderDescriptor } from "@shared/model/llm/model-provider-registry";
 import { EstimatedUsageProvider } from "./estimated-usage-provider";
 import { FireworksNexusUsageProvider } from "./fireworks-nexus-usage-provider";
 import { OpenCodeGoUsageProvider } from "./opencode-go-usage-provider";

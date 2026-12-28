@@ -3,7 +3,8 @@ import { Type } from "typebox";
 
 import type { AgentImageAnalyzer } from "@agents/core/agent-factory";
 import { toImageAnalysisFailure, type ImageAnalysisFailure } from "@agents/core/image-analysis";
-import { formatDiscordMessage, type DiscordMessage } from "@shared/kernel/discord-message";
+import type { DiscordMessage } from "@shared/model/discord/message";
+import { formatDiscordMessage } from "@modules/discord";
 import type { DiscordChannelApi } from "@modules/discord";
 
 export type DiscordImageAnalysis = (

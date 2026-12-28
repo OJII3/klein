@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { getErrorCode, isFileNotFound, isRecord, parseJson } from "../kernel/type-guards";
+import { getErrorCode, isFileNotFound, isRecord, parseJson } from "./type-guards";
 
 test("isRecord accepts plain objects and excludes null and arrays", () => {
   assert.equal(isRecord({}), true);

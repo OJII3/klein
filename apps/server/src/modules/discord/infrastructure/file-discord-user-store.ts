@@ -8,7 +8,7 @@ import {
   isValidDiscordUserId,
   isValidDiscordUsername,
   normalizeDiscordUsername,
-} from "@shared/kernel/discord-user";
+} from "@shared/model/discord/user";
 import type { DiscordUserStore, KnownDiscordUser } from "../ports/discord-user-resolver";
 
 interface DiscordUserDocument {

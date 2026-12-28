@@ -10,17 +10,17 @@ import {
   createStubExtensionToolContext,
   createStubTextToSpeech,
 } from "../../testing/test-stubs";
-import type { DiscordMessage } from "@shared/kernel/discord-message";
+import type { DiscordMessage } from "@shared/model/discord/message";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
-import type { WorkerControl } from "@shared/contracts/worker-control";
+import type { WorkerControl } from "@shared/model/worker/worker-control";
 import {
   ownerAccessScope,
   PUBLIC_ACCESS_SCOPE,
   userAccessScope,
   type AccessScope,
-} from "@shared/kernel/access";
+} from "@shared/model/access";
 import type { DiscordUserResolver } from "@modules/discord/ports/discord-user-resolver";
 import type { LocationReader } from "@modules/location/ports/location-store";
 import type { RouteMapService } from "@modules/map/ports/map-sources";
@@ -28,7 +28,7 @@ import type { UserMemoryStore } from "@modules/user-memory/ports/user-memory-sto
 import type { ProactiveToolOperations } from "@modules/proactivity/ports/proactive-operations";
 import type { InitiativeGoalTools } from "@modules/initiative/ports/initiative-operations";
 import { isRecord } from "@shared/kernel/type-guards";
-import type { AgentEvent } from "@shared/contracts/agent-event";
+import type { AgentEvent } from "@shared/model/agent/agent-event";
 import type { AgentFactory, AgentToolContext } from "../core/agent-factory";
 import type { AgentRuntime } from "../core/agent-runtime";
 import type { AgentTool } from "../core/agent-tool";

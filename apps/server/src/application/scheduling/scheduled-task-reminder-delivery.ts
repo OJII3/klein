@@ -1,6 +1,6 @@
 import type { Logger } from "pino";
 
-import type { WorkerControl } from "@shared/contracts/worker-control";
+import type { WorkerControl } from "@shared/model/worker/worker-control";
 import {
   getNextRunAt,
   isRecurringSchedule,

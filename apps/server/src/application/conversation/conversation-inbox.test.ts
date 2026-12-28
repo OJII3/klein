@@ -3,12 +3,10 @@ import { access, mkdir, readFile, readdir, utimes, writeFile } from "node:fs/pro
 import { join } from "node:path";
 import test from "node:test";
 
-import type { AgentEvent } from "@shared/contracts/agent-event";
-import type { DiscordMessage } from "@shared/kernel/discord-message";
-import {
-  serializeDiscordConversationKey,
-  type DiscordConversationKey,
-} from "@shared/kernel/discord-conversation-key";
+import type { AgentEvent } from "@shared/model/agent/agent-event";
+import type { DiscordMessage } from "@shared/model/discord/message";
+import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
+import { serializeDiscordConversationKey } from "@modules/discord";
 import { isRecord, parseJson } from "@shared/kernel/type-guards";
 import { ConversationInbox, type InboxItemStatus, type NewInboxItem } from "./conversation-inbox";
 import { createTempDir } from "../../testing/temp-dir";

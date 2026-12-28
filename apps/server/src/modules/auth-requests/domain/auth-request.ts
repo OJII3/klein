@@ -1,4 +1,4 @@
-import type { AccessScope } from "@shared/kernel/access";
+import type { AccessScope } from "@shared/model/access";
 
 export const AUTH_REQUEST_SERVICE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/u;
 

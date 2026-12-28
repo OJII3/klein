@@ -3,8 +3,8 @@ import test from "node:test";
 
 import { createDiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
 import { DiscordOperatingState } from "@modules/discord/domain/discord-operating-state";
-import type { AgentEvent } from "@shared/contracts/agent-event";
-import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
+import type { AgentEvent } from "@shared/model/agent/agent-event";
+import type { ProactiveSignal } from "@shared/model/proactivity/proactive-signal";
 import type { InitiativeGoalResult } from "@modules/initiative/ports/initiative-operations";
 import type { InitiativeGoal } from "@modules/initiative/domain/initiative-goal";
 

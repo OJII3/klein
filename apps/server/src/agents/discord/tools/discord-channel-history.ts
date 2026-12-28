@@ -3,11 +3,11 @@ import { randomUUID } from "node:crypto";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import {
-  formatDiscordChannelHistoryMessage,
-  type DiscordChannelHistoryMessage,
-  type DiscordChannelHistoryOrder,
-} from "@shared/kernel/discord-message";
+import type {
+  DiscordChannelHistoryMessage,
+  DiscordChannelHistoryOrder,
+} from "@shared/model/discord/message";
+import { formatDiscordChannelHistoryMessage } from "@modules/discord";
 import type { DiscordChannelApi } from "@modules/discord";
 import { isRecord } from "@shared/kernel/type-guards";
 

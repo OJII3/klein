@@ -1,11 +1,11 @@
 import type { Logger } from "pino";
 
-import type { DiscordUser } from "@shared/kernel/discord-message";
+import type { DiscordUser } from "@shared/model/discord/message";
 import {
   isValidDiscordUserId,
   isValidDiscordUsername,
   normalizeDiscordUsername,
-} from "@shared/kernel/discord-user";
+} from "@shared/model/discord/user";
 import type {
   DiscordUserResolver,
   DiscordUserStore,

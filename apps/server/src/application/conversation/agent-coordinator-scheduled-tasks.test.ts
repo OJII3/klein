@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { AgentEvent } from "@shared/contracts/agent-event";
-import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
+import type { AgentEvent } from "@shared/model/agent/agent-event";
+import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
 import {
   createDiscordAccessPolicy,
   type DiscordAccess,

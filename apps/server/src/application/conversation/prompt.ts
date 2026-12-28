@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import { resolveConversationPrincipal, type AccessScope } from "@shared/kernel/access";
+import { resolveConversationPrincipal, type AccessScope } from "@shared/model/access";
 
 export const DEFAULT_SYSTEM_PROMPT_PATH = "config/klein/SOUL.md";
 export const PROACTIVITY_PROMPT_PATH = "config/PROACTIVITY.md";

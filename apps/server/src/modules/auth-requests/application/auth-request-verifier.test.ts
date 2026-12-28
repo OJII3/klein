@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { ShellCommandTimeoutError } from "@shared/kernel/shell-command-error";
+import { ShellCommandTimeoutError } from "@klein/pi-sandboxed-shell";
 
 import type { AuthRequest } from "../domain/auth-request";
 import { createAuthRequestVerifier } from "./auth-request-verifier";

@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 
-import { parseAccessScope, type AccessScope } from "@shared/kernel/access";
+import { parseAccessScope, type AccessScope } from "@shared/model/access";
 import { writeFileAtomic } from "@shared/io/atomic-file";
 import { readJsonRecord } from "@shared/io/record-file";
 import { isRecord } from "@shared/kernel/type-guards";

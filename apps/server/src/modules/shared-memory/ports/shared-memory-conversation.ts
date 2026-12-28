@@ -1,4 +1,4 @@
-import type { DiscordMessage } from "@shared/kernel/discord-message";
+import type { DiscordMessage } from "@shared/model/discord/message";
 
 import type { SharedMemoryLocation } from "../domain/shared-memory";
 import type { MemoryRelevanceImage, MemoryRelevanceMessage } from "./memory-relevance-filter";

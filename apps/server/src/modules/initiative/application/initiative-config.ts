@@ -1,4 +1,4 @@
-import type { ModelConfiguration } from "@shared/contracts/model-configuration";
+import type { ModelConfiguration } from "@shared/model/llm/model-configuration";
 
 const DEFAULT_PLAN_AFTER_IDLE_MINUTES = 30;
 const DEFAULT_PLAN_WITHIN_HOURS = 48;

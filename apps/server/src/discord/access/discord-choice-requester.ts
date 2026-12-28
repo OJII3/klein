@@ -13,7 +13,7 @@ import type {
   DiscordChoiceChannel,
   DiscordChoiceRequest,
 } from "@modules/discord";
-import type { DiscordMessage } from "@shared/kernel/discord-message";
+import type { DiscordMessage } from "@shared/model/discord/message";
 import {
   createEphemeralTextContainerMessage,
   createTextContainer,

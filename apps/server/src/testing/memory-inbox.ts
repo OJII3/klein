@@ -1,8 +1,5 @@
-import {
-  isSameDiscordConversationKey,
-  serializeDiscordConversationKey,
-  type DiscordConversationKey,
-} from "@shared/kernel/discord-conversation-key";
+import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
+import { isSameDiscordConversationKey, serializeDiscordConversationKey } from "@modules/discord";
 import type {
   ConversationInboxStore,
   InboxItem,

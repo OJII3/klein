@@ -1,7 +1,7 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import { isValidDiscordUserId, isValidDiscordUsername } from "@shared/kernel/discord-user";
+import { isValidDiscordUserId, isValidDiscordUsername } from "@shared/model/discord/user";
 import type {
   DiscordUserProfile,
   DiscordChannelApi,

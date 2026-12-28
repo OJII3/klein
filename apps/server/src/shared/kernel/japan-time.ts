@@ -75,19 +75,6 @@ export function japanTimestampForDateTime(date: string, time: string): number {
   return timestamp - JAPAN_TIME_ZONE_OFFSET_MS;
 }
 
-export function isWithinQuietHours(
-  quietHours: { start: string; end: string },
-  now: number,
-): boolean {
-  const start = toMinuteOfDay(parseJapanTime(quietHours.start));
-  const end = toMinuteOfDay(parseJapanTime(quietHours.end));
-  if (start === end) return false;
-
-  const current = getJapanMinuteOfDay(now);
-  if (start < end) return current >= start && current < end;
-  return current >= start || current < end;
-}
-
 export function japanDateKey(now: number): string {
   const parts = japanLocalParts(now);
   return [

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { Logger } from "pino";
 
-import type { AgentEvent } from "@shared/contracts/agent-event";
+import type { AgentEvent } from "@shared/model/agent/agent-event";
 import type { AgentFactory, AgentToolContext } from "@agents/core/agent-factory";
 import type { AgentRuntime } from "@agents/core/agent-runtime";
 import type {
@@ -13,11 +13,11 @@ import type {
   WorkerScope,
   WorkerStartInput,
   WorkerStatus,
-} from "@shared/contracts/worker-control";
-import type { AccessScope } from "@shared/kernel/access";
-import { isSameDiscordConversationKey } from "@shared/kernel/discord-conversation-key";
+} from "@shared/model/worker/worker-control";
+import type { AccessScope } from "@shared/model/access";
+import { isSameDiscordConversationKey } from "@modules/discord";
 import type { WorkerStore } from "./worker-store";
-import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
+import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
 import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import { isTerminalInboxEventError } from "@application/conversation/conversation-inbox";
 

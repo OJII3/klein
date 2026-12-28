@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 
 import type { Logger } from "pino";
 
-import type { AgentEvent } from "@shared/contracts/agent-event";
-import type { WorkerResult } from "@shared/contracts/worker-control";
-import type { WorkerResultTranslation } from "@shared/kernel/worker-result-translation";
+import type { AgentEvent } from "@shared/model/agent/agent-event";
+import type { WorkerResult } from "@shared/model/worker/worker-control";
+import type { WorkerResultTranslation } from "@shared/model/worker/worker-result-translation";
 import type { DiscordAccessPolicy } from "@modules/channel-access";
 import type { DiscordOperatingStatus } from "@application/discord-operating-lifecycle";
 import type { DiscordChannelApi } from "@modules/discord";
@@ -14,9 +14,9 @@ import {
   type ProactiveDeliveryOperations,
   type ProactiveDigestBatch,
 } from "@modules/proactivity";
-import type { AccessScope } from "@shared/kernel/access";
+import type { AccessScope } from "@shared/model/access";
 import { formatJapanLongTimestamp } from "@shared/kernel/japan-time";
-import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
+import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
 import { ScheduledTaskDeliveryCoordinator } from "@application/scheduling/scheduled-task-delivery-coordinator";
 import type { WorkerResultTranslationService } from "./agent-coordinator-translation";
 import type { InboxEventCompletion } from "./conversation-inbox";

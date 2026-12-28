@@ -1,14 +1,14 @@
 import { resizeImage } from "@earendil-works/pi-coding-agent";
 import type { Logger } from "pino";
 
-import {
-  resolveDiscordMentions,
-  type DiscordChannelHistoryMessage,
-  type DiscordImageAttachment,
-  type DiscordMessage,
-  type DiscordReplyReference,
-  type DiscordUser,
-} from "@shared/kernel/discord-message";
+import type {
+  DiscordChannelHistoryMessage,
+  DiscordImageAttachment,
+  DiscordMessage,
+  DiscordReplyReference,
+  DiscordUser,
+} from "@shared/model/discord/message";
+import { resolveDiscordMentions } from "@modules/discord";
 import type {
   DiscordGatewayAttachment,
   DiscordGatewayChannel,

@@ -1,6 +1,6 @@
 import type { Logger } from "pino";
 
-import { ShellCommandTimeoutError } from "@shared/kernel/shell-command-error";
+import { ShellCommandTimeoutError } from "@klein/pi-sandboxed-shell";
 
 import {
   AUTH_VERIFY_TIMEOUT_SECONDS,

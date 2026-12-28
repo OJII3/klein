@@ -1,5 +1,5 @@
 import { japanDateKey } from "@shared/kernel/japan-time";
-import type { ProactivePreferences } from "@shared/contracts/proactive-preferences";
+import type { ProactivePreferences } from "@shared/model/proactivity/proactive-preferences";
 
 import {
   createGoalDedupeKey,

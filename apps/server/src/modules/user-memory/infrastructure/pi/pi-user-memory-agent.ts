@@ -14,7 +14,7 @@ import type { TSchema } from "typebox";
 import type {
   StandaloneAgentFactory,
   StandaloneAgentTool,
-} from "@shared/contracts/standalone-agent";
+} from "@shared/model/agent/standalone-agent";
 import type { UserMemory, UserMemoryMessage } from "../../domain/user-memory";
 import { parseUserMemory, renderUserMemory } from "../../domain/markdown-user-memory-format";
 import type { UserMemoryProcessor } from "../../ports/user-memory-processor";

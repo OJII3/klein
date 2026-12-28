@@ -21,7 +21,7 @@ import pino from "pino";
 import { DiscordAgent } from "@agents/discord/discord-agent";
 import { createDiscordAgentTools } from "@agents/discord/discord-tools";
 import { loadPromptFile } from "@application/conversation/prompt";
-import type { DiscordMessage } from "@shared/kernel/discord-message";
+import type { DiscordMessage } from "@shared/model/discord/message";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import { QuickJsWatchCheckRunner } from "@modules/scheduling/infrastructure/quickjs-watch-check-runner";
 import { isRecord, parseJson } from "@shared/kernel/type-guards";

@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
 
-import type { WorkerInfo, WorkerStartInput } from "@shared/contracts/worker-control";
+import type { WorkerInfo, WorkerStartInput } from "@shared/model/worker/worker-control";
 import { DEFAULT_PROACTIVE_PREFERENCES } from "@modules/proactivity/domain/proactive-preference";
-import type { ProactiveSignal } from "@shared/contracts/proactive-signal";
+import type { ProactiveSignal } from "@shared/model/proactivity/proactive-signal";
 import type { UserMemory } from "@modules/user-memory/domain/user-memory";
 import { renderUserMemoryForContext } from "@modules/user-memory/application/user-memory-context-renderer";
-import type { AccessScope } from "@shared/kernel/access";
+import type { AccessScope } from "@shared/model/access";
 
 import { createTempDir } from "../../../testing/temp-dir";
 import type { InitiativeGoal } from "../domain/initiative-goal";

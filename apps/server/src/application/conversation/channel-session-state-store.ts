@@ -3,16 +3,16 @@ import { resolve } from "node:path";
 
 import { writeFileAtomic } from "@shared/io/atomic-file";
 import { withPathLock } from "@shared/io/path-lock";
+import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
 import {
+  DISCORD_CHANNEL_SESSION_KEY_PREFIX,
   isDiscordConversationKey,
   serializeDiscordConversationKey,
-  type DiscordConversationKey,
-} from "@shared/kernel/discord-conversation-key";
+} from "@modules/discord";
 import type {
   ChannelSessionState,
   ChannelSessionStateStore,
-} from "@shared/contracts/channel-session-state";
-import { DISCORD_CHANNEL_SESSION_KEY_PREFIX } from "@shared/kernel/discord-channel-session-key";
+} from "@shared/model/conversation/channel-session-state";
 import { japanDateKey, japanLocalParts } from "@shared/kernel/japan-time";
 import { readJsonRecord } from "@shared/io/record-file";
 import { isFileNotFound, isRecord } from "@shared/kernel/type-guards";

@@ -1,7 +1,7 @@
 import type { Logger } from "pino";
 
-import type { AgentEvent } from "@shared/contracts/agent-event";
-import type { WorkerControl, WorkerResult } from "@shared/contracts/worker-control";
+import type { AgentEvent } from "@shared/model/agent/agent-event";
+import type { WorkerControl, WorkerResult } from "@shared/model/worker/worker-control";
 import type { WorkerResultTranslator } from "@agents/core/worker-result-translator";
 import type { DiscordConversationAgent } from "@agents/discord/discord-agent";
 import type {
@@ -10,7 +10,7 @@ import type {
   DiscordDmAccessRequest,
   DiscordChannelRuleStore,
 } from "@modules/channel-access";
-import type { DiscordMessage } from "@shared/kernel/discord-message";
+import type { DiscordMessage } from "@shared/model/discord/message";
 import type { DiscordOperatingStatus } from "@application/discord-operating-lifecycle";
 import type { DiscordUserDirectory, DiscordChannelApi } from "@modules/discord";
 import type { SharedMemoryConversation } from "@modules/shared-memory";
@@ -18,10 +18,10 @@ import type { InitiativeWorkerResultHandler } from "@modules/initiative";
 import type { ProactiveDeliveryOperations } from "@modules/proactivity";
 import type { UserMemoryObserver, UserMemoryStore } from "@modules/user-memory";
 import type { ScheduledTaskStore, WatchCheckRunner } from "@modules/scheduling";
-import { parseAccessScope, PUBLIC_ACCESS_SCOPE, type AccessScope } from "@shared/kernel/access";
+import { parseAccessScope, PUBLIC_ACCESS_SCOPE, type AccessScope } from "@shared/model/access";
 import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
-import type { ChannelSessionStateStore } from "@shared/contracts/channel-session-state";
-import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
+import type { ChannelSessionStateStore } from "@shared/model/conversation/channel-session-state";
+import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
 import { ChannelSessionManager } from "./channel-session-manager";
 import {
   MAX_INBOX_ATTEMPTS,

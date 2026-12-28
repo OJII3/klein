@@ -1,4 +1,4 @@
-import type { ModelConfiguration } from "@shared/contracts/model-configuration";
+import type { ModelConfiguration } from "@shared/model/llm/model-configuration";
 
 const DEFAULT_VOICE_CHAT_LANGUAGE = "ja";
 

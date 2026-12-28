@@ -1,7 +1,7 @@
 import type { Logger } from "pino";
 
-import type { AgentEvent } from "@shared/contracts/agent-event";
-import type { WorkerControl } from "@shared/contracts/worker-control";
+import type { AgentEvent } from "@shared/model/agent/agent-event";
+import type { WorkerControl } from "@shared/model/worker/worker-control";
 import type { DiscordAccessPolicy } from "@modules/channel-access";
 import type { DiscordOperatingStatus } from "@application/discord-operating-lifecycle";
 import type { DiscordChannelApi } from "@modules/discord";
@@ -16,9 +16,9 @@ import {
   scheduledTaskScope,
   type ScheduledTaskStore,
 } from "@modules/scheduling";
-import { PUBLIC_ACCESS_SCOPE, type AccessScope } from "@shared/kernel/access";
+import { PUBLIC_ACCESS_SCOPE, type AccessScope } from "@shared/model/access";
 import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
-import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
+import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
 import { ReminderDelivery } from "./scheduled-task-reminder-delivery";
 import { taskKey } from "./scheduled-task-delivery-helpers";
 import { WatchDelivery } from "./scheduled-task-watch-delivery";

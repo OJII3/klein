@@ -7,7 +7,7 @@ import { createStubExtensionToolContext } from "../../../testing/test-stubs";
 import type {
   DiscordChannelHistoryMessage,
   DiscordChannelHistoryPageRequest,
-} from "@shared/kernel/discord-message";
+} from "@shared/model/discord/message";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import { isRecord } from "@shared/kernel/type-guards";
 import {

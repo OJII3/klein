@@ -1,4 +1,4 @@
-import type { DiscordMessage } from "@shared/kernel/discord-message";
+import type { DiscordMessage } from "@shared/model/discord/message";
 import type { DiscordReactionEvent } from "../domain/discord-reaction";
 
 export type DiscordMessageHandler = (message: DiscordMessage) => Promise<void>;

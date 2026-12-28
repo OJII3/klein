@@ -9,7 +9,7 @@ import {
   AUTH_REQUEST_URL_MAX_LENGTH,
   AUTH_REQUEST_VERIFY_MAX_LENGTH,
 } from "@modules/auth-requests";
-import type { AccessScope } from "@shared/kernel/access";
+import type { AccessScope } from "@shared/model/access";
 
 export interface AuthRequestToolDependencies {
   readonly requests: AuthRequestIntake;

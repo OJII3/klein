@@ -1,6 +1,6 @@
 import { Type } from "typebox";
 
-import { parseAccessScope } from "@shared/kernel/access";
+import { parseAccessScope } from "@shared/model/access";
 import { JsonFileStore } from "@shared/io/json-file-store";
 
 import {

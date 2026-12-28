@@ -8,8 +8,8 @@ import {
 } from "@earendil-works/pi-coding-agent";
 
 import type { AgentRole } from "@agents/core/agent-role";
-import { CONVERSATION_TURN_PROTOCOL_CUSTOM_TYPE } from "@shared/kernel/session-custom-types";
-import type { SessionMode } from "@shared/contracts/session-mode";
+import { CONVERSATION_TURN_PROTOCOL_CUSTOM_TYPE } from "@shared/model/session/session-custom-types";
+import type { SessionMode } from "@shared/model/session/session-mode";
 import { isRecord } from "@shared/kernel/type-guards";
 
 const WORKER_CONTEXT_CUSTOM_TYPE = "klein-worker-inherited-context";

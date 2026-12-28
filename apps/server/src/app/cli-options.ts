@@ -1,4 +1,4 @@
-import type { SessionMode } from "@shared/contracts/session-mode";
+import type { SessionMode } from "@shared/model/session/session-mode";
 
 export interface CliOptions {
   readonly sessionMode: SessionMode;

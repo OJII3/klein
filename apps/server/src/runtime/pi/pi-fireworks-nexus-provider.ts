@@ -16,7 +16,7 @@ import { getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
 import {
   FIREWORKS_NEXUS_ENVIRONMENT_VARIABLES,
   FIREWORKS_NEXUS_PROVIDER_ID,
-} from "@shared/kernel/model-provider-registry";
+} from "@shared/model/llm/model-provider-registry";
 import { isRecord } from "@shared/kernel/type-guards";
 
 export { FIREWORKS_NEXUS_PROVIDER_ID };

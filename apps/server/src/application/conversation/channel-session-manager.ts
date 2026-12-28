@@ -8,15 +8,13 @@ import {
   parseAccessScope,
   PUBLIC_ACCESS_SCOPE,
   resolveConversationPrincipal,
-} from "@shared/kernel/access";
+} from "@shared/model/access";
 import type {
   ChannelSessionState,
   ChannelSessionStateStore,
-} from "@shared/contracts/channel-session-state";
-import {
-  serializeDiscordConversationKey,
-  type DiscordConversationKey,
-} from "@shared/kernel/discord-conversation-key";
+} from "@shared/model/conversation/channel-session-state";
+import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
+import { serializeDiscordConversationKey } from "@modules/discord";
 import {
   CHANNEL_ROTATION_IDLE_MS,
   createDiscordConversationSessionKey,

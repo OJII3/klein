@@ -1,4 +1,4 @@
-import type { ModelConfiguration } from "@shared/contracts/model-configuration";
+import type { ModelConfiguration } from "@shared/model/llm/model-configuration";
 
 const DEFAULT_SHARED_MEMORY_DIRECTORY = ".runtime/memory";
 const DEFAULT_SHARED_MEMORY_IDLE_SECONDS = 180;

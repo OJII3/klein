@@ -1,5 +1,5 @@
-import type { ProactivePreferences } from "@shared/contracts/proactive-preferences";
-import type { AccessScope } from "@shared/kernel/access";
+import type { ProactivePreferences } from "@shared/model/proactivity/proactive-preferences";
+import type { AccessScope } from "@shared/model/access";
 
 import type { InitiativeGoal, InitiativeGoalProposal } from "../domain/initiative-goal";
 import type { ConversationTranscriptMessage } from "./conversation-transcript-reader";

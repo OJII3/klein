@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import pino from "pino";
 
-import type { WorkerScope, WorkerStartInput } from "@shared/contracts/worker-control";
-import type { AccessScope } from "@shared/kernel/access";
+import type { WorkerScope, WorkerStartInput } from "@shared/model/worker/worker-control";
+import type { AccessScope } from "@shared/model/access";
 import type {
   AgentCreationOptions,
   AgentFactory,

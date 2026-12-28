@@ -2,7 +2,7 @@ import type {
   ProactivePreferences,
   ProactiveTopicMode,
   ProactiveTopicPreference,
-} from "@shared/contracts/proactive-preferences";
+} from "@shared/model/proactivity/proactive-preferences";
 
 export const DEFAULT_PROACTIVE_PREFERENCES: ProactivePreferences = {
   delivery: {},

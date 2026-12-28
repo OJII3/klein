@@ -5,7 +5,7 @@ import type {
   DiscordMessageHandler,
   DiscordReactionHandler,
 } from "@modules/discord";
-import type { DiscordMessage } from "@shared/kernel/discord-message";
+import type { DiscordMessage } from "@shared/model/discord/message";
 import {
   APPLICATION_SHUTDOWN_STEPS,
   APPLICATION_STARTUP_STEPS,

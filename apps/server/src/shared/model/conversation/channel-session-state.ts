@@ -1,4 +1,4 @@
-import type { DiscordConversationKey } from "@shared/kernel/discord-conversation-key";
+import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
 
 export interface ChannelSessionState {
   readonly conversationKey: DiscordConversationKey;
