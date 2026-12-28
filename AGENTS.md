@@ -32,7 +32,7 @@ Every LLM-facing surface — system prompts (`SOUL.md`, `PROACTIVITY.md`, worker
 - `shared/kernel/` — pure technical primitives with no Klein domain vocabulary. `shared/model/` — the cross-context shared language (types and pure functions), placed under the owning context, with only cross-cutting concepts directly at the root. `shared/io/` — filesystem persistence primitives.
 - `modules/<name>/` — a bounded context with `domain/`, `ports/`, `application/`, `infrastructure/`.
   - `index.ts` is the module's public surface: domain, ports, and application; it must not export `infrastructure/`. `composition.ts` exposes concrete adapters for the composition root only.
-  - Domain and ports do not import other modules; they share cross-context language through `@shared/model`. Application and infrastructure import another module only through `@modules/<name>`. Within a module, domain does not import ports, application, or infrastructure; ports do not import application or infrastructure; application does not import infrastructure.
+  - Domain and ports do not import other modules; application and infrastructure import another module only through `@modules/<name>`. Within a module, domain does not import ports, application, or infrastructure; ports do not import application or infrastructure; application does not import infrastructure.
 - `agents/` — LLM-facing roles and tools. Imports module public surfaces and `shared/`.
 - `runtime/` — Pi runtime adapter. Imports `agents/`, module public surfaces, and `shared/`.
 - `application/` — cross-module use cases. Imports `agents/`, module public surfaces, and `shared/`; not `app/`, `runtime/`, or integration layers.

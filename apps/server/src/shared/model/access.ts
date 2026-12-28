@@ -43,10 +43,6 @@ export function isOwnerScopeWithoutFeatures(
   return accessScope?.startsWith("owner:") === true && !ownerFeaturesAllowed;
 }
 
-/**
- * Security: Owner-scoped work without owner features must not act as the owner, so
- * capabilities derived from a scope also require ownerFeaturesAllowed for owner scopes.
- */
 export function resolveAccessScopeUserId(
   scope: AccessScope | undefined,
   ownerFeaturesAllowed: boolean,
