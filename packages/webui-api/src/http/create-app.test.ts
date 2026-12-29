@@ -13,7 +13,7 @@ test("returns a unified error body for validation and not-found failures", async
   const invalidBody = assertRecord(await invalid.json());
   assert.equal(invalidBody.status, 422);
   assert.equal(invalidBody.code, "validation_failed");
-  assert.match(String(invalidBody.message), /greater or equal/u);
+  assert.match(String(invalidBody.message), /must be >= 1/u);
 
   const fractional = await app.handle(new Request("http://localhost/api/tools?days=7.5"));
   assert.equal(fractional.status, 422);
@@ -50,6 +50,26 @@ test("maps typed bad-request errors from readers to 400 without string matching"
     code: "bad_request",
     message: "Invalid log cursor",
   });
+});
+
+test("maps malformed JSON bodies to a 400 with security headers", async () => {
+  const app = createWebUiApp(createStubWebUiDependencies());
+
+  const response = await app.handle(
+    new Request("http://localhost/api/location/fixes", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost" },
+      body: "{bad",
+    }),
+  );
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), {
+    status: 400,
+    code: "invalid_body",
+    message: "Invalid request body",
+  });
+  assert.equal(response.headers.get("x-frame-options"), "DENY");
+  assert.equal(response.headers.get("cache-control"), "no-store");
 });
 
 test("hides unknown reader failures behind a 500 error body", async () => {
@@ -182,6 +202,48 @@ test("returns location trail oldest first and empty when location is disabled", 
   assert.deepEqual(await trail.json(), created);
 });
 
+test("returns 405 when location sharing is disabled", async () => {
+  const app = createWebUiApp(createStubWebUiDependencies({ location: undefined }));
+
+  const response = await app.handle(
+    new Request("http://localhost/api/location/fixes", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost" },
+      body: JSON.stringify({ latitude: 35.1, longitude: 139.1 }),
+    }),
+  );
+  assert.equal(response.status, 405);
+  assert.deepEqual(await response.json(), {
+    status: 405,
+    code: "method_not_allowed",
+    message: "Location sharing is disabled",
+  });
+});
+
+test("returns 405 when user memory editing is disabled", async () => {
+  const app = createWebUiApp(
+    createStubWebUiDependencies({
+      userMemory: {
+        list: async () => [],
+        read: async () => undefined,
+      },
+    }),
+  );
+
+  const response = await app.handle(
+    new Request("http://localhost/api/memory/user/123", {
+      method: "DELETE",
+      headers: { origin: "http://localhost" },
+    }),
+  );
+  assert.equal(response.status, 405);
+  assert.deepEqual(await response.json(), {
+    status: 405,
+    code: "method_not_allowed",
+    message: "User memory editing is disabled",
+  });
+});
+
 test("rejects /api requests when the authorizer denies access", async () => {
   const app = createWebUiApp(createStubWebUiDependencies(), {
     authorizeRequest: async () => false,
@@ -302,6 +364,7 @@ test("adds security headers to successful and rejected responses", async () => {
     assert.equal(response.headers.get("x-frame-options"), "DENY");
     assert.equal(response.headers.get("x-content-type-options"), "nosniff");
     assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(response.headers.get("cache-control"), "no-store");
   }
 });
 

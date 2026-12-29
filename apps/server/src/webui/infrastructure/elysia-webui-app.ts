@@ -60,8 +60,7 @@ export async function createWebUiServerApp(options: WebUiServerOptions) {
   return createWebUiApp(options, {
     authorizeRequest: options.authorizeRequest,
     allowedHosts: options.allowedHosts,
-  })
-    .onAfterHandle(({ request, set }) => {
+    afterHandle: ({ request, set }) => {
       const { pathname } = new URL(request.url);
       /**
        * External: Vite fingerprints everything under /assets, so those are immutable.
@@ -76,13 +75,14 @@ export async function createWebUiServerApp(options: WebUiServerOptions) {
             event: "webui_request",
             method: request.method,
             path: pathname,
-            status: set.status,
+            status: set.status ?? 200,
             userAgent: request.headers.get("user-agent"),
           },
           "Web UI request",
         );
       }
-    })
+    },
+  })
     .get("/", serveIndex)
     .get("/*", async ({ request, set }) => {
       const { pathname } = new URL(request.url);

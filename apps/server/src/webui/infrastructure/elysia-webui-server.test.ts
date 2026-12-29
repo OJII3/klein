@@ -60,4 +60,8 @@ test("serves client-side routes without enumerating views on the server", async 
 
   const missingAsset = await app.handle(new Request("http://localhost/assets/nope.js"));
   assert.equal(missingAsset.status, 404);
+
+  const health = await app.handle(new Request("http://localhost/api/health"));
+  assert.equal(health.status, 200);
+  assert.equal(health.headers.get("cache-control"), "no-store");
 });

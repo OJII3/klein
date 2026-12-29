@@ -1,4 +1,5 @@
-import { t, type Static } from "elysia";
+import { t } from "elysia";
+import type { Static, StaticDecode } from "typebox";
 
 export const WebUiErrorCodeSchema = t.Union([
   t.Literal("bad_request"),
@@ -19,6 +20,16 @@ export const ErrorResponseSchema = t.Object({
 });
 export type ErrorResponse = Static<typeof ErrorResponseSchema>;
 
+export const WebUiErrorResponseMap = {
+  400: ErrorResponseSchema,
+  401: ErrorResponseSchema,
+  403: ErrorResponseSchema,
+  404: ErrorResponseSchema,
+  405: ErrorResponseSchema,
+  422: ErrorResponseSchema,
+  500: ErrorResponseSchema,
+} satisfies Record<number, typeof ErrorResponseSchema>;
+
 export const LogsQuerySchema = t.Object({
   limit: t.Optional(t.Numeric({ minimum: 1, maximum: 200 })),
   cursor: t.Optional(t.String({ minLength: 1, maxLength: 4096 })),
@@ -33,7 +44,7 @@ export const LogsQuerySchema = t.Object({
   channelId: t.Optional(t.String({ minLength: 1, maxLength: 32 })),
   event: t.Optional(t.String({ minLength: 1, maxLength: 100 })),
 });
-export type ViewerLogQuery = Static<typeof LogsQuerySchema>;
+export type ViewerLogQuery = StaticDecode<typeof LogsQuerySchema>;
 
 export const SessionParamsSchema = t.Object({
   sessionId: t.String({ minLength: 1, maxLength: 100 }),
@@ -43,7 +54,7 @@ export const SessionQuerySchema = t.Object({
   limit: t.Optional(t.Numeric({ minimum: 1, maximum: 200 })),
   cursor: t.Optional(t.String({ minLength: 1, maxLength: 4096 })),
 });
-export type ViewerSessionQuery = Static<typeof SessionQuerySchema>;
+export type ViewerSessionQuery = StaticDecode<typeof SessionQuerySchema>;
 
 export const ToolUsageScopeSchema = t.Union([
   t.Literal("conversation"),
@@ -59,7 +70,7 @@ export const ToolUsageQuerySchema = t.Object({
   tzOffsetMinutes: t.Optional(t.Numeric({ minimum: -720, maximum: 840 })),
   scope: t.Optional(ToolUsageScopeSchema),
 });
-export type ToolUsageQuery = Static<typeof ToolUsageQuerySchema>;
+export type ToolUsageQuery = StaticDecode<typeof ToolUsageQuerySchema>;
 
 export const SkillParamsSchema = t.Object({
   name: t.String({ minLength: 1, maxLength: 200 }),

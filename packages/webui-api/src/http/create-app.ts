@@ -1,7 +1,12 @@
-import { Elysia } from "elysia";
+import { Elysia, NotFound, ParseError, ValidationError } from "elysia";
 
 import type { WebUiAppOptions, WebUiDependencies } from "../dependencies";
-import { WebUiForbiddenError, WebUiHttpError, WebUiUnauthorizedError } from "./errors";
+import {
+  WebUiForbiddenError,
+  WebUiHttpError,
+  WebUiUnauthorizedError,
+  webUiErrorResponse,
+} from "./errors";
 import type { ErrorResponse } from "./schemas";
 import { createDiscoveryRoutes } from "./routes/discovery";
 import { createHealthRoutes } from "./routes/health";
@@ -20,7 +25,8 @@ const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 /**
  * Security: The Web UI ships an inline bootstrap script and loads Google Fonts,
  * so the policy allows those exact sources while forbidding embedding and
- * cross-site connections.
+ * cross-site connections. Responses default to no-store so private UI data and
+ * errors are not cached; the server hook overrides immutable for hashed assets.
  */
 const SECURITY_HEADERS = {
   "content-security-policy": [
@@ -39,6 +45,7 @@ const SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
   "permissions-policy": "camera=(), microphone=(), geolocation=(self)",
+  "cache-control": "no-store",
 } as const;
 
 export function createWebUiApp(dependencies: WebUiDependencies, options: WebUiAppOptions = {}) {
@@ -58,26 +65,27 @@ export function createWebUiApp(dependencies: WebUiDependencies, options: WebUiAp
         assertSameOrigin(request, url, allowedHosts);
       }
     })
-    .onAfterHandle(({ set }) => {
+    .onAfterHandle(({ request, set }) => {
       Object.assign(set.headers, SECURITY_HEADERS);
+      options.afterHandle?.({ request, set });
     })
-    .onError(({ code, error, request, set }): ErrorResponse => {
+    .onError(({ error, request, set }): ErrorResponse => {
       Object.assign(set.headers, SECURITY_HEADERS);
       if (error instanceof WebUiHttpError) {
         set.status = error.status;
-        return { status: error.status, code: error.code, message: error.message };
+        return webUiErrorResponse(error.status, error.code, error.message);
       }
-      if (code === "VALIDATION" && !isResponseValidationError(error)) {
+      if (error instanceof ValidationError && error.status === 422) {
         set.status = 422;
-        return { status: 422, code: "validation_failed", message: validationMessage(error) };
+        return webUiErrorResponse(422, "validation_failed", error.message);
       }
-      if (code === "PARSE") {
+      if (error instanceof ParseError) {
         set.status = 400;
-        return { status: 400, code: "invalid_body", message: "Invalid request body" };
+        return webUiErrorResponse(400, "invalid_body", "Invalid request body");
       }
-      if (code === "NOT_FOUND") {
+      if (error instanceof NotFound) {
         set.status = 404;
-        return { status: 404, code: "not_found", message: "Not found" };
+        return webUiErrorResponse(404, "not_found", "Not found");
       }
       dependencies.logger?.error(
         {
@@ -89,7 +97,7 @@ export function createWebUiApp(dependencies: WebUiDependencies, options: WebUiAp
         "Web UI request failed",
       );
       set.status = 500;
-      return { status: 500, code: "internal_error", message: "Internal server error" };
+      return webUiErrorResponse(500, "internal_error", "Internal server error");
     })
     .use(createHealthRoutes(dependencies))
     .use(createDiscoveryRoutes(dependencies))
@@ -100,41 +108,6 @@ export function createWebUiApp(dependencies: WebUiDependencies, options: WebUiAp
     .use(createLogRoutes(dependencies))
     .use(createSessionRoutes(dependencies))
     .use(createMemoryRoutes(dependencies));
-}
-
-function isResponseValidationError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "type" in error &&
-    (error as { type?: unknown }).type === "response"
-  );
-}
-
-function validationMessage(error: unknown): string {
-  if (typeof error !== "object" || error === null) return "Validation failed";
-  const candidate =
-    "summary" in error && typeof error.summary === "string"
-      ? error.summary
-      : "message" in error && typeof error.message === "string"
-        ? error.message
-        : undefined;
-  if (!candidate) return "Validation failed";
-  try {
-    const parsed: unknown = JSON.parse(candidate);
-    if (
-      typeof parsed === "object" &&
-      parsed !== null &&
-      "summary" in parsed &&
-      typeof parsed.summary === "string" &&
-      parsed.summary.length > 0
-    ) {
-      return parsed.summary;
-    }
-  } catch {
-    return candidate;
-  }
-  return "Validation failed";
 }
 
 function requestPath(request: Request): string {
