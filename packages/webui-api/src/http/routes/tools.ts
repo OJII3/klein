@@ -1,39 +1,48 @@
 import { Elysia } from "elysia";
 
 import type { ToolUsageReader } from "../../ports";
-import { WebUiValidationError } from "../errors";
-import { ErrorResponseSchema, ToolUsageQuerySchema, ToolUsageReportSchema } from "../schemas";
+import { webUiErrorResponse } from "../errors";
+import { ToolUsageQuerySchema, ToolUsageReportSchema, WebUiErrorResponseMap } from "../schemas";
 
 export function createToolRoutes(dependencies: { readonly toolUsage: ToolUsageReader }) {
   return new Elysia({ name: "klein-webui-tools", prefix: "/api" }).get(
     "/tools",
-    async ({ query }) =>
-      dependencies.toolUsage.read({
-        days: requireInteger(query.days, "days", 1, 365),
-        scope: query.scope,
-        tzOffsetMinutes: requireInteger(query.tzOffsetMinutes, "tzOffsetMinutes", -720, 840),
-      }),
     {
       query: ToolUsageQuerySchema,
-      response: {
-        200: ToolUsageReportSchema,
-        400: ErrorResponseSchema,
-        401: ErrorResponseSchema,
-        422: ErrorResponseSchema,
-      },
+      response: { 200: ToolUsageReportSchema, ...WebUiErrorResponseMap },
+    },
+    async ({ query, status }) => {
+      const daysError = integerValidationMessage(query.days, "days", 1, 365);
+      if (daysError) {
+        return status(422, webUiErrorResponse(422, "validation_failed", daysError));
+      }
+      const tzOffsetMinutesError = integerValidationMessage(
+        query.tzOffsetMinutes,
+        "tzOffsetMinutes",
+        -720,
+        840,
+      );
+      if (tzOffsetMinutesError) {
+        return status(422, webUiErrorResponse(422, "validation_failed", tzOffsetMinutesError));
+      }
+      return dependencies.toolUsage.read({
+        days: query.days,
+        scope: query.scope,
+        tzOffsetMinutes: query.tzOffsetMinutes,
+      });
     },
   );
 }
 
-function requireInteger(
+function integerValidationMessage(
   value: number | undefined,
   name: string,
   min: number,
   max: number,
-): number | undefined {
+): string | undefined {
   if (value === undefined) return undefined;
   if (!Number.isInteger(value) || value < min || value > max) {
-    throw new WebUiValidationError(`${name} must be an integer between ${min} and ${max}`);
+    return `${name} must be an integer between ${min} and ${max}`;
   }
-  return value;
+  return undefined;
 }

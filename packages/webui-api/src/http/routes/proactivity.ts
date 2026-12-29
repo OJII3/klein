@@ -1,13 +1,14 @@
 import { Elysia } from "elysia";
 
 import type { ProactivityReader } from "../../ports";
-import { ErrorResponseSchema, ProactivityReportSchema } from "../schemas";
+import { ProactivityReportSchema, WebUiErrorResponseMap } from "../schemas";
 
 export function createProactivityRoutes(dependencies: {
   readonly proactivity?: ProactivityReader;
 }) {
   return new Elysia({ name: "klein-webui-proactivity", prefix: "/api" }).get(
     "/proactivity",
+    { response: { 200: ProactivityReportSchema, ...WebUiErrorResponseMap } },
     async () => {
       if (!dependencies.proactivity) {
         return {
@@ -21,6 +22,5 @@ export function createProactivityRoutes(dependencies: {
       }
       return { enabled: true, ...(await dependencies.proactivity.read()) };
     },
-    { response: { 200: ProactivityReportSchema, 401: ErrorResponseSchema } },
   );
 }

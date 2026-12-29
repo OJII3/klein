@@ -9,7 +9,7 @@
     "typecheck": "bun check"
   },
   "dependencies": {
-    "@elysia/eden": "^1.4.10",
+    "@elysia/eden": "2.0.0-rc.2",
     "@klein/webui-api": "workspace:*",
     "leaflet": "^1.9.4",
     "preact": "^11.3.0"

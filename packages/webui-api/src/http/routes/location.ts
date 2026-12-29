@@ -1,53 +1,49 @@
 import { Elysia } from "elysia";
 
 import type { LocationStore } from "../../ports";
-import { WebUiMethodNotAllowedError } from "../errors";
+import { webUiErrorResponse } from "../errors";
 import {
-  ErrorResponseSchema,
   LatestLocationResponseSchema,
   LocationFixInputSchema,
   LocationFixSchema,
   LocationTrailResponseSchema,
+  WebUiErrorResponseMap,
 } from "../schemas";
 
 export function createLocationRoutes(dependencies: { readonly location?: LocationStore }) {
   return new Elysia({ name: "klein-webui-location", prefix: "/api" })
     .get(
       "/location/latest",
+      { response: { 200: LatestLocationResponseSchema, ...WebUiErrorResponseMap } },
       async () =>
         new Response(
           JSON.stringify(dependencies.location ? await dependencies.location.latest() : null),
           { headers: { "content-type": "application/json" } },
         ),
-      { response: { 200: LatestLocationResponseSchema, 401: ErrorResponseSchema } },
     )
     .get(
       "/location/trail",
+      { response: { 200: LocationTrailResponseSchema, ...WebUiErrorResponseMap } },
       async () =>
         new Response(
           JSON.stringify(dependencies.location ? [...(await dependencies.location.recent())] : []),
           { headers: { "content-type": "application/json" } },
         ),
-      { response: { 200: LocationTrailResponseSchema, 401: ErrorResponseSchema } },
     )
     .post(
       "/location/fixes",
-      async ({ body, set }) => {
-        if (!dependencies.location) {
-          throw new WebUiMethodNotAllowedError("Location sharing is disabled");
-        }
-        set.status = 201;
-        return dependencies.location.record(body);
-      },
       {
         body: LocationFixInputSchema,
-        response: {
-          201: LocationFixSchema,
-          400: ErrorResponseSchema,
-          401: ErrorResponseSchema,
-          405: ErrorResponseSchema,
-          422: ErrorResponseSchema,
-        },
+        response: { 201: LocationFixSchema, ...WebUiErrorResponseMap },
+      },
+      async ({ body, status }) => {
+        if (!dependencies.location) {
+          return status(
+            405,
+            webUiErrorResponse(405, "method_not_allowed", "Location sharing is disabled"),
+          );
+        }
+        return status(201, await dependencies.location.record(body));
       },
     );
 }

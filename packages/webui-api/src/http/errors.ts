@@ -1,4 +1,12 @@
-import type { WebUiErrorCode } from "./schemas";
+import type { ErrorResponse, WebUiErrorCode } from "./schemas";
+
+export function webUiErrorResponse(
+  status: ErrorResponse["status"],
+  code: WebUiErrorCode,
+  message: string,
+): ErrorResponse {
+  return { status, code, message };
+}
 
 export class WebUiHttpError extends Error {
   constructor(
@@ -18,12 +26,6 @@ export class WebUiBadRequestError extends WebUiHttpError {
   }
 }
 
-export class WebUiValidationError extends WebUiHttpError {
-  constructor(message: string, options?: ErrorOptions) {
-    super(422, "validation_failed", message, options);
-  }
-}
-
 export class WebUiUnauthorizedError extends WebUiHttpError {
   constructor(message = "Unauthorized") {
     super(401, "unauthorized", message);
@@ -33,17 +35,5 @@ export class WebUiUnauthorizedError extends WebUiHttpError {
 export class WebUiForbiddenError extends WebUiHttpError {
   constructor(message = "Forbidden") {
     super(403, "forbidden", message);
-  }
-}
-
-export class WebUiNotFoundError extends WebUiHttpError {
-  constructor(message: string) {
-    super(404, "not_found", message);
-  }
-}
-
-export class WebUiMethodNotAllowedError extends WebUiHttpError {
-  constructor(message: string) {
-    super(405, "method_not_allowed", message);
   }
 }
