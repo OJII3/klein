@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "bun:test";
 
 import {
+  ProactiveSignalError,
   createSignalDedupeKey,
   formatSignal,
   isSignalExpired,
@@ -54,6 +55,14 @@ test("accepts a linked user scope", () => {
   );
 });
 
+test("reports proactive signal error names and codes", () => {
+  const error = new ProactiveSignalError("invalid_stored_signal", "id");
+  assert.equal(error.name, "ProactiveSignalError");
+  assert.equal(error.code, "invalid_stored_signal");
+  assert.equal(error.detail, "id");
+  assert.equal(error.message, "invalid_stored_signal");
+});
+
 test("falls back to the normalized topic when a stored signal has no title", () => {
   const { title: _title, ...legacy } = signal;
 
@@ -69,8 +78,21 @@ test("rejects malformed signal records", () => {
     /invalid_stored_signal_format/u,
   );
   assert.throws(() => parseProactiveSignal({ ...signal, id: "" }), /invalid_stored_signal/u);
+  assert.throws(() => parseProactiveSignal({ ...signal, channelId: "" }), /invalid_stored_signal/u);
   assert.throws(
     () => parseProactiveSignal({ ...signal, accessScope: "public:1" }),
+    /invalid_stored_signal/u,
+  );
+  assert.throws(
+    () => parseProactiveSignal({ ...signal, accessScope: "owner:abc" }),
+    /invalid_stored_signal/u,
+  );
+  assert.throws(
+    () => parseProactiveSignal({ ...signal, accessScope: "owner:123x" }),
+    /invalid_stored_signal/u,
+  );
+  assert.throws(
+    () => parseProactiveSignal({ ...signal, accessScope: "owner:user:123" }),
     /invalid_stored_signal/u,
   );
   assert.throws(
@@ -85,7 +107,12 @@ test("rejects malformed signal records", () => {
     () => parseProactiveSignal({ ...signal, source: { kind: "watch", ref: "" } }),
     /invalid_stored_signal/u,
   );
+  assert.throws(
+    () => parseProactiveSignal({ ...signal, source: { kind: "watch", ref: 1 } }),
+    /invalid_stored_signal/u,
+  );
   assert.throws(() => parseProactiveSignal({ ...signal, topic: "" }), /invalid_stored_signal/u);
+  assert.throws(() => parseProactiveSignal({ ...signal, summary: "" }), /invalid_stored_signal/u);
   assert.throws(() => parseProactiveSignal({ ...signal, title: "" }), /invalid_stored_signal/u);
   assert.throws(() => parseProactiveSignal({ ...signal, title: 1 }), /invalid_stored_signal/u);
   assert.throws(
@@ -125,6 +152,36 @@ test("rejects malformed signal records", () => {
     () => parseProactiveSignal({ ...signal, delivery: { mode: "attach", messageIds: [] } }),
     /invalid_delivery_message_ids/u,
   );
+  assert.throws(
+    () => parseProactiveSignal({ ...signal, delivery: { mode: "attach", messageIds: [""] } }),
+    /invalid_delivery_message_ids/u,
+  );
+  assert.throws(
+    () =>
+      parseProactiveSignal({
+        ...signal,
+        delivery: { mode: "attach", messageIds: ["message-1", ""] },
+      }),
+    /invalid_delivery_message_ids/u,
+  );
+  assert.throws(
+    () =>
+      parseProactiveSignal({
+        ...signal,
+        delivery: { mode: "attach", messageIds: [{ length: 1 }] },
+      }),
+    /invalid_delivery_message_ids/u,
+  );
+});
+
+test("accepts sources without a ref and preserves its absence", () => {
+  const withoutRef = { ...signal, source: { kind: "memory" } };
+  assert.deepEqual(parseProactiveSignal(withoutRef), withoutRef);
+});
+
+test("drops empty evidence objects", () => {
+  const { evidence: _evidence, ...withoutEvidence } = signal;
+  assert.deepEqual(parseProactiveSignal({ ...withoutEvidence, evidence: {} }), withoutEvidence);
 });
 
 test("builds a stable dedupe key from source, topic, and evidence", () => {
@@ -137,6 +194,10 @@ test("builds a stable dedupe key from source, topic, and evidence", () => {
   const key = createSignalDedupeKey(base);
 
   assert.equal(createSignalDedupeKey({ ...base }), key);
+  assert.equal(
+    key,
+    JSON.stringify(["watch", "watch-1", "ci failure", "https://example.com/ci", "build 42 failed"]),
+  );
   assert.equal(
     createSignalDedupeKey({
       ...base,
@@ -155,8 +216,10 @@ test("builds a stable dedupe key from source, topic, and evidence", () => {
     key,
   );
   assert.notEqual(createSignalDedupeKey({ ...base, evidence: { text: "Build 42 failed" } }), key);
+  const workerKey = createSignalDedupeKey({ sourceKind: "worker", topic: "done" });
+  assert.equal(workerKey, JSON.stringify(["worker", "", "done", "", ""]));
   assert.equal(
-    createSignalDedupeKey({ sourceKind: "worker", topic: "done" }),
+    workerKey,
     createSignalDedupeKey({ sourceKind: "worker", sourceRef: "", topic: "done" }),
   );
 });
@@ -230,5 +293,9 @@ test("formats a signal as one line with title, topic, urgency, and evidence URL"
   assert.equal(
     formatSignal({ ...signal, summary: longSummary, evidence: undefined }),
     `[雨の予報] ${"あ".repeat(240)}… (weather / today)`,
+  );
+  assert.equal(
+    formatSignal({ ...signal, summary: "あ".repeat(240), evidence: undefined }),
+    `[雨の予報] ${"あ".repeat(240)} (weather / today)`,
   );
 });

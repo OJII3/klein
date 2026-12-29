@@ -50,6 +50,13 @@ test("accepts a linked user scope", () => {
   assert.equal(parseFollowUp({ ...followUp, accessScope: "user:456" }).accessScope, "user:456");
 });
 
+test("reports follow-up error names and codes", () => {
+  const error = new FollowUpError("invalid_stored_follow_up");
+  assert.equal(error.name, "FollowUpError");
+  assert.equal(error.code, "invalid_stored_follow_up");
+  assert.equal(error.message, "invalid_stored_follow_up");
+});
+
 test("rejects malformed follow-up records", () => {
   assert.throws(() => parseFollowUp(null), /invalid_stored_follow_up_format/u);
   assert.throws(
@@ -59,6 +66,24 @@ test("rejects malformed follow-up records", () => {
   assert.throws(() => parseFollowUp({ ...followUp, id: "" }), /invalid_stored_follow_up/u);
   assert.throws(
     () => parseFollowUp({ ...followUp, accessScope: "group:1" }),
+    /invalid_stored_follow_up/u,
+  );
+  assert.throws(
+    () => parseFollowUp({ ...followUp, accessScope: "owner:abc" }),
+    /invalid_stored_follow_up/u,
+  );
+  assert.throws(
+    () => parseFollowUp({ ...followUp, accessScope: "owner:123x" }),
+    /invalid_stored_follow_up/u,
+  );
+  assert.throws(
+    () => parseFollowUp({ ...followUp, accessScope: "owner:user:123" }),
+    /invalid_stored_follow_up/u,
+  );
+  assert.throws(() => parseFollowUp({ ...followUp, channelId: "" }), /invalid_stored_follow_up/u);
+  assert.throws(() => parseFollowUp({ ...followUp, subject: "" }), /invalid_stored_follow_up/u);
+  assert.throws(
+    () => parseFollowUp({ ...followUp, cadenceLabel: "" }),
     /invalid_stored_follow_up/u,
   );
   assert.throws(

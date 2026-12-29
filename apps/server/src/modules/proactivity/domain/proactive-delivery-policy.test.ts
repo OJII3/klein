@@ -333,6 +333,27 @@ test("silences muted topics and expired mutes are ignored", () => {
   });
 });
 
+test("applies ISO timestamp mutes until their expiry", () => {
+  const until = "2026-11-20T12:00:00.000Z";
+  const muted: ProactivePreferences = {
+    ...DEFAULT_PROACTIVE_PREFERENCES,
+    topics: [{ topic: "weather", mode: "mute", until }],
+  };
+
+  assert.deepEqual(
+    decide("now", { preferences: muted, now: Date.parse("2026-11-20T11:59:59.999Z") }),
+    { mode: "silent", reason: "topic-muted" },
+  );
+  assert.deepEqual(decide("now", { preferences: muted, now: Date.parse(until) }), {
+    mode: "interrupt",
+    reason: "urgency-now",
+  });
+  assert.deepEqual(
+    decide("now", { preferences: muted, now: Date.parse("2026-11-20T12:00:00.001Z") }),
+    { mode: "interrupt", reason: "urgency-now" },
+  );
+});
+
 test("silences urgent-only topics unless the signal is urgent now", () => {
   const preferences: ProactivePreferences = {
     ...DEFAULT_PROACTIVE_PREFERENCES,

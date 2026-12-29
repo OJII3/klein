@@ -20,6 +20,15 @@ test("handles quiet hours inside one day at both boundaries", () => {
   assert.equal(isWithinQuietHours(quietHours, japanTime(2026, 11, 20, 17, 0)), false);
 });
 
+test("handles quiet hours within the same hour", () => {
+  const quietHours = { start: "09:10", end: "09:20" };
+  assert.equal(isWithinQuietHours(quietHours, japanTime(2026, 11, 20, 9, 9)), false);
+  assert.equal(isWithinQuietHours(quietHours, japanTime(2026, 11, 20, 9, 10)), true);
+  assert.equal(isWithinQuietHours(quietHours, japanTime(2026, 11, 20, 9, 15)), true);
+  assert.equal(isWithinQuietHours(quietHours, japanTime(2026, 11, 20, 9, 20)), false);
+  assert.equal(isWithinQuietHours(quietHours, japanTime(2026, 11, 20, 9, 21)), false);
+});
+
 test("handles quiet hours that cross midnight", () => {
   const quietHours = { start: "23:00", end: "08:00" };
   assert.equal(isWithinQuietHours(quietHours, japanTime(2026, 11, 20, 22, 59)), false);
