@@ -1,4 +1,3 @@
-// Why: this module is infrastructure-only because it is an HTTP/static-serving adapter behind Cloudflare Access; the web UI app itself lives in @klein/webui-api, so there is no domain or application layer to add here.
 import { resolve } from "node:path";
 import { readFile } from "node:fs/promises";
 

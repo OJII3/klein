@@ -5,13 +5,8 @@ import type {
   UserMemorySummary as ContractUserMemorySummary,
 } from "@klein/webui-api";
 
-import type {
-  UserMemory as SourceUserMemory,
-  UserMemoryEditor as SourceUserMemoryEditor,
-  UserMemoryReader as SourceUserMemoryReader,
-} from "@modules/user-memory";
-
-export type UserMemoryWebSource = SourceUserMemoryReader & SourceUserMemoryEditor;
+import type { UserMemory as SourceUserMemory } from "@modules/user-memory";
+import type { UserMemoryWebSource } from "@webui/ports/user-memory-web-source";
 
 export function createUserMemoryWebAdapter(
   source: UserMemoryWebSource | undefined,

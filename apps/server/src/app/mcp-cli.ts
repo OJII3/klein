@@ -1,6 +1,4 @@
-import { setPiCodingAgentDir } from "@runtime/pi-coding-agent-dir";
-import { runPiMcpCommand } from "@runtime/pi/pi-internals";
-
+import { setPiCodingAgentDir, runPiMcpCommand } from "@runtime";
 import { loadConfig } from "./config";
 
 export interface McpCommandIo {

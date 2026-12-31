@@ -1,5 +1,5 @@
 import type { AgentEvent } from "@shared/model/agent/agent-event";
-import type { AgentImage, AgentPrompt } from "@agents/core/agent-runtime";
+import type { AgentImage, AgentPrompt } from "@agents";
 import { formatJapanTimestamp } from "@shared/kernel/japan-time";
 
 export function createPiEventPrompt(event: AgentEvent): AgentPrompt {

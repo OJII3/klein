@@ -1,9 +1,3 @@
-export type AccessLevel = "allow" | "deny" | "owner";
-
-export function isAccessAllowed(level: AccessLevel, ownerSession: boolean): boolean {
-  return level === "allow" || (level === "owner" && ownerSession);
-}
-
 export type AccessScope = "public" | `owner:${string}` | `user:${string}`;
 
 export const PUBLIC_ACCESS_SCOPE: AccessScope = "public";

@@ -4,8 +4,7 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { Logger } from "pino";
 
 import type { AgentEvent } from "@shared/model/agent/agent-event";
-import type { AgentFactory, AgentToolContext } from "@agents/core/agent-factory";
-import type { AgentRuntime } from "@agents/core/agent-runtime";
+import type { AgentFactory, AgentToolContext, AgentRuntime } from "@agents";
 import type {
   WorkerControl,
   WorkerInfo,
@@ -13,7 +12,7 @@ import type {
   WorkerScope,
   WorkerStartInput,
   WorkerStatus,
-} from "@shared/model/worker/worker-control";
+} from "@modules/worker";
 import type { AccessScope } from "@shared/model/access";
 import { isSameDiscordConversationKey } from "@modules/discord";
 import type { WorkerStore } from "./worker-store";

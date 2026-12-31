@@ -2,8 +2,7 @@ import { resolve } from "node:path";
 
 import type { Logger } from "pino";
 
-import { ConversationInbox } from "@application/conversation/conversation-inbox";
-import { FileChannelSessionStateStore } from "@application/conversation/channel-session-state-store";
+import { ConversationInbox, FileChannelSessionStateStore } from "@application";
 import { createDiscordStores } from "./bootstrap-discord";
 import { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import {

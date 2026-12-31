@@ -6,7 +6,7 @@ import type {
   ModelRuntime,
 } from "@earendil-works/pi-coding-agent";
 
-import type { EvalFeedbackCase } from "@runtime/pi/session-eval-store";
+import type { EvalFeedbackCase } from "@runtime";
 
 export type AgentMessage = ContextWithSystemEvent["messages"][number];
 

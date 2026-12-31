@@ -1,8 +1,10 @@
 import type { Logger } from "pino";
 
-import type { AgentTurnProgress } from "@agents/core/agent-runtime";
-import type { DiscordConversationAgent } from "@agents/discord/discord-agent";
-import { formatDiscordLocationContext } from "@agents/discord/discord-message-agent-turn";
+import {
+  type AgentTurnProgress,
+  type DiscordConversationAgent,
+  formatDiscordLocationContext,
+} from "@agents";
 import type {
   DiscordAccessPolicy,
   DiscordDmAccess,

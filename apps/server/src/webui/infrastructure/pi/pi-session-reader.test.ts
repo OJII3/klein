@@ -6,7 +6,7 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 
 import { TURN_MARKER_CUSTOM_TYPE } from "@agents/core/agent-turn";
 import { SURFACE_TEXT_REWRITE_CUSTOM_TYPE } from "@agents/core/surface-text-rewriter";
-import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@shared/model/worker/worker-result-translation";
+import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@shared/model/agent/worker-result-translation";
 import { TURN_CONTEXT_CUSTOM_TYPE } from "@runtime/pi/pi-turn-context";
 import { createPiSessionManager } from "@runtime/pi/pi-agent-runtime";
 import { PiSessionReader } from "./pi-session-reader";

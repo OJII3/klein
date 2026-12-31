@@ -3,11 +3,14 @@
   "compilerOptions": {
     "paths": {
       "@app/*": ["./src/app/*"],
+      "@application": ["./src/application/index.ts"],
       "@application/*": ["./src/application/*"],
+      "@agents": ["./src/agents/index.ts"],
       "@agents/*": ["./src/agents/*"],
       "@discord": ["./src/discord/index.ts"],
       "@discord/*": ["./src/discord/*"],
       "@modules/*": ["./src/modules/*"],
+      "@runtime": ["./src/runtime/index.ts"],
       "@runtime/*": ["./src/runtime/*"],
       "@shared/*": ["./src/shared/*"],
       "@testing/*": ["./src/testing/*"],

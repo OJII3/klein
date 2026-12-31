@@ -8,9 +8,11 @@ import {
   MarkdownSharedMemoryStore,
 } from "@modules/shared-memory/composition";
 import { PiUserMemoryAgent, MarkdownUserMemoryStore } from "@modules/user-memory/composition";
-import { createPiMinimalAgentFactory } from "@runtime/pi/pi-minimal-agent-factory";
-import { resolveConfiguredModel } from "@runtime/pi/pi-agent-runtime";
-import type { PiStandaloneSessionRunner } from "@runtime/pi/pi-standalone-session-runner";
+import {
+  createPiMinimalAgentFactory,
+  resolveConfiguredModel,
+  type PiStandaloneSessionRunner,
+} from "@runtime";
 import { UserMemoryCoordinator, type UserMemoryConfig } from "@modules/user-memory";
 import { SharedMemoryCoordinator, type SharedMemoryConfig } from "@modules/shared-memory";
 import type { TaskCoordinator } from "@shared/kernel/task-coordinator";

@@ -1,12 +1,11 @@
 import {
   accessScopeUserId,
-  isAccessAllowed,
   isOwnerAccessScope,
   PUBLIC_ACCESS_SCOPE,
-  type AccessLevel,
   type AccessScope,
 } from "@shared/model/access";
 
+import { isAccessAllowed, type AccessLevel } from "./access-level";
 import type { DiscordChannelLinkTarget } from "./discord-channel-link";
 
 export type DiscordAccess = AccessLevel;

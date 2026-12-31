@@ -1,7 +1,7 @@
 import type { Logger } from "pino";
 
 import type { AgentEvent } from "@shared/model/agent/agent-event";
-import type { WorkerControl } from "@shared/model/worker/worker-control";
+import type { WorkerControl } from "@modules/worker";
 import {
   type WatchTask,
   normalizeWatchOutput,

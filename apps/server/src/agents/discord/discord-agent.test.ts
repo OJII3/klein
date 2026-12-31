@@ -14,7 +14,7 @@ import type { DiscordMessage } from "@shared/model/discord/message";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type { ScheduledTaskStore } from "@modules/scheduling/ports/scheduled-task-store";
 import type { WatchCheckRunner } from "@modules/scheduling/ports/watch-check-runner";
-import type { WorkerControl } from "@shared/model/worker/worker-control";
+import type { WorkerControl } from "@modules/worker";
 import {
   ownerAccessScope,
   PUBLIC_ACCESS_SCOPE,

@@ -1,6 +1,6 @@
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 
-import type { AgentTool } from "@agents/core/agent-tool";
+import type { AgentTool } from "@agents";
 import { CONVERSATION_TURN_PROTOCOL_CUSTOM_TYPE } from "@shared/model/session/session-custom-types";
 
 /**

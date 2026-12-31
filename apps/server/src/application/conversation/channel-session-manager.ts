@@ -1,6 +1,6 @@
 import type { Logger } from "pino";
 
-import type { ConversationAgent } from "@agents/core/conversation-agent";
+import type { ConversationAgent } from "@agents";
 import type { DiscordChannelApi } from "@modules/discord";
 import type { DiscordAccessPolicy } from "@modules/channel-access";
 import {
@@ -9,10 +9,8 @@ import {
   PUBLIC_ACCESS_SCOPE,
   resolveConversationPrincipal,
 } from "@shared/model/access";
-import type {
-  ChannelSessionState,
-  ChannelSessionStateStore,
-} from "@shared/model/conversation/channel-session-state";
+import type { ChannelSessionState } from "@shared/model/conversation/channel-session-state";
+import type { ChannelSessionStateStore } from "./ports/channel-session-state-store";
 import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
 import { serializeDiscordConversationKey } from "@modules/discord";
 import {

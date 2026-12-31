@@ -27,21 +27,25 @@ Every LLM-facing surface — system prompts (`SOUL.md`, `PROACTIVITY.md`, worker
 
 ## Architecture
 
-`apps/server/src` is a modular monolith. Dependencies point inward and never cycle; `bun lint` (`.oxlintrc.json` overrides and `import/no-cycle`) enforces the roles and forbids cycles, and `bun test` (`repository-conventions.test.ts`) checks module surfaces.
+`apps/server/src` is a modular monolith. Dependencies point inward and never cycle; `bun lint` (`.oxlintrc.json` overrides and `import/no-cycle`) enforces the roles and forbids cycles, and `bun test` (`repository-conventions.test.ts`) checks module surfaces, layer indexes, and shared model ownership.
 
 - `shared/kernel/` — pure technical primitives with no Klein domain vocabulary. `shared/model/` — the cross-context shared language (types and pure functions), placed under the owning context, with only cross-cutting concepts directly at the root. `shared/io/` — filesystem persistence primitives.
-- `modules/<name>/` — a bounded context with `domain/`, `ports/`, `application/`, `infrastructure/`.
-  - `index.ts` is the module's public surface: domain, ports, and application; it must not export `infrastructure/`. `composition.ts` exposes concrete adapters for the composition root only.
+- `modules/<name>/` — a bounded context. `domain/` and `ports/` are required; `application/` and `infrastructure/` exist when the module needs them.
+  - `index.ts` is the module's public surface: domain, ports, and application; it must not export `infrastructure/` or `composition`, and must not import `@klein/*`. `composition.ts` exposes concrete adapters for the composition root only and exists when the module has adapters.
   - Domain and ports do not import other modules; application and infrastructure import another module only through `@modules/<name>`. Within a module, domain does not import ports, application, or infrastructure; ports do not import application or infrastructure; application does not import infrastructure.
 - `agents/` — LLM-facing roles and tools. Imports module public surfaces and `shared/`.
-- `runtime/` — Pi runtime adapter. Imports `agents/`, module public surfaces, and `shared/`.
+- `runtime/` — Pi runtime adapter. Imports `agents/`, module public surfaces, `shared/`, and `@klein/pi-*` packages; it does not depend on `@klein/webui-api`.
 - `application/` — cross-module use cases. Imports `agents/`, module public surfaces, and `shared/`; not `app/`, `runtime/`, or integration layers.
 - `discord/` — Discord.js delivery integration. Imports module public surfaces and `shared/`.
-- `webui/` — HTTP BFF. Imports module public surfaces, `shared/`, and `@klein/webui-api`.
-- `app/` — composition root: bootstraps, configuration, CLI. The only layer that imports module `composition.ts`, `discord`, `webui`, and concrete runtime wiring.
+- `webui/` — HTTP BFF, split into `ports/`, `application/`, `infrastructure/`, and `composition.ts`. `index.ts` exposes only ports and application. `webui/infrastructure/` may import `@klein/*`.
+- `app/` — composition root: bootstraps, configuration, CLI. The only layer that imports module `composition.ts`, `discord`, `webui`, and concrete runtime wiring; it imports webui through `@webui` (public index) or `@webui/composition` (adapters) as appropriate.
 - `apps/web/` — frontend SPA, consuming `@klein/webui-api`.
 
-Non-test code imports outside its own directory through path aliases (`@app`, `@application`, `@agents`, `@runtime`, `@discord`, `@webui`, `@shared`, `@modules/<name>`); parent-relative imports (`../`) are rejected. Tests and `src/testing/` helpers are exempt from import restrictions so they can inspect internals.
+`agents/`, `runtime/`, and `application/` each expose an `index.ts`; other layers import them through the bare aliases `@agents`, `@runtime`, and `@application`.
+
+`@klein/*` packages are allowed in `app/`, `runtime/`, `modules/*/infrastructure/`, and `webui/infrastructure/`; forbidden in `shared/`, `agents/`, `application/`, `discord/`, module `domain/`/`ports/`/`application/` layers, and module `index.ts`; `webui/` ports, application, and root may import only `@klein/webui-api`.
+
+Non-test code imports outside its own directory through path aliases (`@app`, `@application`, `@agents`, `@runtime`, `@discord`, `@webui`, `@shared`, `@modules/<name>`). Parent-relative imports (`../`) are rejected across layers and modules; module layers may import sibling layers within the same module relatively. Tests and `src/testing/` helpers are exempt from import restrictions so they can inspect internals.
 
 ## Rules
 

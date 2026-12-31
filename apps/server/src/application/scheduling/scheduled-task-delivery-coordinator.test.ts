@@ -3,11 +3,7 @@ import test from "node:test";
 import pino from "pino";
 
 import type { AgentEvent } from "@shared/model/agent/agent-event";
-import type {
-  WorkerInfo,
-  WorkerScope,
-  WorkerStartInput,
-} from "@shared/model/worker/worker-control";
+import type { WorkerInfo, WorkerScope, WorkerStartInput } from "@modules/worker";
 import { createStubDiscordChannelApi, InMemoryScheduledTaskStore } from "../../testing/test-stubs";
 import { createDiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
 import type { DiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";

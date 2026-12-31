@@ -10,18 +10,17 @@ import type {
 import type { AgentEvent } from "@shared/model/agent/agent-event";
 import type { AgentTurn } from "@agents/core/agent-turn";
 import type { DiscordMessage } from "@shared/model/discord/message";
-import type {
-  WorkerControl,
-  WorkerScope,
-  WorkerStartInput,
-} from "@shared/model/worker/worker-control";
+import type { WorkerControl, WorkerScope, WorkerStartInput } from "@modules/worker";
 import { DiscordOperatingState, type DiscordChannelApi } from "@modules/discord";
 import type { ScheduledTaskStore, WatchCheckRunner } from "@modules/scheduling";
 import { parseAccessScope } from "@shared/model/access";
 import { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import { MemoryInbox } from "@testing/memory-inbox";
 
-import { AgentCoordinator, type AgentCoordinatorDependencies } from "./agent-coordinator";
+import {
+  AgentCoordinator,
+  type AgentCoordinatorDependencies,
+} from "@application/conversation/agent-coordinator";
 
 export interface TestHarness {
   readonly agentCoordinator: AgentCoordinator;

@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type {
-  WorkerControl,
-  WorkerScope,
-  WorkerStartInput,
-} from "@shared/model/worker/worker-control";
+import type { WorkerControl, WorkerScope, WorkerStartInput } from "@modules/worker";
 import { createStubExtensionToolContext } from "../../../testing/test-stubs";
 import { createWorkerControlTools } from "./worker-control";
 

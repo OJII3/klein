@@ -1,6 +1,6 @@
 import type { ContextEvent, ExtensionFactory, SessionEntry } from "@earendil-works/pi-coding-agent";
 
-import type { AgentTurnContext } from "@agents/core/agent-turn";
+import type { AgentTurnContext } from "@agents";
 import { TURN_CONTEXT_CUSTOM_TYPE } from "@shared/model/session/session-custom-types";
 import { isRecord } from "@shared/kernel/type-guards";
 

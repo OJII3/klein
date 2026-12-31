@@ -7,25 +7,12 @@ import type {
   ProactivitySnapshot,
 } from "@klein/webui-api";
 
-import type { InitiativeGoal, InitiativeGoalStore } from "@modules/initiative";
-import type {
-  FollowUp,
-  FollowUpStore,
-  ProactivePreferenceStore,
-  StoredProactivePreferences,
-  ProactiveSignalStore,
-} from "@modules/proactivity";
+import type { InitiativeGoal } from "@modules/initiative";
+import type { FollowUp, StoredProactivePreferences } from "@modules/proactivity";
 import type { ProactiveSignal } from "@shared/model/proactivity/proactive-signal";
+import type { ProactivityStoreReaderOptions } from "@webui/ports/proactivity-store-reader-options";
 
 const DEFAULT_SIGNAL_LIMIT = 200;
-
-export interface ProactivityStoreReaderOptions {
-  readonly preferenceStore: ProactivePreferenceStore;
-  readonly followUpStore: FollowUpStore;
-  readonly signalStore: ProactiveSignalStore;
-  readonly goalStore?: Pick<InitiativeGoalStore, "listAll">;
-  readonly signalLimit?: number;
-}
 
 export class ProactivityStoreReader implements ProactivityReader {
   private readonly signalLimit: number;

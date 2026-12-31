@@ -16,7 +16,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { Logger } from "pino";
 
-import { assertSilentToolsAllowed, assertSurfaceToolsAllowed } from "@agents/core/agent-role";
+import { assertSilentToolsAllowed, assertSurfaceToolsAllowed } from "@agents";
 import { withOpenCodeSessionHeader } from "./pi-model-runtime";
 import { readLastAssistantText } from "./pi-assistant-text";
 import { createDefaultPiResourceLoader } from "./pi-resource-loader";

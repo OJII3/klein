@@ -1,5 +1,4 @@
 import type { AccessScope } from "@shared/model/access";
-
 import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
 
 export type WorkerStatus = "running" | "idle" | "failed" | "interrupted";
@@ -32,12 +31,4 @@ export interface WorkerStartInput extends WorkerScope {
   readonly prompt: string;
   readonly closeAfterResult?: boolean;
   readonly contextSessionFile?: string;
-}
-
-export interface WorkerControl {
-  start(input: WorkerStartInput): Promise<string>;
-  send(scope: WorkerScope, workerId: string, message: string): Promise<boolean>;
-  close(scope: WorkerScope, workerId: string): Promise<boolean>;
-  list(scope: WorkerScope): readonly WorkerInfo[];
-  scopeOf(workerId: string): WorkerScope | undefined;
 }

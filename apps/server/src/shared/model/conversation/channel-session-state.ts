@@ -11,13 +11,3 @@ export interface ChannelSessionState {
   readonly hasActivitySinceRotation: boolean;
   readonly handoffContext?: string;
 }
-
-export interface ChannelSessionStateStore {
-  readonly getOrCreate: (
-    conversationKey: DiscordConversationKey,
-    rotationBucket: string,
-  ) => Promise<ChannelSessionState>;
-  readonly list: () => Promise<readonly ChannelSessionState[]>;
-  readonly listChannelNames: () => Promise<ReadonlyMap<string, string>>;
-  readonly save: (state: ChannelSessionState) => Promise<void>;
-}

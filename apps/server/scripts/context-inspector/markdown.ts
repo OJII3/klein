@@ -1,4 +1,4 @@
-import type { EvalFeedbackCase } from "@runtime/pi/session-eval-store";
+import type { EvalFeedbackCase } from "@runtime";
 
 import {
   analyzeCapturedRequest,

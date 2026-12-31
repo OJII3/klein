@@ -1,17 +1,18 @@
 import type { Logger } from "pino";
 
 import { collectModelsInUse } from "./model-configuration";
-import { createEvalFeedbackObserver } from "@runtime/pi/session-eval-store";
 import {
+  createEvalFeedbackObserver,
   createPiAgentFactory,
   createPiModelRuntime,
   ensureConfiguredModels,
   resolveConfiguredModel,
-} from "@runtime/pi/pi-agent-runtime";
-import { PiStandaloneSessionRunner } from "@runtime/pi/pi-standalone-session-runner";
+  PiStandaloneSessionRunner,
+  PiWorkerResultTranslator,
+  type BrowserDisplay,
+} from "@runtime";
 import { PiVoiceTranscriptQueueSelector } from "@modules/voice/composition";
 import { PiMemoryRelevanceFilter } from "@modules/shared-memory/composition";
-import { PiWorkerResultTranslator } from "@runtime/pi/pi-worker-result-translator";
 import { PiInitiativePlanner } from "@modules/initiative/composition";
 import type { AppConfig } from "./config/config-schema";
 import type { CliOptions } from "./cli-options";
@@ -27,7 +28,6 @@ import type { SharedMemoryConfig } from "@modules/shared-memory";
 import type { ResolvedInitiativeConfig } from "@modules/initiative";
 import type { createDiscordAccessPolicy } from "@modules/channel-access";
 import type { resolveVoiceChatConfig } from "@modules/voice";
-import type { BrowserDisplay } from "@runtime/browser/display";
 import { whenEnabled } from "./feature-wiring";
 
 export type PiModelRuntime = Awaited<ReturnType<typeof createPiModelRuntime>>;

@@ -1,7 +1,5 @@
 import type { Logger } from "pino";
 
-import { ShellCommandTimeoutError } from "@klein/pi-sandboxed-shell";
-
 import {
   AUTH_VERIFY_TIMEOUT_SECONDS,
   summarizeAuthVerifyOutput,
@@ -12,6 +10,7 @@ import {
 export interface WorkerCommandResult {
   readonly exitCode: number | null;
   readonly output: string;
+  readonly timedOut?: boolean;
 }
 
 export type WorkerCommandRunner = (
@@ -40,6 +39,20 @@ export function createAuthRequestVerifier(
       const result = await runCommand(request.verify, {
         timeoutSeconds: AUTH_VERIFY_TIMEOUT_SECONDS,
       });
+      if (result.timedOut) {
+        dependencies.logger?.warn(
+          {
+            event: "auth_request_verify_unavailable",
+            requestId: request.requestId,
+            workerId: request.workerId,
+          },
+          "Failed to run an auth verification command",
+        );
+        return {
+          kind: "unavailable",
+          reason: `the command did not finish within ${AUTH_VERIFY_TIMEOUT_SECONDS} seconds`,
+        };
+      }
       const output = summarizeAuthVerifyOutput(result.output);
       return result.exitCode === 0 ? { kind: "verified", output } : { kind: "failed", output };
     } catch (error) {
@@ -54,10 +67,7 @@ export function createAuthRequestVerifier(
       );
       return {
         kind: "unavailable",
-        reason:
-          error instanceof ShellCommandTimeoutError
-            ? `the command did not finish within ${AUTH_VERIFY_TIMEOUT_SECONDS} seconds`
-            : "the command could not be run in the worker's shell",
+        reason: "the command could not be run in the worker's shell",
       };
     }
   };

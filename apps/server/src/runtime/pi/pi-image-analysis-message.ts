@@ -1,4 +1,4 @@
-import type { ImageAnalysisFailure } from "@agents/core/image-analysis";
+import type { ImageAnalysisFailure } from "@agents";
 
 export const IMAGE_ANALYSIS_FAILURE_CUSTOM_TYPE = "klein-image-analysis-error";
 

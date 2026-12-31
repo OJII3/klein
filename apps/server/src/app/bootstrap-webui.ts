@@ -3,14 +3,13 @@ import type { Logger } from "pino";
 import { DEFAULT_PROFILE, type LoadedProfile } from "./profile";
 import type { AppConfig } from "./config/config-schema";
 import {
-  createWebUiDependencies,
   resolveWebUiConfig,
   resolveWebUiStaticDirectory,
-  startWebUi,
   type SharedMemoryWebSource,
   type UserMemoryWebSource,
 } from "@webui";
-import { resolveSkillAudienceCapabilities } from "@runtime/pi/skill-availability";
+import { createWebUiDependencies, startWebUi } from "@webui/composition";
+import { resolveSkillAudienceCapabilities } from "@runtime";
 import type {
   ProactivePreferenceStore,
   FollowUpStore,
@@ -18,7 +17,7 @@ import type {
 } from "@modules/proactivity";
 import type { InitiativeGoalStore } from "@modules/initiative";
 import type { LocationStore } from "@modules/location";
-import type { ChannelSessionStateStore } from "@shared/model/conversation/channel-session-state";
+import type { ChannelSessionStateStore } from "@application";
 import { pickDefined } from "./feature-wiring";
 
 export interface WebUiRuntimeDependencies {

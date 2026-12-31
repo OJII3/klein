@@ -3,20 +3,18 @@ import { join, resolve } from "node:path";
 
 import type { Logger } from "pino";
 
-import {
-  buildWorkerSystemPrompt,
-  WorkerAgentCoordinator,
-} from "@application/worker/worker-agent-coordinator";
-import { FileWorkerStore } from "@application/worker/worker-store";
+import { buildWorkerSystemPrompt, WorkerAgentCoordinator, FileWorkerStore } from "@application";
 import {
   createDeferredValue,
   type DiscordToolPort,
   type WorkerOutcomePort,
 } from "./application-ports";
-import { createWorkerTools } from "@agents/discord/tools/worker";
-import { createAuthRequestTools } from "@agents/tools/auth-requests";
-import { createSecretTools } from "@agents/tools/secrets";
-import { createSiteLoginTools } from "@agents/tools/site-login";
+import {
+  createWorkerTools,
+  createAuthRequestTools,
+  createSecretTools,
+  createSiteLoginTools,
+} from "@agents";
 import { createAgentBrowserEnvironment } from "@klein/pi-agent-browser-mcp";
 import { createPiCodingBackend, resolveCodingProjectRoots } from "@modules/coding/composition";
 import { CodingBackendRegistry } from "@modules/coding";
@@ -33,21 +31,22 @@ import {
 import {
   agentBrowserProfileDirectory,
   agentBrowserSessionName,
-} from "@runtime/pi/agent-browser-mcp";
-import {
-  runHostCommand,
-  runSandboxedCommand,
-  type ShellCommandOptions,
-  type ShellCommandResult,
-} from "@klein/pi-sandboxed-shell";
-import {
   createWorkerShellBashExtension,
   hostHomeDirectory,
   resolveWorkerShell,
   workerSandboxCommandOptions,
-} from "@runtime/pi/worker-shell";
-import { resolveConfiguredModel } from "@runtime/pi/pi-agent-runtime";
-import { deletePiSessionDirectory } from "@runtime/pi/pi-session-manager";
+  resolveConfiguredModel,
+  deletePiSessionDirectory,
+  type PiStandaloneSessionRunner,
+  type BrowserDisplay,
+} from "@runtime";
+import {
+  runHostCommand,
+  runSandboxedCommand,
+  ShellCommandTimeoutError,
+  type ShellCommandOptions,
+  type ShellCommandResult,
+} from "@klein/pi-sandboxed-shell";
 import type { AppConfig } from "./config/config-schema";
 import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import {
@@ -79,13 +78,10 @@ import {
   FileSecretRequestStore,
 } from "@modules/secrets/composition";
 import type { PiAgentFactory, PiModelRuntime } from "./bootstrap-model-runtime";
-import type { PiStandaloneSessionRunner } from "@runtime/pi/pi-standalone-session-runner";
-import type { BrowserDisplay } from "@runtime/browser/display";
-
 export type WorkerCommandRunner = (
   command: string,
   options: ShellCommandOptions,
-) => Promise<ShellCommandResult>;
+) => Promise<ShellCommandResult & { readonly timedOut?: boolean }>;
 
 export interface WorkerRuntimeDependencies {
   readonly agentDir: string;
@@ -185,7 +181,17 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
             workerSandboxCommandOptions(workerEnvironment, options),
             environment,
           );
-    return { workerUserId, workerEnvironment, runCommand };
+    const verifyCommandRunner: WorkerCommandRunner = async (command, options) => {
+      try {
+        return await runCommand(command, options);
+      } catch (error) {
+        if (error instanceof ShellCommandTimeoutError) {
+          return { exitCode: null, output: "", truncated: false, timedOut: true };
+        }
+        throw error;
+      }
+    };
+    return { workerUserId, workerEnvironment, runCommand, verifyCommandRunner };
   };
   // Why: a worker restored after a restart has no runtime yet, so its scope comes from the coordinator and its runner is rebuilt on demand.
   const getWorkerCommandRunner = (workerId: string): WorkerCommandRunner | undefined => {
@@ -199,8 +205,8 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
       scope.ownerFeaturesAllowed,
     );
     if (!execution) return undefined;
-    workerCommandRunners.set(workerId, execution.runCommand);
-    return execution.runCommand;
+    workerCommandRunners.set(workerId, execution.verifyCommandRunner);
+    return execution.verifyCommandRunner;
   };
 
   const secretService = new SecretService({
@@ -330,9 +336,9 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
       );
       const execution = createWorkerExecution(workerId, accessScope, ownerFeaturesAllowed);
       if (!execution) return workerTools;
-      const { workerUserId, workerEnvironment, runCommand } = execution;
+      const { workerUserId, workerEnvironment, runCommand, verifyCommandRunner } = execution;
       // Why: login and verification must see the same environment (owner workers run on the host, others in the sandbox); the user sees the exact command in the DM and approves it before it runs.
-      workerCommandRunners.set(workerId, runCommand);
+      workerCommandRunners.set(workerId, verifyCommandRunner);
       const siteLoginService = new SiteLoginService({
         logins: siteLoginStore,
         sha1Hasher: new NodeSha1Hasher(),

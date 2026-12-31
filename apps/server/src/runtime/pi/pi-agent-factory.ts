@@ -9,24 +9,20 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
 
-import type { AgentDefinition } from "@agents/core/agent-definition";
-import type {
-  AgentCreationOptions,
-  AgentFactory,
-  AgentToolContext,
-  AgentToolsFactory,
-} from "@agents/core/agent-factory";
-import type { AgentRuntime } from "@agents/core/agent-runtime";
 import {
+  type AgentDefinition,
+  type AgentCreationOptions,
+  type AgentFactory,
+  type AgentToolContext,
+  type AgentToolsFactory,
+  type AgentRuntime,
   assertSilentToolsAllowed,
   assertSurfaceToolsAllowed,
   resolveAgentPolicy,
-} from "@agents/core/agent-role";
-import type { SurfaceTextRewritePrefilter } from "@agents/core/surface-text-rewrite-prefilter";
-import {
+  type SurfaceTextRewritePrefilter,
   renderWorkerSecretsSection,
   renderWorkerDelegationSection,
-} from "@agents/core/worker-agent";
+} from "@agents";
 import { sharedBrowserDisplayManager, type BrowserDisplay } from "@runtime/browser/display";
 import { setPiCodingAgentDir } from "@runtime/pi-coding-agent-dir";
 import { parseAccessScope, resolveAccessScopeUserId } from "@shared/model/access";

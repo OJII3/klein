@@ -11,7 +11,7 @@ import {
   NO_PROMPT_CAPABILITIES,
   PROACTIVITY_PROMPT_PATH,
   renderConditionalPrompt,
-} from "@application/conversation/prompt";
+} from "@application";
 import { loadProfile } from "./profile";
 import { resolveStateDir } from "./runtime-paths";
 import { migrateStateDirectories } from "./state-migration";

@@ -1,9 +1,10 @@
-export { createWebUiDependencies } from "./infrastructure/create-webui-dependencies";
-export { startWebUi } from "./infrastructure/elysia-webui-app";
-export type { SharedMemoryWebSource } from "./infrastructure/adapters/shared-memory-web-adapter";
-export type { UserMemoryWebSource } from "./infrastructure/adapters/user-memory-web-adapter";
 export {
   resolveLogDirectory,
   resolveWebUiConfig,
   resolveWebUiStaticDirectory,
-} from "./infrastructure/webui-config";
+  type ResolvedWebUiConfig,
+} from "./application/webui-config";
+export type { ProactivityStoreReaderOptions } from "./ports/proactivity-store-reader-options";
+export type { SharedMemoryWebSource } from "./ports/shared-memory-web-source";
+export type { UserMemoryWebSource } from "./ports/user-memory-web-source";
+export type { WebUiSourceDependencies } from "./ports/webui-source-dependencies";

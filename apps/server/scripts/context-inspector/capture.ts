@@ -17,7 +17,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { ModelRuntime, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 
-import { resolveConfiguredModel } from "@runtime/pi/pi-agent-runtime";
+import { resolveConfiguredModel } from "@runtime";
 
 import { cloneJsonPayload } from "./json-helpers";
 import { summarizeAgentMessage } from "./token-analysis";

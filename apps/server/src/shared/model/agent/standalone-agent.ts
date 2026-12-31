@@ -21,10 +21,13 @@ export interface StandaloneAgentTool {
   readonly name: string;
 }
 
-export interface StandaloneAgentFactory {
+export interface StandaloneAgentFactory<
+  TTool extends StandaloneAgentTool = StandaloneAgentTool,
+  TDefinition extends StandaloneAgentDefinition = StandaloneAgentDefinition,
+> {
   create(
-    definition: StandaloneAgentDefinition,
-    tools: readonly StandaloneAgentTool[],
+    definition: TDefinition,
+    tools: readonly TTool[],
     options: StandaloneAgentCreationOptions,
   ): Promise<StandaloneAgentSession>;
 }

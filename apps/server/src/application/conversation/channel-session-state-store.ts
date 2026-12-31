@@ -9,10 +9,8 @@ import {
   isDiscordConversationKey,
   serializeDiscordConversationKey,
 } from "@modules/discord";
-import type {
-  ChannelSessionState,
-  ChannelSessionStateStore,
-} from "@shared/model/conversation/channel-session-state";
+import type { ChannelSessionState } from "@shared/model/conversation/channel-session-state";
+import type { ChannelSessionStateStore } from "./ports/channel-session-state-store";
 import { japanDateKey, japanLocalParts } from "@shared/kernel/japan-time";
 import { readJsonRecord } from "@shared/io/record-file";
 import { isFileNotFound, isRecord } from "@shared/kernel/type-guards";

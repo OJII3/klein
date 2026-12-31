@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Logger } from "pino";
 
-import type { DiscordConversationAgent } from "@agents/discord/discord-agent";
+import type { DiscordConversationAgent } from "@agents";
 import type { DiscordUserDirectory } from "@modules/discord";
 import type { DiscordMessage } from "@shared/model/discord/message";
 import type {

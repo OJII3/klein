@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { ShellCommandTimeoutError } from "@klein/pi-sandboxed-shell";
-
 import type { AuthRequest } from "../domain/auth-request";
 import { createAuthRequestVerifier } from "./auth-request-verifier";
 
@@ -48,9 +46,7 @@ test("reports verified and failed from the exit code", async () => {
 
 test("reports a timeout separately from other failures", async () => {
   const timedOut = createAuthRequestVerifier({
-    getWorkerCommandRunner: () => async () => {
-      throw new ShellCommandTimeoutError(20);
-    },
+    getWorkerCommandRunner: () => async () => ({ exitCode: null, output: "", timedOut: true }),
   });
   assert.deepEqual(await timedOut(request), {
     kind: "unavailable",

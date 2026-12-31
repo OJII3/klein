@@ -1,15 +1,13 @@
 import type { Api, AssistantMessage, Model, Usage } from "@earendil-works/pi-ai";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 
-import type {
-  SurfaceTextRewriteRequest,
-  SurfaceTextRewriteResult,
-  SurfaceTextRewriter,
-} from "@agents/core/surface-text-rewriter";
 import {
+  type SurfaceTextRewriteRequest,
+  type SurfaceTextRewriteResult,
+  type SurfaceTextRewriter,
   shouldRewriteSurfaceText,
   type SurfaceTextRewritePrefilter,
-} from "@agents/core/surface-text-rewrite-prefilter";
+} from "@agents";
 import { MAX_SURFACE_TEXT_REWRITE_TOKENS } from "./pi-surface-text-rewriter";
 
 export type PlamoRewriteSurface = "chat" | "speech" | "label";
