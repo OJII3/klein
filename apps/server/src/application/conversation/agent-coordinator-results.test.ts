@@ -13,7 +13,7 @@ import {
   createMessage,
   createProactiveStub,
   eventText,
-} from "./agent-coordinator-test-helpers";
+} from "@testing/agent-coordinator-test-helpers";
 import { MemoryInbox } from "../../testing/memory-inbox";
 
 test("delivers a worker result to the conversation agent", async () => {

@@ -1,4 +1,4 @@
-import type { WorkerResult, WorkerScope, WorkerStatus } from "@shared/model/worker/worker-control";
+import type { WorkerResult, WorkerScope, WorkerStatus } from "@modules/worker";
 import { parseAccessScope } from "@shared/model/access";
 import { isDiscordConversationKey } from "@modules/discord";
 import { JsonRecordStore } from "@shared/io/json-file-store";

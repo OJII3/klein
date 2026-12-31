@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { Logger } from "pino";
 
-import type { WorkerControl } from "@shared/model/worker/worker-control";
+import type { WorkerControl } from "@modules/worker";
 import type { AccessScope } from "@shared/model/access";
 
 import {

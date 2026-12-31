@@ -6,7 +6,7 @@ import {
   type CreateAgentSessionOptions,
 } from "@earendil-works/pi-coding-agent";
 
-import { loadConfig } from "../src/app/config";
+import { loadConfig } from "@app/config";
 import {
   analyzeCapturedRequest,
   comparePrefixStability,
@@ -24,7 +24,7 @@ import {
   type PrefixStabilityReport,
   type SessionReplayMode,
 } from "./context-inspector/index";
-import { SessionEvalCaseStore } from "../src/runtime/pi/session-eval-store";
+import { SessionEvalCaseStore } from "@runtime";
 
 type Subcommand = "cases" | "sessions" | "show" | "replay";
 type ThinkingLevel = NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;

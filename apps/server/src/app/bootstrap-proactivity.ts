@@ -31,14 +31,13 @@ import {
 import type { DiscordOperatingState, DiscordChannelLocation } from "@modules/discord";
 import { createBotChannelLister, type DiscordChannelLinkStore } from "@modules/channel-access";
 import type { ScheduledTaskStore } from "@modules/scheduling";
-import type { ChannelSessionStateStore } from "@shared/model/conversation/channel-session-state";
 import { renderUserMemoryForContext, type UserMemoryStore } from "@modules/user-memory";
 import type { SharedMemoryConversation } from "@modules/shared-memory";
 import type { ModelConfiguration } from "@shared/model/llm/model-configuration";
-import { resolveConfiguredModel } from "@runtime/pi/pi-agent-runtime";
-import type { WorkerControl } from "@shared/model/worker/worker-control";
+import { resolveConfiguredModel } from "@runtime";
+import type { WorkerControl } from "@modules/worker";
 import type { PiModelRuntime } from "./bootstrap-model-runtime";
-import type { AgentCoordinator } from "@application/conversation/agent-coordinator";
+import type { AgentCoordinator, ChannelSessionStateStore } from "@application";
 import { whenEnabled } from "./feature-wiring";
 
 type ProactiveCheckInDiscord = ProactiveCheckInChannel & {

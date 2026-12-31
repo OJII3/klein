@@ -2,11 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import type { Logger } from "pino";
 
-import type { WorkerControl, WorkerResult } from "@shared/model/worker/worker-control";
-import type {
-  ChannelSessionState,
-  ChannelSessionStateStore,
-} from "@shared/model/conversation/channel-session-state";
+import type { WorkerControl, WorkerResult } from "@modules/worker";
+import type { ChannelSessionState } from "@shared/model/conversation/channel-session-state";
 import type { OperatingState } from "@shared/model/conversation/operating-state";
 import { formatJapanLongTimestamp, japanDateKey } from "@shared/kernel/japan-time";
 import { accessScopeUserId, parseAccessScope, type AccessScope } from "@shared/model/access";
@@ -25,6 +22,7 @@ import {
   type InitiativeGoalProposal,
 } from "../domain/initiative-goal";
 import type { ConversationTranscriptReader } from "../ports/conversation-transcript-reader";
+import type { ChannelSessionStateReader } from "../ports/channel-session-state-reader";
 import type { InitiativeGoalStore } from "../ports/initiative-goal-store";
 import type { PlannerState, PlannerStateStore } from "../ports/planner-state-store";
 import type { ResolvedInitiativeConfig } from "./initiative-config";
@@ -37,8 +35,8 @@ import type {
   InitiativeSharedMemoryLocation,
   InitiativeSignalIntake,
   InitiativeWorkerResult,
-  InitiativeWorkerResultHandler,
 } from "../ports/initiative-operations";
+import type { InitiativeWorkerResultHandler } from "./initiative-worker-result-handler";
 
 const MINUTE_MS = 60 * 1_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -50,7 +48,7 @@ export interface InitiativeCoordinatorOptions {
   readonly config: ResolvedInitiativeConfig;
   readonly goalStore: InitiativeGoalStore;
   readonly plannerStateStore: PlannerStateStore;
-  readonly channelStateStore: Pick<ChannelSessionStateStore, "list">;
+  readonly channelStateStore: ChannelSessionStateReader;
   readonly transcriptReader: ConversationTranscriptReader;
   readonly preferenceStore: InitiativePreferenceReader;
   readonly planner: InitiativePlanner;

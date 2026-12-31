@@ -1,9 +1,8 @@
 import type { Logger } from "pino";
 
 import type { AgentEvent } from "@shared/model/agent/agent-event";
-import type { WorkerControl, WorkerResult } from "@shared/model/worker/worker-control";
-import type { WorkerResultTranslator } from "@agents/core/worker-result-translator";
-import type { DiscordConversationAgent } from "@agents/discord/discord-agent";
+import type { WorkerControl, WorkerResult } from "@modules/worker";
+import type { WorkerResultTranslator, DiscordConversationAgent } from "@agents";
 import type {
   DiscordAccessPolicy,
   DiscordDmAccess,
@@ -20,7 +19,7 @@ import type { UserMemoryObserver, UserMemoryStore } from "@modules/user-memory";
 import type { ScheduledTaskStore, WatchCheckRunner } from "@modules/scheduling";
 import { parseAccessScope, PUBLIC_ACCESS_SCOPE, type AccessScope } from "@shared/model/access";
 import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
-import type { ChannelSessionStateStore } from "@shared/model/conversation/channel-session-state";
+import type { ChannelSessionStateStore } from "./ports/channel-session-state-store";
 import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
 import { ChannelSessionManager } from "./channel-session-manager";
 import {

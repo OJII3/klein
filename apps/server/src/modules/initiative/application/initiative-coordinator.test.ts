@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
 
-import type { WorkerInfo, WorkerStartInput } from "@shared/model/worker/worker-control";
+import type { WorkerInfo, WorkerStartInput } from "@modules/worker";
 import { DEFAULT_PROACTIVE_PREFERENCES } from "@modules/proactivity/domain/proactive-preference";
 import type { ProactiveSignal } from "@shared/model/proactivity/proactive-signal";
 import type { UserMemory } from "@modules/user-memory/domain/user-memory";

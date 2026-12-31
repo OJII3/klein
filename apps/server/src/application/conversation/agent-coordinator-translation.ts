@@ -1,12 +1,12 @@
 import type { Logger } from "pino";
 
-import type { WorkerResult } from "@shared/model/worker/worker-control";
-import type { WorkerResultTranslation } from "@shared/model/worker/worker-result-translation";
+import type { WorkerResult } from "@modules/worker";
+import type { WorkerResultTranslation } from "@shared/model/agent/worker-result-translation";
 import {
   DEFAULT_WORKER_RESULT_TRANSLATE_LANGUAGE,
   shouldTranslateWorkerResultText,
   type WorkerResultTranslator,
-} from "@agents/core/worker-result-translator";
+} from "@agents";
 import type { InitiativeGoalResult } from "@modules/initiative";
 
 export interface WorkerResultTranslationDependencies {

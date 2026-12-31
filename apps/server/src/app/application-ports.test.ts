@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
-import type { WorkerResult } from "@shared/model/worker/worker-control";
+import type { WorkerResult } from "@modules/worker";
 import {
   createDeferredDiscordToolPort,
   createDeferredValue,

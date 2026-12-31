@@ -1,12 +1,12 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { CreateAgentSessionOptions } from "@earendil-works/pi-coding-agent";
 
-import type { AgentDefinition } from "@agents/core/agent-definition";
 import type {
+  AgentDefinition,
   StandaloneAgent,
   StandaloneAgentCreationOptions,
   StandaloneAgentFactory,
-} from "@agents/core/standalone-agent";
+} from "@agents";
 import type { PiTool } from "./pi-tool";
 import type { PiStandaloneSessionRunner } from "./pi-standalone-session-runner";
 

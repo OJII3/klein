@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import type { Logger } from "pino";
 
 import type { AgentEvent } from "@shared/model/agent/agent-event";
-import type { WorkerResult } from "@shared/model/worker/worker-control";
-import type { WorkerResultTranslation } from "@shared/model/worker/worker-result-translation";
+import type { WorkerResult } from "@modules/worker";
+import type { WorkerResultTranslation } from "@shared/model/agent/worker-result-translation";
 import type { DiscordAccessPolicy } from "@modules/channel-access";
 import type { DiscordOperatingStatus } from "@application/discord-operating-lifecycle";
 import type { DiscordChannelApi } from "@modules/discord";

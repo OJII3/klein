@@ -8,7 +8,7 @@ import {
   type WorkerResultTranslateRequest,
   type WorkerResultTranslateResult,
   type WorkerResultTranslator,
-} from "@agents/core/worker-result-translator";
+} from "@agents";
 
 export const DEFAULT_WORKER_RESULT_TRANSLATE_TIMEOUT_MS = 10_000;
 export const MAX_WORKER_RESULT_TRANSLATE_TOKENS = 8_192;

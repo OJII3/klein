@@ -1,7 +1,6 @@
 import type { DeliveryDecision } from "@shared/model/proactivity/proactive-delivery";
 import type { ProactiveDeliveryMode } from "@shared/model/proactivity/proactive-preferences";
 import type { ProactiveSignal } from "@shared/model/proactivity/proactive-signal";
-import type { WorkerResult } from "@shared/model/worker/worker-control";
 import type { AccessScope } from "@shared/model/access";
 
 import type {
@@ -44,11 +43,6 @@ export interface InitiativeGoalTools {
   createGoalFromConversation(input: ConversationGoalInput): Promise<InitiativeGoal>;
   listGoals(channelId: string, accessScope: AccessScope): Promise<readonly InitiativeGoal[]>;
   dismissGoal(channelId: string, accessScope: AccessScope, id: string): Promise<boolean>;
-}
-
-export interface InitiativeWorkerResultHandler {
-  handleWorkerResult(result: WorkerResult): Promise<InitiativeWorkerResult | undefined>;
-  markResultDelivered(goalId: string): Promise<void>;
 }
 
 export interface InitiativeChannelLocation {

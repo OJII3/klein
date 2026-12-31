@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { parseSync } from "oxc-parser";
 
 import { collectSourceComments, isJustifiedComment } from "./testing/comment-policy";
 
@@ -30,7 +32,6 @@ const SHARED_MODEL_OWNERS: Readonly<Record<string, string>> = {
   proactivity: "apps/server/src/modules/proactivity",
   session: "apps/server/src/runtime/pi",
   skills: "apps/server/src/runtime/pi",
-  worker: "apps/server/src/application/worker",
 };
 
 const SHARED_MODEL_ROOT_FILES = new Set(["access.ts", "access.test.ts"]);
@@ -145,17 +146,16 @@ test("gives every module a public index without infrastructure exports", () => {
   const moduleDirectories = readdirSync(modulesDirectory, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
-  const violations = moduleDirectories.flatMap((name) => {
+  const violations: string[] = [];
+  for (const name of moduleDirectories) {
     const directory = join(modulesDirectory, name);
     const indexPath = join(directory, "index.ts");
     if (!readdirSync(directory).includes("index.ts")) {
-      return [`${relative(repositoryRoot, indexPath)}: missing module index.ts`];
+      violations.push(`${relative(repositoryRoot, indexPath)}: missing module index.ts`);
+      continue;
     }
-    const source = readFileSync(indexPath, "utf8");
-    return source.includes("./infrastructure/")
-      ? [`${relative(repositoryRoot, indexPath)}: references ./infrastructure/`]
-      : [];
-  });
+    violations.push(...publicSurfaceViolations(indexPath, directory));
+  }
 
   assert.deepEqual(
     violations,
@@ -163,6 +163,57 @@ test("gives every module a public index without infrastructure exports", () => {
     [
       "Every module directory must expose an index.ts public surface.",
       "A module index.ts must not import or export anything from ./infrastructure/.",
+      "A module index.ts must not import or export anything from ./composition/.",
+      ...violations,
+    ].join("\n"),
+  );
+});
+
+test("gives agents, runtime, and application a public index", () => {
+  const directories = ["agents", "runtime", "application"].map((name) =>
+    join(repositoryRoot, "apps/server/src", name),
+  );
+  const violations = directories.flatMap((directory) => {
+    const indexPath = join(directory, "index.ts");
+    return existsSync(indexPath)
+      ? []
+      : [`${relative(repositoryRoot, indexPath)}: missing public index.ts`];
+  });
+
+  assert.deepEqual(
+    violations,
+    [],
+    ["agents, runtime, and application must expose a public index.ts surface.", ...violations].join(
+      "\n",
+    ),
+  );
+});
+
+test("gives webui a public index without infrastructure or composition exports", () => {
+  const webuiDirectory = join(repositoryRoot, "apps/server/src/webui");
+  const indexPath = join(webuiDirectory, "index.ts");
+  const violations = ["ports", "application", "infrastructure"].flatMap((layer) => {
+    const layerPath = join(webuiDirectory, layer);
+    return existsSync(layerPath)
+      ? []
+      : [`${relative(repositoryRoot, layerPath)}: missing webui ${layer}/ directory`];
+  });
+  const compositionPath = join(webuiDirectory, "composition.ts");
+  if (!existsSync(compositionPath)) {
+    violations.push(`${relative(repositoryRoot, compositionPath)}: missing webui composition.ts`);
+  }
+  if (!existsSync(indexPath)) {
+    violations.push(`${relative(repositoryRoot, indexPath)}: missing webui index.ts`);
+  } else {
+    violations.push(...publicSurfaceViolations(indexPath, webuiDirectory));
+  }
+
+  assert.deepEqual(
+    violations,
+    [],
+    [
+      "webui must expose index.ts, ports/, application/, infrastructure/, and composition.ts.",
+      "A webui index.ts must not import or export anything from ./infrastructure/ or ./composition/.",
       ...violations,
     ].join("\n"),
   );
@@ -192,6 +243,21 @@ test("assigns every shared model context to its owning layer", () => {
     }
     if (!existsSync(join(repositoryRoot, owner))) {
       violations.push(`${relative(repositoryRoot, path)}: owner ${owner} does not exist`);
+      continue;
+    }
+    const ownerFiles = listFiles(join(repositoryRoot, owner)).filter(
+      (file) => file.endsWith(".ts") && !file.endsWith(".test.ts"),
+    );
+    const prefix = `@shared/model/${entry.name}`;
+    const ownerUsesContext = ownerFiles.some((file) =>
+      collectModuleSpecifiers(file).some(
+        (specifier) => specifier === prefix || specifier.startsWith(`${prefix}/`),
+      ),
+    );
+    if (!ownerUsesContext) {
+      violations.push(
+        `${relative(repositoryRoot, path)}: owner ${owner} does not import @shared/model/${entry.name}`,
+      );
     }
   }
   if (!hasAccess) {
@@ -206,10 +272,106 @@ test("assigns every shared model context to its owning layer", () => {
     [
       "Every shared/model context directory must have an owner layer that exists,",
       "and only access.ts and access.test.ts may live directly under shared/model.",
+      "Each owner must import its shared model context from at least one non-test .ts file.",
       ...violations,
     ].join("\n"),
   );
 });
+
+function collectModuleSpecifiers(filePath: string): string[] {
+  const source = readFileSync(filePath, "utf8");
+  const result = parseSync(filePath, source, { lang: "ts", sourceType: "module" });
+  if (result.errors.length > 0) {
+    throw new Error(
+      `${relative(repositoryRoot, filePath)}: failed to parse: ${result.errors.map((error) => error.message).join("; ")}`,
+    );
+  }
+  const specifiers: string[] = [];
+  const visit = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item);
+      return;
+    }
+    if (!isAstNode(value)) return;
+    if (typeof value.type === "string" && SPECIFIER_NODE_TYPES.has(value.type)) {
+      const sourceNode = value.source;
+      if (isAstNode(sourceNode) && typeof sourceNode.value === "string") {
+        specifiers.push(sourceNode.value);
+      }
+    }
+    for (const [key, child] of Object.entries(value)) {
+      if (key === "parent") continue;
+      visit(child);
+    }
+  };
+  visit(result.program);
+  return specifiers;
+}
+
+function isAstNode(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && "type" in value;
+}
+
+const SPECIFIER_NODE_TYPES = new Set([
+  "ImportDeclaration",
+  "ExportNamedDeclaration",
+  "ExportAllDeclaration",
+  "ImportExpression",
+  "TSImportType",
+]);
+
+const PATH_ALIASES: Readonly<Record<string, string>> = {
+  "@app": "apps/server/src/app",
+  "@application": "apps/server/src/application",
+  "@agents": "apps/server/src/agents",
+  "@discord": "apps/server/src/discord",
+  "@modules": "apps/server/src/modules",
+  "@runtime": "apps/server/src/runtime",
+  "@shared": "apps/server/src/shared",
+  "@testing": "apps/server/src/testing",
+  "@webui": "apps/server/src/webui",
+};
+
+function publicSurfaceViolations(indexPath: string, directory: string): string[] {
+  const specifiers = collectModuleSpecifiers(indexPath);
+  const violations: string[] = [];
+  if (referencesDirectory(indexPath, specifiers, join(directory, "infrastructure"))) {
+    violations.push(`${relative(repositoryRoot, indexPath)}: references ./infrastructure/`);
+  }
+  if (referencesDirectory(indexPath, specifiers, join(directory, "composition"))) {
+    violations.push(`${relative(repositoryRoot, indexPath)}: references ./composition/`);
+  }
+  return violations;
+}
+
+function referencesDirectory(
+  filePath: string,
+  specifiers: readonly string[],
+  targetDirectory: string,
+): boolean {
+  const target = stripModuleExtension(resolve(targetDirectory));
+  return specifiers.some((specifier) => {
+    const resolved = stripModuleExtension(resolveSpecifier(filePath, specifier));
+    return resolved === target || resolved.startsWith(`${target}/`);
+  });
+}
+
+function resolveSpecifier(filePath: string, specifier: string): string {
+  if (specifier.startsWith(".")) {
+    return resolve(dirname(filePath), specifier);
+  }
+  for (const [alias, target] of Object.entries(PATH_ALIASES)) {
+    if (specifier === alias) return join(repositoryRoot, target);
+    if (specifier.startsWith(`${alias}/`)) {
+      return join(repositoryRoot, target, specifier.slice(alias.length + 1));
+    }
+  }
+  return specifier;
+}
+
+function stripModuleExtension(path: string): string {
+  return path.replace(/\.(?:[cm]?[jt]sx?)$/u, "");
+}
 
 function readCommentBaseline(): ReadonlySet<string> {
   const value: unknown = JSON.parse(readFileSync(commentBaselinePath, "utf8"));

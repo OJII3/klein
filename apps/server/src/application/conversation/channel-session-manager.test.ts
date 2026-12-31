@@ -6,10 +6,8 @@ import type { ConversationAgent } from "@agents/core/conversation-agent";
 import { createDiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
 import type { DiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
-import type {
-  ChannelSessionState,
-  ChannelSessionStateStore,
-} from "@shared/model/conversation/channel-session-state";
+import type { ChannelSessionState } from "@shared/model/conversation/channel-session-state";
+import type { ChannelSessionStateStore } from "./ports/channel-session-state-store";
 import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
 import { getChannelRotationBucket } from "./channel-session-state-store";
 import { ChannelSessionManager } from "./channel-session-manager";

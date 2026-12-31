@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { test } from "bun:test";
 
-import type { WorkerControl, WorkerInfo } from "@shared/model/worker/worker-control";
+import type { WorkerControl, WorkerInfo } from "@modules/worker";
 import type { AccessScope } from "@shared/model/access";
 import { InMemoryScheduledTaskStore } from "../../../testing/test-stubs";
 import type {

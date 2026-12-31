@@ -16,19 +16,17 @@ import {
   TURN_MARKER_CUSTOM_TYPE,
   type AgentTurn,
   type AgentTurnContext,
-} from "@agents/core/agent-turn";
-import type { AgentPolicy } from "@agents/core/agent-role";
-import type {
-  AgentConversationMessage,
-  AgentPrompt,
-  AgentRuntime,
-  AgentTurnProgress,
-} from "@agents/core/agent-runtime";
-import { toImageAnalysisFailure } from "@agents/core/image-analysis";
+  type AgentPolicy,
+  type AgentConversationMessage,
+  type AgentPrompt,
+  type AgentRuntime,
+  type AgentTurnProgress,
+  toImageAnalysisFailure,
+} from "@agents";
 import {
   WORKER_RESULT_TRANSLATION_CUSTOM_TYPE,
   type WorkerResultTranslation,
-} from "@shared/model/worker/worker-result-translation";
+} from "@shared/model/agent/worker-result-translation";
 import { isRecord } from "@shared/kernel/type-guards";
 import {
   buildHandoffSummaryRequest,

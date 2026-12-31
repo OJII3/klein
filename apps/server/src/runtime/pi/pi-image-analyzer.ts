@@ -1,13 +1,12 @@
 import type { Api, AssistantMessage, ImageContent, Model } from "@earendil-works/pi-ai";
 import type { CreateAgentSessionOptions, ModelRuntime } from "@earendil-works/pi-coding-agent";
 
-import type { AgentPrompt } from "@agents/core/agent-runtime";
 import {
+  type AgentPrompt,
   classifyImageAnalysisFailure,
   ImageAnalysisError,
   toImageAnalysisFailure,
-} from "@agents/core/image-analysis";
-
+} from "@agents";
 type ThinkingLevel = NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
 
 export const IMAGE_ANALYSIS_SYSTEM_PROMPT = `You are Klein's internal image analysis service.

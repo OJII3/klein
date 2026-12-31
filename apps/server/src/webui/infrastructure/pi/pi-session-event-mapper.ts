@@ -5,7 +5,7 @@ import {
   TURN_CONTEXT_CUSTOM_TYPE,
   TURN_MARKER_CUSTOM_TYPE,
 } from "@shared/model/session/session-custom-types";
-import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@shared/model/worker/worker-result-translation";
+import { WORKER_RESULT_TRANSLATION_CUSTOM_TYPE } from "@shared/model/agent/worker-result-translation";
 import { parseDiscordChannelId } from "@modules/discord";
 import { isRecord } from "@shared/kernel/type-guards";
 import type {

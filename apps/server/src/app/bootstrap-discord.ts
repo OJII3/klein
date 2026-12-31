@@ -2,10 +2,14 @@ import { resolve } from "node:path";
 
 import type { Logger } from "pino";
 
-import { VoiceChatCoordinator } from "@application/voice/voice-chat-coordinator";
-import type { WorkerControl } from "@shared/model/worker/worker-control";
-import { DiscordAgent } from "@agents/discord/discord-agent";
-import { createDiscordAgentTools } from "@agents/discord/discord-tools";
+import {
+  VoiceChatCoordinator,
+  renderConversationSystemPrompt,
+  resolveConversationPromptCapabilities,
+  type ConversationPromptSources,
+} from "@application";
+import type { WorkerControl } from "@modules/worker";
+import { DiscordAgent, createDiscordAgentTools } from "@agents";
 import { DiscordJsService, type DiscordJsServiceOptions } from "@discord";
 import {
   FileDiscordAccessRuleStore,
@@ -42,11 +46,6 @@ import type { ProactiveToolOperations, ResolvedProactivityConfig } from "@module
 import type { InitiativeGoalTools } from "@modules/initiative";
 import { parseAccessScope, resolveConversationPrincipal } from "@shared/model/access";
 import type { PiAgentFactory } from "./bootstrap-model-runtime";
-import {
-  renderConversationSystemPrompt,
-  resolveConversationPromptCapabilities,
-  type ConversationPromptSources,
-} from "@application/conversation/prompt";
 import { pickDefined } from "./feature-wiring";
 
 export interface DiscordStores {

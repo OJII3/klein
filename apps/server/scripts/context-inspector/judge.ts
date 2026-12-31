@@ -1,10 +1,6 @@
 import { resolve } from "node:path";
 
-import {
-  createPiModelRuntime,
-  ensureConfiguredModels,
-  resolveConfiguredModel,
-} from "@runtime/pi/pi-agent-runtime";
+import { createPiModelRuntime, ensureConfiguredModels, resolveConfiguredModel } from "@runtime";
 
 import type {
   ContextJudgeFeedbackContext,

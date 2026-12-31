@@ -15,8 +15,7 @@ import { createRestrictedReadExtension } from "@klein/pi-restricted-read";
 import type { PiRuntimeTrace } from "@klein/pi-runtime-trace";
 import { createWebToolsExtension } from "@klein/pi-web";
 
-import type { AgentTool } from "@agents/core/agent-tool";
-import type { SurfaceTextRewriter } from "@agents/core/surface-text-rewriter";
+import type { AgentTool, SurfaceTextRewriter } from "@agents";
 import { createHandoffSummarizer, HANDOFF_COMPACTION_INSTRUCTIONS } from "./handoff-summary";
 import { createConversationTurnProtocolExtension } from "./pi-conversation-turn-protocol";
 import { loadKleinMcpConfig } from "./pi-mcp-config";

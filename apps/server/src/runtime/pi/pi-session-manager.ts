@@ -7,7 +7,7 @@ import {
   convertToLlm,
 } from "@earendil-works/pi-coding-agent";
 
-import type { AgentRole } from "@agents/core/agent-role";
+import type { AgentRole } from "@agents";
 import { CONVERSATION_TURN_PROTOCOL_CUSTOM_TYPE } from "@shared/model/session/session-custom-types";
 import type { SessionMode } from "@shared/model/session/session-mode";
 import { isRecord } from "@shared/kernel/type-guards";

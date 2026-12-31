@@ -1,6 +1,6 @@
 import type { Logger } from "pino";
 
-import type { ConversationAgent } from "@agents/core/conversation-agent";
+import type { ConversationAgent } from "@agents";
 
 export interface ConversationAgentDisposalOptions {
   readonly failedEvent: string;

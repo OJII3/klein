@@ -8,14 +8,13 @@ import type { TSchema } from "typebox";
 import { Value } from "typebox/value";
 import type { Logger } from "pino";
 
-import type { AgentTool } from "@agents/core/agent-tool";
-import type { SurfaceTextAdapter } from "@agents/core/surface-text-adapter";
 import {
+  type AgentTool,
+  type SurfaceTextAdapter,
   SURFACE_TEXT_REWRITE_CUSTOM_TYPE,
   type SurfaceTextRewriteResult,
   type SurfaceTextRewriter,
-} from "@agents/core/surface-text-rewriter";
-
+} from "@agents";
 export type SurfaceTextRewriteMode = "before-send" | "context-only";
 
 export interface SurfaceTextRewriteExtensionOptions {

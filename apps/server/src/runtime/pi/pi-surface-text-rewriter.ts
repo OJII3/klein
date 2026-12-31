@@ -1,16 +1,13 @@
 import type { Api, AssistantMessage, Model } from "@earendil-works/pi-ai";
 import type { CreateAgentSessionOptions, ModelRuntime } from "@earendil-works/pi-coding-agent";
 
-import type {
-  SurfaceTextRewriteRequest,
-  SurfaceTextRewriteResult,
-  SurfaceTextRewriter,
-} from "@agents/core/surface-text-rewriter";
 import {
+  type SurfaceTextRewriteRequest,
+  type SurfaceTextRewriteResult,
+  type SurfaceTextRewriter,
   shouldRewriteSurfaceText,
   type SurfaceTextRewritePrefilter,
-} from "@agents/core/surface-text-rewrite-prefilter";
-
+} from "@agents";
 export const SURFACE_TEXT_REWRITE_POLICY_VERSION = "surface-text-v2";
 export const DEFAULT_SURFACE_TEXT_REWRITE_TIMEOUT_MS = 2_500;
 export const DEFAULT_SURFACE_TEXT_REWRITE_CONTEXT_ONLY_TIMEOUT_MS = 10_000;

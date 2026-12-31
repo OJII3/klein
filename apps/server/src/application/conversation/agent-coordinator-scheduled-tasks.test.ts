@@ -25,7 +25,7 @@ import {
   createMessage,
   createProactiveStub,
   eventText,
-} from "./agent-coordinator-test-helpers";
+} from "@testing/agent-coordinator-test-helpers";
 import {
   FileChannelSessionStateStore,
   getChannelRotationBucket,

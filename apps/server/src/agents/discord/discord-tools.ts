@@ -2,7 +2,7 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { Logger } from "pino";
 
 import type { AgentImageAnalyzer } from "@agents/core/agent-factory";
-import type { WorkerControl } from "@shared/model/worker/worker-control";
+import type { WorkerControl } from "@modules/worker";
 import type { DiscordChannelApi, DiscordUserResolver } from "@modules/discord";
 import type { ScheduledTaskStore, WatchCheckRunner } from "@modules/scheduling";
 import type { TextToSpeech } from "@modules/voice";

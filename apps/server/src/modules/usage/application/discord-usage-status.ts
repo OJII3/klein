@@ -2,10 +2,7 @@ import type { Logger } from "pino";
 
 import { formatMonthlyUsageStatus } from "./format-monthly-usage-status";
 import type { GetMonthlyUsageLimit } from "./get-monthly-usage-limit";
-
-export interface DiscordActivityPort {
-  setActivity(name: string): void;
-}
+import type { DiscordActivityPort } from "../ports/discord-activity-port";
 
 export interface DiscordUsageStatusUpdaterDependencies {
   readonly getMonthlyUsageLimit?: GetMonthlyUsageLimit;

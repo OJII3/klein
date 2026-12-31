@@ -10,10 +10,9 @@ import {
 } from "@earendil-works/pi-ai";
 import type { FileEntry, ModelRuntime } from "@earendil-works/pi-coding-agent";
 
-import { DiscordAgent } from "@agents/discord/discord-agent";
-import { createDiscordAgentTools } from "@agents/discord/discord-tools";
+import { createDiscordAgentTools, DiscordAgent } from "@agents";
 import { loadProfile } from "@app/profile";
-import { loadPromptFile } from "@application/conversation/prompt";
+import { loadPromptFile } from "@application";
 import {
   DiscordUserDirectory,
   parseDiscordChannelId,
@@ -28,16 +27,14 @@ import {
 } from "@modules/scheduling/composition";
 import { MarkdownUserMemoryStore } from "@modules/user-memory/composition";
 import {
+  buildLinearBranchBeforeEntry,
   createPiAgentFactory,
   createPiModelRuntime,
   ensureConfiguredModels,
   resolveConfiguredModel,
-} from "@runtime/pi/pi-agent-runtime";
-import {
-  buildLinearBranchBeforeEntry,
   serializeSessionEntriesToJsonl,
   type LoadedEvalFeedbackCase,
-} from "@runtime/pi/session-eval-store";
+} from "@runtime";
 
 import {
   attachLiveRequestCapture,

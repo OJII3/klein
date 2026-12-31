@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { resolve } from "node:path";
 
-import type { AgentRole } from "@agents/core/agent-role";
+import type { AgentRole } from "@agents";
 import { userEnvironmentKey, type UserEnvironment } from "@shared/io/user-environment";
 
 /**

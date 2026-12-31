@@ -4,13 +4,8 @@ import type {
   SharedMemoryScope as ContractSharedMemoryScope,
 } from "@klein/webui-api";
 
-import type {
-  SharedMemoryScope as SourceSharedMemoryScope,
-  SharedMemoryEditor as SourceSharedMemoryEditor,
-  SharedMemoryReader as SourceSharedMemoryReader,
-} from "@modules/shared-memory";
-
-export type SharedMemoryWebSource = SourceSharedMemoryReader & SourceSharedMemoryEditor;
+import type { SharedMemoryScope as SourceSharedMemoryScope } from "@modules/shared-memory";
+import type { SharedMemoryWebSource } from "@webui/ports/shared-memory-web-source";
 
 export function createSharedMemoryWebAdapter(
   source: SharedMemoryWebSource | undefined,

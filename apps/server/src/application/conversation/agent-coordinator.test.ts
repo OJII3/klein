@@ -15,7 +15,7 @@ import {
   createMessage,
   createProactiveStub,
   eventText,
-} from "./agent-coordinator-test-helpers";
+} from "@testing/agent-coordinator-test-helpers";
 import { getChannelRotationBucket } from "./channel-session-state-store";
 import { MemoryInbox } from "../../testing/memory-inbox";
 

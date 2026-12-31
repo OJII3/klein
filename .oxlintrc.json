@@ -73,12 +73,24 @@
                 "message": "app may import modules only via @modules/<name> or @modules/<name>/composition"
               },
               {
-                "regex": "^@(?:discord|webui)/.+",
-                "message": "app must use @discord/@webui public surfaces"
+                "regex": "^@discord/.+",
+                "message": "app must use @discord public surfaces"
+              },
+              {
+                "group": ["@webui/**", "!@webui/composition"],
+                "message": "app may import webui only via @webui or @webui/composition"
+              },
+              {
+                "regex": "^@(?:application|agents|runtime)/.+",
+                "message": "app must import application, agents, and runtime via their public index"
               },
               {
                 "regex": "^\\.\\./",
                 "message": "app must import outside its directory via path aliases"
+              },
+              {
+                "regex": "^@testing(?:/|$)",
+                "message": "Only tests and src/testing may import @testing"
               }
             ]
           }
@@ -93,7 +105,15 @@
           {
             "patterns": [
               {
-                "group": ["@app/**", "@runtime/**", "@discord/**", "@webui/**"],
+                "group": [
+                  "@app/**",
+                  "@runtime",
+                  "@runtime/**",
+                  "@discord",
+                  "@discord/**",
+                  "@webui",
+                  "@webui/**"
+                ],
                 "message": "application layer must not import app, runtime, discord, or webui"
               },
               {
@@ -101,8 +121,20 @@
                 "message": "application layer must import modules via their public index"
               },
               {
+                "regex": "^@agents/.+",
+                "message": "application layer must import agents via its public index"
+              },
+              {
+                "group": ["@klein/**"],
+                "message": "application layer must not import @klein"
+              },
+              {
                 "regex": "^\\.\\./",
                 "message": "application layer must import outside its directory via path aliases"
+              },
+              {
+                "regex": "^@testing(?:/|$)",
+                "message": "Only tests and src/testing may import @testing"
               }
             ]
           }
@@ -117,7 +149,17 @@
           {
             "patterns": [
               {
-                "group": ["@app/**", "@runtime/**", "@application/**", "@discord/**", "@webui/**"],
+                "group": [
+                  "@app/**",
+                  "@runtime",
+                  "@runtime/**",
+                  "@application",
+                  "@application/**",
+                  "@discord",
+                  "@discord/**",
+                  "@webui",
+                  "@webui/**"
+                ],
                 "message": "agents layer must not import app, runtime, application, discord, or webui"
               },
               {
@@ -125,8 +167,16 @@
                 "message": "agents layer must import modules via their public index"
               },
               {
+                "group": ["@klein/**"],
+                "message": "agents layer must not import @klein"
+              },
+              {
                 "regex": "^\\.\\./",
                 "message": "agents layer must import outside its directory via path aliases"
+              },
+              {
+                "regex": "^@testing(?:/|$)",
+                "message": "Only tests and src/testing may import @testing"
               }
             ]
           }
@@ -141,7 +191,15 @@
           {
             "patterns": [
               {
-                "group": ["@app/**", "@application/**", "@discord/**", "@webui/**"],
+                "group": [
+                  "@app/**",
+                  "@application",
+                  "@application/**",
+                  "@discord",
+                  "@discord/**",
+                  "@webui",
+                  "@webui/**"
+                ],
                 "message": "runtime layer must not import app, application, discord, or webui"
               },
               {
@@ -149,8 +207,16 @@
                 "message": "runtime layer must import modules via their public index"
               },
               {
+                "regex": "^@agents/.+",
+                "message": "runtime layer must import agents via its public index"
+              },
+              {
                 "regex": "^\\.\\./",
                 "message": "runtime layer must import outside its directory via path aliases"
+              },
+              {
+                "regex": "^@testing(?:/|$)",
+                "message": "Only tests and src/testing may import @testing"
               }
             ]
           }
@@ -165,7 +231,17 @@
           {
             "patterns": [
               {
-                "group": ["@app/**", "@agents/**", "@runtime/**", "@application/**", "@webui/**"],
+                "group": [
+                  "@app/**",
+                  "@agents",
+                  "@agents/**",
+                  "@runtime",
+                  "@runtime/**",
+                  "@application",
+                  "@application/**",
+                  "@webui",
+                  "@webui/**"
+                ],
                 "message": "discord layer must not import app, agents, runtime, application, or webui"
               },
               {
@@ -173,8 +249,16 @@
                 "message": "discord layer must import modules via their public index"
               },
               {
+                "group": ["@klein/**"],
+                "message": "discord layer must not import @klein"
+              },
+              {
                 "regex": "^\\.\\./",
                 "message": "discord layer must import outside its directory via path aliases"
+              },
+              {
+                "regex": "^@testing(?:/|$)",
+                "message": "Only tests and src/testing may import @testing"
               }
             ]
           }
@@ -189,7 +273,17 @@
           {
             "patterns": [
               {
-                "group": ["@app/**", "@agents/**", "@runtime/**", "@application/**", "@discord/**"],
+                "group": [
+                  "@app/**",
+                  "@agents",
+                  "@agents/**",
+                  "@runtime",
+                  "@runtime/**",
+                  "@application",
+                  "@application/**",
+                  "@discord",
+                  "@discord/**"
+                ],
                 "message": "webui layer must not import app, agents, runtime, application, or discord"
               },
               {
@@ -197,8 +291,153 @@
                 "message": "webui layer must import modules via their public index"
               },
               {
+                "group": ["@klein/**", "!@klein/webui-api", "!@klein/webui-api/**"],
+                "message": "webui layer may import only @klein/webui-api"
+              },
+              {
                 "regex": "^\\.\\./",
                 "message": "webui layer must import outside its directory via path aliases"
+              },
+              {
+                "regex": "^@testing(?:/|$)",
+                "message": "Only tests and src/testing may import @testing"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/server/src/webui/ports/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@app/**",
+                  "@agents",
+                  "@agents/**",
+                  "@runtime",
+                  "@runtime/**",
+                  "@application",
+                  "@application/**",
+                  "@discord",
+                  "@discord/**",
+                  "@webui",
+                  "@webui/application",
+                  "@webui/application/**",
+                  "@webui/infrastructure",
+                  "@webui/infrastructure/**",
+                  "@webui/composition",
+                  "@webui/composition/**"
+                ],
+                "message": "webui ports must not import app, agents, runtime, application, discord, or other webui layers"
+              },
+              {
+                "regex": "^@modules/[^/]+/.+",
+                "message": "webui ports must import modules via their public index"
+              },
+              {
+                "group": ["@klein/**", "!@klein/webui-api", "!@klein/webui-api/**"],
+                "message": "webui ports may import only @klein/webui-api"
+              },
+              {
+                "regex": "^\\.\\./",
+                "message": "webui ports must import outside their directory via path aliases"
+              },
+              {
+                "regex": "^@testing(?:/|$)",
+                "message": "Only tests and src/testing may import @testing"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/server/src/webui/application/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@app/**",
+                  "@agents",
+                  "@agents/**",
+                  "@runtime",
+                  "@runtime/**",
+                  "@application",
+                  "@application/**",
+                  "@discord",
+                  "@discord/**",
+                  "@webui",
+                  "@webui/infrastructure",
+                  "@webui/infrastructure/**",
+                  "@webui/composition",
+                  "@webui/composition/**"
+                ],
+                "message": "webui application must not import app, agents, runtime, application, discord, the webui index, infrastructure, or composition"
+              },
+              {
+                "regex": "^@modules/[^/]+/.+",
+                "message": "webui application must import modules via their public index"
+              },
+              {
+                "group": ["@klein/**", "!@klein/webui-api", "!@klein/webui-api/**"],
+                "message": "webui application may import only @klein/webui-api"
+              },
+              {
+                "regex": "^\\.\\./",
+                "message": "webui application must import outside its directory via path aliases"
+              },
+              {
+                "regex": "^@testing(?:/|$)",
+                "message": "Only tests and src/testing may import @testing"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/server/src/webui/infrastructure/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@app/**",
+                  "@agents",
+                  "@agents/**",
+                  "@runtime",
+                  "@runtime/**",
+                  "@application",
+                  "@application/**",
+                  "@discord",
+                  "@discord/**",
+                  "@webui",
+                  "@webui/composition",
+                  "@webui/composition/**"
+                ],
+                "message": "webui infrastructure must not import app, agents, runtime, application, discord, the webui index, or composition"
+              },
+              {
+                "regex": "^@modules/[^/]+/.+",
+                "message": "webui infrastructure must import modules via their public index"
+              },
+              {
+                "regex": "^\\.\\./",
+                "message": "webui infrastructure must import outside its directory via path aliases"
+              },
+              {
+                "regex": "^@testing(?:/|$)",
+                "message": "Only tests and src/testing may import @testing"
               }
             ]
           }
@@ -215,18 +454,31 @@
               {
                 "group": [
                   "@app/**",
+                  "@agents",
                   "@agents/**",
+                  "@runtime",
                   "@runtime/**",
+                  "@application",
                   "@application/**",
+                  "@discord",
                   "@discord/**",
+                  "@webui",
                   "@webui/**",
                   "@modules/**"
                 ],
                 "message": "shared layer must not import app, agents, runtime, application, discord, webui, or modules"
               },
               {
+                "group": ["@klein/**"],
+                "message": "shared layer must not import @klein"
+              },
+              {
                 "regex": "^\\.\\./",
                 "message": "shared layer must import outside its directory via path aliases"
+              },
+              {
+                "regex": "^@testing(?:/|$)",
+                "message": "Only tests and src/testing may import @testing"
               }
             ]
           }
@@ -243,10 +495,15 @@
               {
                 "group": [
                   "@app/**",
+                  "@agents",
                   "@agents/**",
+                  "@runtime",
                   "@runtime/**",
+                  "@application",
                   "@application/**",
+                  "@discord",
                   "@discord/**",
+                  "@webui",
                   "@webui/**",
                   "@modules/**",
                   "@shared/model/**",
@@ -258,6 +515,10 @@
               {
                 "regex": "^\\.\\./",
                 "message": "shared kernel must import outside its directory via path aliases"
+              },
+              {
+                "regex": "^@testing(?:/|$)",
+                "message": "Only tests and src/testing may import @testing"
               }
             ]
           }
@@ -276,10 +537,15 @@
                   "node:*",
                   "node:*/**",
                   "@app/**",
+                  "@agents",
                   "@agents/**",
+                  "@runtime",
                   "@runtime/**",
+                  "@application",
                   "@application/**",
+                  "@discord",
                   "@discord/**",
+                  "@webui",
                   "@webui/**",
                   "@modules/**",
                   "@shared/io/**",
@@ -290,6 +556,10 @@
               {
                 "regex": "^\\.\\./",
                 "message": "shared model must import outside its directory via path aliases"
+              },
+              {
+                "regex": "^@testing(?:/|$)",
+                "message": "Only tests and src/testing may import @testing"
               }
             ]
           }
@@ -306,10 +576,15 @@
               {
                 "group": [
                   "@app/**",
+                  "@agents",
                   "@agents/**",
+                  "@runtime",
                   "@runtime/**",
+                  "@application",
                   "@application/**",
+                  "@discord",
                   "@discord/**",
+                  "@webui",
                   "@webui/**"
                 ],
                 "message": "modules must not import app, agents, runtime, application, discord, or webui"
@@ -321,6 +596,54 @@
               {
                 "regex": "^\\.\\./",
                 "message": "module root files must use relative imports within the module"
+              },
+              {
+                "regex": "^@testing(?:/|$)",
+                "message": "Only tests and src/testing may import @testing"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/server/src/modules/*/index.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@app/**",
+                  "@agents",
+                  "@agents/**",
+                  "@runtime",
+                  "@runtime/**",
+                  "@application",
+                  "@application/**",
+                  "@discord",
+                  "@discord/**",
+                  "@webui",
+                  "@webui/**"
+                ],
+                "message": "modules must not import app, agents, runtime, application, discord, or webui"
+              },
+              {
+                "regex": "^@modules/[^/]+/.+",
+                "message": "modules must import other modules via their public index"
+              },
+              {
+                "group": ["@klein/**"],
+                "message": "module index must not import @klein"
+              },
+              {
+                "regex": "^\\.\\./",
+                "message": "module root files must use relative imports within the module"
+              },
+              {
+                "regex": "^@testing(?:/|$)",
+                "message": "Only tests and src/testing may import @testing"
               }
             ]
           }
@@ -340,10 +663,15 @@
                   "**/application/**",
                   "**/infrastructure/**",
                   "@app/**",
+                  "@agents",
                   "@agents/**",
+                  "@runtime",
                   "@runtime/**",
+                  "@application",
                   "@application/**",
+                  "@discord",
                   "@discord/**",
+                  "@webui",
                   "@webui/**",
                   "@klein/**",
                   "@shared/io/**"
@@ -357,6 +685,10 @@
               {
                 "regex": "^\\.\\./\\.\\./",
                 "message": "domain layer must not import outside its module; use @shared/model"
+              },
+              {
+                "regex": "^@testing(?:/|$)",
+                "message": "Only tests and src/testing may import @testing"
               }
             ]
           }
@@ -375,13 +707,23 @@
                   "**/application/**",
                   "**/infrastructure/**",
                   "@app/**",
+                  "@agents",
                   "@agents/**",
+                  "@runtime",
                   "@runtime/**",
+                  "@application",
                   "@application/**",
+                  "@discord",
                   "@discord/**",
-                  "@webui/**"
+                  "@webui",
+                  "@webui/**",
+                  "@shared/io/**"
                 ],
-                "message": "ports layer must not import application, infrastructure, app, agents, runtime, application, discord, or webui"
+                "message": "ports layer must not import application, infrastructure, app, agents, runtime, application, discord, webui, or shared/io"
+              },
+              {
+                "group": ["@klein/**"],
+                "message": "ports layer must not import @klein"
               },
               {
                 "regex": "^@modules/",
@@ -390,6 +732,10 @@
               {
                 "regex": "^\\.\\./\\.\\./",
                 "message": "ports layer must not import outside its module; use @shared/model"
+              },
+              {
+                "regex": "^@testing(?:/|$)",
+                "message": "Only tests and src/testing may import @testing"
               }
             ]
           }
@@ -408,13 +754,22 @@
                   "**/application/**",
                   "**/infrastructure/**",
                   "@app/**",
+                  "@agents",
                   "@agents/**",
+                  "@runtime",
                   "@runtime/**",
+                  "@application",
                   "@application/**",
+                  "@discord",
                   "@discord/**",
+                  "@webui",
                   "@webui/**"
                 ],
                 "message": "application layer must not import application, infrastructure, app, agents, runtime, application, discord, or webui layers"
+              },
+              {
+                "group": ["@klein/**"],
+                "message": "application layer must not import @klein"
               },
               {
                 "regex": "^@modules/[^/]+/.+",
@@ -423,6 +778,10 @@
               {
                 "regex": "^\\.\\./\\.\\./",
                 "message": "application layer must not import outside its module; use public surfaces or @shared/model"
+              },
+              {
+                "regex": "^@testing(?:/|$)",
+                "message": "Only tests and src/testing may import @testing"
               }
             ]
           }
@@ -440,10 +799,15 @@
                 "group": [
                   "**/infrastructure/**",
                   "@app/**",
+                  "@agents",
                   "@agents/**",
+                  "@runtime",
                   "@runtime/**",
+                  "@application",
                   "@application/**",
+                  "@discord",
                   "@discord/**",
+                  "@webui",
                   "@webui/**"
                 ],
                 "message": "infrastructure layer must not import infrastructure, app, agents, runtime, application, discord, or webui"
@@ -455,6 +819,10 @@
               {
                 "regex": "^\\.\\./\\.\\./",
                 "message": "infrastructure layer must not import outside its module; use public surfaces or @shared/model"
+              },
+              {
+                "regex": "^@testing(?:/|$)",
+                "message": "Only tests and src/testing may import @testing"
               }
             ]
           }
@@ -472,10 +840,15 @@
                 "group": [
                   "**/infrastructure/**",
                   "@app/**",
+                  "@agents",
                   "@agents/**",
+                  "@runtime",
                   "@runtime/**",
+                  "@application",
                   "@application/**",
+                  "@discord",
                   "@discord/**",
+                  "@webui",
                   "@webui/**"
                 ],
                 "message": "infrastructure layer must not import infrastructure, app, agents, runtime, application, discord, or webui"
@@ -496,6 +869,10 @@
               {
                 "regex": "^\\.\\./\\.\\./\\.\\./",
                 "message": "infrastructure layer must not import outside its module; use public surfaces or @shared/model"
+              },
+              {
+                "regex": "^@testing(?:/|$)",
+                "message": "Only tests and src/testing may import @testing"
               }
             ]
           }
@@ -503,7 +880,51 @@
       }
     },
     {
-      "files": ["apps/server/src/**/*.test.ts", "apps/server/src/testing/**/*.ts"],
+      "files": ["apps/server/scripts/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@modules/*/**", "!@modules/*/composition"],
+                "message": "scripts may import modules only via @modules/<name> or @modules/<name>/composition"
+              },
+              {
+                "regex": "^@discord/.+",
+                "message": "scripts must use @discord public surfaces"
+              },
+              {
+                "group": ["@webui/**", "!@webui/composition"],
+                "message": "scripts may import webui only via @webui or @webui/composition"
+              },
+              {
+                "regex": "^@(?:application|agents|runtime)/.+",
+                "message": "scripts must import application, agents, and runtime via their public index"
+              },
+              {
+                "group": ["@klein/**"],
+                "message": "scripts must not import @klein"
+              },
+              {
+                "regex": "^\\.\\./",
+                "message": "scripts must import outside their directory via path aliases"
+              },
+              {
+                "regex": "^@testing(?:/|$)",
+                "message": "Only tests and src/testing may import @testing"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/server/src/**/*.test.ts",
+        "apps/server/src/testing/**/*.ts",
+        "apps/server/scripts/**/*.test.ts"
+      ],
       "rules": {
         "no-restricted-imports": "off"
       }

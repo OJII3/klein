@@ -1,22 +1,15 @@
 import type { AgentDefinition } from "./agent-definition";
 import type { AgentTool } from "./agent-tool";
+import type {
+  StandaloneAgentCreationOptions as SharedStandaloneAgentCreationOptions,
+  StandaloneAgentFactory as SharedStandaloneAgentFactory,
+  StandaloneAgentPromptOptions as SharedStandaloneAgentPromptOptions,
+  StandaloneAgentSession,
+} from "@shared/model/agent/standalone-agent";
 
-export interface StandaloneAgentPromptOptions {
-  readonly signal?: AbortSignal;
-  readonly timeoutMs?: number;
-}
-export interface StandaloneAgent {
-  prompt(text: string, options?: StandaloneAgentPromptOptions): Promise<string | undefined>;
-  dispose(): void;
-}
+export type StandaloneAgentPromptOptions = SharedStandaloneAgentPromptOptions;
+export type StandaloneAgent = StandaloneAgentSession;
+export type StandaloneAgentCreationOptions = SharedStandaloneAgentCreationOptions;
 
-export interface StandaloneAgentCreationOptions {
-  readonly sessionKey: string;
-}
-export interface StandaloneAgentFactory<TTool extends AgentTool = AgentTool> {
-  create(
-    definition: AgentDefinition,
-    tools: readonly TTool[],
-    options: StandaloneAgentCreationOptions,
-  ): Promise<StandaloneAgent>;
-}
+export type StandaloneAgentFactory<TTool extends AgentTool = AgentTool> =
+  SharedStandaloneAgentFactory<TTool, AgentDefinition>;

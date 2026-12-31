@@ -6,7 +6,7 @@ import pino from "pino";
 import type { AgentFactory } from "@agents/core/agent-factory";
 import type { AgentRuntime } from "@agents/core/agent-runtime";
 import type { AgentTurn } from "@agents/core/agent-turn";
-import type { WorkerControl } from "@shared/model/worker/worker-control";
+import type { WorkerControl } from "@modules/worker";
 import { DiscordAgent } from "@agents/discord/discord-agent";
 import { InMemoryScheduledTaskStore } from "../../testing/test-stubs";
 import { createDiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";

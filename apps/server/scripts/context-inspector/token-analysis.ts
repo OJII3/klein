@@ -6,7 +6,7 @@ import {
 } from "@earendil-works/pi-ai";
 
 import { isRecord } from "@shared/kernel/type-guards";
-import { TURN_CONTEXT_CUSTOM_TYPE } from "@runtime/pi/pi-turn-context";
+import { TURN_CONTEXT_CUSTOM_TYPE } from "@runtime";
 
 import { isUnknownArray } from "./json-helpers";
 import type {

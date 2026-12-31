@@ -8,7 +8,7 @@ import {
   createMessage,
   createProactiveStub,
   eventText,
-} from "./agent-coordinator-test-helpers";
+} from "@testing/agent-coordinator-test-helpers";
 import { MAX_CONSECUTIVE_BOT_REPLIES } from "./conversation-pacing";
 
 test("runs an approved direct message in the user's private scope", async () => {

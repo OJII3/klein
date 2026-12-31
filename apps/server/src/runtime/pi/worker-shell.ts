@@ -13,7 +13,7 @@ import {
   type WorkerBashShell,
 } from "@klein/pi-sandboxed-shell";
 
-import type { AgentRole } from "@agents/core/agent-role";
+import type { AgentRole } from "@agents";
 import { userEnvironmentKey, type UserEnvironment } from "@shared/io/user-environment";
 
 export type WorkerShell = WorkerBashShell;

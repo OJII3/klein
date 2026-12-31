@@ -1,8 +1,8 @@
 import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
-import type { WorkerResult } from "@shared/model/worker/worker-control";
+import type { WorkerResult } from "@modules/worker";
 import type { AccessScope } from "@shared/model/access";
 import type { DiscordJsService } from "@discord";
-import type { ClosedWorker } from "@application/worker/worker-agent-coordinator";
+import type { ClosedWorker } from "@application";
 
 export type DiscordToolPort = Pick<
   DiscordJsService,
