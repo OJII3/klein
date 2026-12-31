@@ -150,14 +150,6 @@ test("gives every module a public index without infrastructure exports", () => {
   for (const name of moduleDirectories) {
     const directory = join(modulesDirectory, name);
     const indexPath = join(directory, "index.ts");
-    for (const layer of ["domain", "ports"]) {
-      const layerPath = join(directory, layer);
-      if (!existsSync(layerPath)) {
-        violations.push(
-          `${relative(repositoryRoot, layerPath)}: missing module ${layer}/ directory`,
-        );
-      }
-    }
     if (!readdirSync(directory).includes("index.ts")) {
       violations.push(`${relative(repositoryRoot, indexPath)}: missing module index.ts`);
       continue;
@@ -171,7 +163,6 @@ test("gives every module a public index without infrastructure exports", () => {
     [
       "Every module directory must expose an index.ts public surface.",
       "A module index.ts must not import or export anything from ./infrastructure/.",
-      "Every module directory must have domain/ and ports/ directories.",
       "A module index.ts must not import or export anything from ./composition/.",
       ...violations,
     ].join("\n"),

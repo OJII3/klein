@@ -30,7 +30,7 @@ Every LLM-facing surface — system prompts (`SOUL.md`, `PROACTIVITY.md`, worker
 `apps/server/src` is a modular monolith. Dependencies point inward and never cycle; `bun lint` (`.oxlintrc.json` overrides and `import/no-cycle`) enforces the roles and forbids cycles, and `bun test` (`repository-conventions.test.ts`) checks module surfaces, layer indexes, and shared model ownership.
 
 - `shared/kernel/` — pure technical primitives with no Klein domain vocabulary. `shared/model/` — the cross-context shared language (types and pure functions), placed under the owning context, with only cross-cutting concepts directly at the root. `shared/io/` — filesystem persistence primitives.
-- `modules/<name>/` — a bounded context. `domain/` and `ports/` are required; `application/` and `infrastructure/` exist when the module needs them.
+- `modules/<name>/` — a bounded context. `domain/`, `ports/`, `application/`, and `infrastructure/` exist when the module needs them.
   - `index.ts` is the module's public surface: domain, ports, and application; it must not export `infrastructure/` or `composition`, and must not import `@klein/*`. `composition.ts` exposes concrete adapters for the composition root only and exists when the module has adapters.
   - Domain and ports do not import other modules; application and infrastructure import another module only through `@modules/<name>`. Within a module, domain does not import ports, application, or infrastructure; ports do not import application or infrastructure; application does not import infrastructure.
 - `agents/` — LLM-facing roles and tools. Imports module public surfaces and `shared/`.
