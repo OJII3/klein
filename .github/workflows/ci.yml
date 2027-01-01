@@ -65,7 +65,7 @@ jobs:
           agent-browser install --with-deps
 
       - name: Test browser E2E (Bun test)
-        run: bun test apps/server/src/modules/site-login/site-login.e2e.test.ts
+        run: bun test apps/server/src/modules/site-login/infrastructure/site-login.e2e.test.ts
 
   ci-gate:
     needs: [fast, heavy]
