@@ -18,6 +18,12 @@ export {
   parseDiscordChannelId,
 } from "./domain/discord-channel-session-key";
 export {
+  CHANNEL_ROTATION_IDLE_MS,
+  createDiscordConversationSessionKey,
+  getChannelRotationBucket,
+  isChannelRotationDue,
+} from "./domain/discord-channel-session-state";
+export {
   isDiscordConversationKey,
   isSameDiscordConversationKey,
   serializeDiscordConversationKey,
@@ -53,3 +59,4 @@ export type {
 } from "./ports/discord-gateway";
 export type { DiscordUserProfileReader } from "./ports/discord-user-profile-reader";
 export type { DiscordUserResolver } from "./ports/discord-user-resolver";
+export type { ChannelSessionStateStore } from "./ports/channel-session-state-store";

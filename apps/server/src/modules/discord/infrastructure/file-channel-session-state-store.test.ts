@@ -4,15 +4,15 @@ import { join } from "node:path";
 import test from "node:test";
 
 import type { ChannelSessionState } from "@shared/model/conversation/channel-session-state";
-import { serializeDiscordConversationKey } from "@modules/discord";
+import { serializeDiscordConversationKey } from "../domain/discord-conversation-key";
 import {
   CHANNEL_ROTATION_IDLE_MS,
-  FileChannelSessionStateStore,
   createDiscordConversationSessionKey,
   getChannelRotationBucket,
   isChannelRotationDue,
-} from "./channel-session-state-store";
-import { createTempDir } from "../../testing/temp-dir";
+} from "../domain/discord-channel-session-state";
+import { FileChannelSessionStateStore } from "./file-channel-session-state-store";
+import { createTempDir } from "../../../testing/temp-dir";
 
 function jst(isoLocal: string): number {
   return Date.parse(`${isoLocal}+09:00`);

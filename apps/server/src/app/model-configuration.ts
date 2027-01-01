@@ -1,4 +1,4 @@
-import type { AppConfig } from "./config/config-schema";
+import type { AppConfig } from "./config-schema";
 import { resolveVoiceChatConfig } from "@modules/voice";
 import { resolveSharedMemoryConfig } from "@modules/shared-memory";
 import { resolveUserMemoryConfig } from "@modules/user-memory";

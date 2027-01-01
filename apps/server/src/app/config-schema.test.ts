@@ -6,7 +6,7 @@ import { test } from "bun:test";
 import { Check } from "typebox/value";
 
 import { parseJson } from "@shared/kernel/type-guards";
-import { renderConfigSchema } from "../../../scripts/generate-config-schema";
+import { renderConfigSchema } from "../../scripts/generate-config-schema";
 import { ConfigSchema } from "./config-schema";
 
 function createConfig(

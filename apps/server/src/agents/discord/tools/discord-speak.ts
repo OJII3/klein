@@ -1,7 +1,7 @@
 import { Type } from "typebox";
 
 import { singleTextField } from "@agents/core/surface-text-adapter";
-import { defineSurfaceTool } from "./surface-tool";
+import { defineSurfaceTool } from "@agents/core/surface-tool";
 
 export function createDiscordSpeakTool(
   speak: (text: string, toolCallId?: string) => Promise<void>,

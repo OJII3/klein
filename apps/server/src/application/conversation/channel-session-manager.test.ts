@@ -7,9 +7,9 @@ import { createDiscordAccessPolicy } from "@modules/channel-access/domain/discor
 import type { DiscordAccessPolicy } from "@modules/channel-access/domain/discord-access-policy";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import type { ChannelSessionState } from "@shared/model/conversation/channel-session-state";
-import type { ChannelSessionStateStore } from "./ports/channel-session-state-store";
+import type { ChannelSessionStateStore } from "@modules/discord";
 import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
-import { getChannelRotationBucket } from "./channel-session-state-store";
+import { getChannelRotationBucket } from "@modules/discord";
 import { ChannelSessionManager } from "./channel-session-manager";
 
 function createHarness(

@@ -3,7 +3,8 @@ import { join, resolve } from "node:path";
 
 import type { Logger } from "pino";
 
-import { buildWorkerSystemPrompt, WorkerAgentCoordinator, FileWorkerStore } from "@application";
+import { buildWorkerSystemPrompt, WorkerAgentCoordinator } from "@application";
+import { FileWorkerStore } from "@modules/worker/composition";
 import {
   createDeferredValue,
   type DiscordToolPort,
@@ -47,7 +48,7 @@ import {
   type ShellCommandOptions,
   type ShellCommandResult,
 } from "@klein/pi-sandboxed-shell";
-import type { AppConfig } from "./config/config-schema";
+import type { AppConfig } from "./config-schema";
 import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import {
   isOwnerAccessScope,

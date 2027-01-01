@@ -2,7 +2,7 @@ import { Type } from "typebox";
 
 import type { DiscordChannelApi } from "@modules/discord";
 import type { SurfaceTextAdapter } from "@agents/core/surface-text-adapter";
-import { defineSurfaceTool } from "./surface-tool";
+import { defineSurfaceTool } from "@agents/core/surface-tool";
 
 export const DISCORD_ASK_TEXT_ADAPTER: SurfaceTextAdapter = {
   extract(input) {

@@ -5,7 +5,7 @@ import test from "node:test";
 
 import type { SkillSummary } from "@klein/webui-api";
 
-import type { SkillAudienceCapabilities } from "@runtime/pi/skill-availability";
+import type { SkillAudienceCapabilities } from "@runtime/pi/pi-skill-availability";
 import { PiSkillReader } from "./pi-skill-reader";
 import { createTempDir } from "../../../testing/temp-dir";
 

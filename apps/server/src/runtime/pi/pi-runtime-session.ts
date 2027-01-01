@@ -33,7 +33,7 @@ import {
   extractHandoffSummaryResponse,
   HANDOFF_COMPACTION_INSTRUCTIONS,
   HANDOFF_SUMMARY_MAX_TOKENS,
-} from "./handoff-summary";
+} from "./pi-handoff-summary";
 import { readLastAssistantText } from "./pi-assistant-text";
 import { createPiEventPrompt } from "./pi-event-prompt";
 import {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { AppConfig } from "./config/config-schema";
+import type { AppConfig } from "./config-schema";
 import { collectModelsInUse } from "./model-configuration";
 
 function createConfig(overrides: Partial<AppConfig> = {}): AppConfig {

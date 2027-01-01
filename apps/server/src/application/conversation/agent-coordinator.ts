@@ -11,7 +11,11 @@ import type {
 } from "@modules/channel-access";
 import type { DiscordMessage } from "@shared/model/discord/message";
 import type { DiscordOperatingStatus } from "@application/discord-operating-lifecycle";
-import type { DiscordUserDirectory, DiscordChannelApi } from "@modules/discord";
+import type {
+  ChannelSessionStateStore,
+  DiscordUserDirectory,
+  DiscordChannelApi,
+} from "@modules/discord";
 import type { SharedMemoryConversation } from "@modules/shared-memory";
 import type { InitiativeWorkerResultHandler } from "@modules/initiative";
 import type { ProactiveDeliveryOperations } from "@modules/proactivity";
@@ -19,7 +23,6 @@ import type { UserMemoryObserver, UserMemoryStore } from "@modules/user-memory";
 import type { ScheduledTaskStore, WatchCheckRunner } from "@modules/scheduling";
 import { parseAccessScope, PUBLIC_ACCESS_SCOPE, type AccessScope } from "@shared/model/access";
 import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
-import type { ChannelSessionStateStore } from "./ports/channel-session-state-store";
 import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
 import { ChannelSessionManager } from "./channel-session-manager";
 import {

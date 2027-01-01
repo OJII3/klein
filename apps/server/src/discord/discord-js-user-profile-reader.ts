@@ -8,7 +8,7 @@ import {
   type DiscordServiceProfileGuild,
   type DiscordServiceProfileGuildMember,
   type DiscordServiceProfileUser,
-} from "./discord-js-user-profile";
+} from "./discord-js-profile-mapping";
 
 export class DiscordJsUserProfileReader implements DiscordUserProfileReader {
   private readonly client: Pick<DiscordServiceClient, "users" | "guilds">;

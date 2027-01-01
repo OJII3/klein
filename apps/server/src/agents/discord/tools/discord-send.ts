@@ -9,7 +9,7 @@ import {
 import { singleTextField } from "@agents/core/surface-text-adapter";
 import { PROMISE_BLOCK_ERROR, type PromiseGuard } from "@agents/tools/promise-guard";
 import { appendUnresolvedMentionNote } from "./discord-mention-note";
-import { defineSurfaceTool } from "./surface-tool";
+import { defineSurfaceTool } from "@agents/core/surface-tool";
 
 // Why: Discord renders the typing indicator asynchronously, so the message must wait briefly after sendTyping or the indicator may not be visible before the message arrives.
 const TYPING_INDICATOR_VISIBLE_MS = 1_000;

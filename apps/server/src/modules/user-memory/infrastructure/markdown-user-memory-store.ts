@@ -18,7 +18,7 @@ import {
   type UserMemorySectionKey,
   type UserMemorySummary,
 } from "../domain/user-memory";
-import { parseUserMemory, renderUserMemory } from "./markdown-user-memory-format";
+import { parseUserMemory, renderUserMemory } from "../domain/markdown-user-memory-format";
 import type {
   UserMemoryEditor,
   UserMemoryReader,

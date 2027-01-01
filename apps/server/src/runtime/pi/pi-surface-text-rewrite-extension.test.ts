@@ -15,7 +15,7 @@ import {
   type SurfaceTextRewriteResult,
   type SurfaceTextRewriter,
 } from "@agents/core/surface-text-rewriter";
-import { createSurfaceTextRewriteExtension } from "./surface-text-rewrite-extension";
+import { createSurfaceTextRewriteExtension } from "./pi-surface-text-rewrite-extension";
 import {
   createStubAssistantMessage,
   createStubExtensionContext,

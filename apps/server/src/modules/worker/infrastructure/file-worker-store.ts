@@ -1,26 +1,10 @@
-import type { WorkerResult, WorkerScope, WorkerStatus } from "@modules/worker";
+import type { WorkerResult } from "../domain/worker";
 import { parseAccessScope } from "@shared/model/access";
 import { isDiscordConversationKey } from "@modules/discord";
 import { JsonRecordStore } from "@shared/io/json-file-store";
 import { isRecord } from "@shared/kernel/type-guards";
+import type { StoredWorker, WorkerStore } from "../ports/worker-store";
 
-/** Why: The worker metadata that outlives the process. The Pi session itself lives in `sessions/worker/`. */
-export interface StoredWorker extends WorkerScope {
-  readonly id: string;
-  readonly prompt: string;
-  readonly status: WorkerStatus;
-  readonly createdAt: string;
-  readonly updatedAt: string;
-  readonly closeAfterResult: boolean;
-  readonly lastResult?: WorkerResult;
-  readonly resultDeliveredAt?: string;
-}
-
-export interface WorkerStore {
-  list(): Promise<readonly StoredWorker[]>;
-  save(worker: StoredWorker): Promise<void>;
-  delete(id: string): Promise<void>;
-}
 export class FileWorkerStore implements WorkerStore {
   private readonly records: JsonRecordStore<StoredWorker>;
 

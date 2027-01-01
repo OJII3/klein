@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { WatchTool } from "@modules/scheduling/ports/watch-tool";
-import { renderWatchToolSection } from "./watch-tool-section";
+import { renderWatchToolSection } from "./pi-watch-tool-section";
 
 const fetchTool: WatchTool = {
   name: "fetch_content",

@@ -1,8 +1,8 @@
 import type { AgentRole } from "@agents";
 import { AGENT_BROWSER_MCP_SERVER_NAME } from "@klein/pi-agent-browser-mcp";
-import { enablesAgentBrowser } from "./agent-browser-mcp";
+import { enablesAgentBrowser } from "./pi-agent-browser-mcp";
 import type { PiTool } from "./pi-tool";
-import type { ToolAuthorization } from "./tool-permissions";
+import type { ToolAuthorization } from "./pi-tool-permissions";
 
 /**
  * Why: `secret_run` must stay gated on `bash`, and `site_login` additionally needs

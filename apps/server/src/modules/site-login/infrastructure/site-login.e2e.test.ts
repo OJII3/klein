@@ -7,14 +7,14 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { createAgentBrowserEnvironment } from "@klein/pi-agent-browser-mcp";
-import { BrowserDisplayManager } from "../../runtime/browser/display";
-import { agentBrowserSessionName } from "../../runtime/pi/agent-browser-mcp";
-import { createTempDir } from "../../testing/temp-dir";
-import { generateTotp } from "./domain/site-login";
-import { SiteLoginService, saveSiteLoginFromSecret } from "./application/site-login-service";
-import { CdpSiteLoginBrowser } from "./infrastructure/cdp-site-login-browser";
-import { FileSiteLoginStore } from "./infrastructure/file-site-login-store";
-import { NodeSha1Hasher } from "./infrastructure/node-sha1-hasher";
+import { BrowserDisplayManager } from "@runtime/browser/display";
+import { agentBrowserSessionName } from "@runtime/pi/pi-agent-browser-mcp";
+import { createTempDir } from "@testing/temp-dir";
+import { generateTotp } from "../domain/site-login";
+import { SiteLoginService, saveSiteLoginFromSecret } from "../application/site-login-service";
+import { CdpSiteLoginBrowser } from "./cdp-site-login-browser";
+import { FileSiteLoginStore } from "./file-site-login-store";
+import { NodeSha1Hasher } from "./node-sha1-hasher";
 import { SecretCipher, secretKeyPath } from "@modules/secrets/infrastructure/secret-cipher";
 
 const USERNAME = "alice@example.test";

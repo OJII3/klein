@@ -26,10 +26,8 @@ import {
   createProactiveStub,
   eventText,
 } from "@testing/agent-coordinator-test-helpers";
-import {
-  FileChannelSessionStateStore,
-  getChannelRotationBucket,
-} from "./channel-session-state-store";
+import { getChannelRotationBucket } from "@modules/discord";
+import { FileChannelSessionStateStore } from "@modules/discord/composition";
 import { MAX_INBOX_ATTEMPTS } from "./conversation-inbox";
 import { createTempDir } from "../../testing/temp-dir";
 import { MemoryInbox } from "../../testing/memory-inbox";

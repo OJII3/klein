@@ -1,7 +1,6 @@
 import type { Logger } from "pino";
 
 import type { ConversationAgent } from "@agents";
-import type { DiscordChannelApi } from "@modules/discord";
 import type { DiscordAccessPolicy } from "@modules/channel-access";
 import {
   ownerAccessScope,
@@ -10,15 +9,16 @@ import {
   resolveConversationPrincipal,
 } from "@shared/model/access";
 import type { ChannelSessionState } from "@shared/model/conversation/channel-session-state";
-import type { ChannelSessionStateStore } from "./ports/channel-session-state-store";
 import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
-import { serializeDiscordConversationKey } from "@modules/discord";
 import {
   CHANNEL_ROTATION_IDLE_MS,
+  type ChannelSessionStateStore,
   createDiscordConversationSessionKey,
+  type DiscordChannelApi,
   getChannelRotationBucket,
   isChannelRotationDue,
-} from "./channel-session-state-store";
+  serializeDiscordConversationKey,
+} from "@modules/discord";
 import { ConversationSessionRunner } from "./conversation-session-runner";
 
 export interface ChannelSessionManagerDependencies<

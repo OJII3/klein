@@ -19,7 +19,7 @@ import {
   type DiscordServiceMessagePageOptions,
   type DiscordServiceSendableUser,
 } from "./discord-js-service";
-import type { DiscordServiceProfileGuild } from "./discord-js-user-profile";
+import type { DiscordServiceProfileGuild } from "./discord-js-profile-mapping";
 
 export interface FakeDiscordChannel extends DiscordServiceChannel {
   send?(payload: unknown): Promise<unknown>;

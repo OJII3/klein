@@ -11,7 +11,7 @@ import {
   agentBrowserSessionName,
   enablesAgentBrowser,
   migrateLegacyAgentBrowserProfile,
-} from "./agent-browser-mcp";
+} from "./pi-agent-browser-mcp";
 
 test("keeps the profile inside the user's credentials", () => {
   const environment = resolveUserEnvironment("/tmp/agent", "123");

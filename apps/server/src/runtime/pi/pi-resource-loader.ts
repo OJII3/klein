@@ -16,7 +16,7 @@ import type { PiRuntimeTrace } from "@klein/pi-runtime-trace";
 import { createWebToolsExtension } from "@klein/pi-web";
 
 import type { AgentTool, SurfaceTextRewriter } from "@agents";
-import { createHandoffSummarizer, HANDOFF_COMPACTION_INSTRUCTIONS } from "./handoff-summary";
+import { createHandoffSummarizer, HANDOFF_COMPACTION_INSTRUCTIONS } from "./pi-handoff-summary";
 import { createConversationTurnProtocolExtension } from "./pi-conversation-turn-protocol";
 import { loadKleinMcpConfig } from "./pi-mcp-config";
 import { setEmbeddedQuickJSWasmPath } from "./pi-internals";
@@ -25,8 +25,8 @@ import { resolveQuickJsWasmPath } from "@shared/kernel/quickjs-wasm";
 import {
   createSurfaceTextRewriteExtension,
   type SurfaceTextRewriteMode,
-} from "./surface-text-rewrite-extension";
-import type { ToolAuthorization } from "./tool-permissions";
+} from "./pi-surface-text-rewrite-extension";
+import type { ToolAuthorization } from "./pi-tool-permissions";
 
 export const DEFAULT_SKILLS_DIRECTORIES: readonly string[] = [
   "config/klein/skills",

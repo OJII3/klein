@@ -13,7 +13,7 @@ import {
   extractHandoffSummaryResponse,
   formatHandoffSummary,
   HANDOFF_COMPACTION_INSTRUCTIONS,
-} from "./handoff-summary";
+} from "./pi-handoff-summary";
 import {
   createStubAssistantMessage,
   createStubCompactionPreparation,

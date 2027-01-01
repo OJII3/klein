@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { hasUserMemoryContent, type UserMemory } from "../domain/user-memory";
-import { parseUserMemory, renderUserMemory } from "./markdown-user-memory-format";
+import { parseUserMemory, renderUserMemory } from "../domain/markdown-user-memory-format";
 
 function createMemory(overrides: Partial<UserMemory> = {}): UserMemory {
   return {
