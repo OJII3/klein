@@ -355,7 +355,7 @@ test("resolves caption mentions before the guard, send, and result", async () =>
 
   const result = await tool.execute(
     "tool-call",
-    { source: dataUri, caption: "@Satsuki 見て" },
+    { source: dataUri, caption: "@satsuki 見て" },
     undefined,
     undefined,
     await createStubExtensionToolContext(),
@@ -405,7 +405,7 @@ test("appends a note when caption mentions stay plain text", async () => {
       text:
         `Sent image image.png (${PNG.byteLength} bytes) to Discord with caption: @unknown 見て.\n` +
         "Note: these handles stayed plain text because no known Discord username matched: @unknown. " +
-        "Only usernames seen in messages resolve, not display names; check the spelling.",
+        "Only exact usernames seen in messages resolve (case-sensitive), not display names; write the username exactly as shown and check the spelling.",
     },
   ]);
   assert.deepEqual(result.details, { unresolvedUsernames: ["unknown"] });

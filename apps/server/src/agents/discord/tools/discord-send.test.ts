@@ -275,7 +275,7 @@ test("resolves @username mentions before the guard, send, and result", async () 
   const context = await createStubExtensionToolContext();
 
   const result = await executeWithFakeTimers(() =>
-    tool.execute("tool-call", { content: "@Satsuki ありがとう" }, undefined, undefined, context),
+    tool.execute("tool-call", { content: "@satsuki ありがとう" }, undefined, undefined, context),
   );
 
   const expected = "<@123456789012345678> ありがとう";
@@ -317,7 +317,7 @@ test("appends a note when mentions stay plain text", async () => {
       text:
         "The message was sent to Discord.\nSent content:\n@unknown さん\n" +
         "Note: these handles stayed plain text because no known Discord username matched: @unknown. " +
-        "Only usernames seen in messages resolve, not display names; check the spelling.",
+        "Only exact usernames seen in messages resolve (case-sensitive), not display names; write the username exactly as shown and check the spelling.",
     },
   ]);
   assert.deepEqual(result.details, {

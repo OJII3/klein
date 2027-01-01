@@ -6,6 +6,6 @@ export function appendUnresolvedMentionNote(
   const handles = unresolvedUsernames.map((username) => `@${username}`).join(", ");
   return (
     `${text}\nNote: these handles stayed plain text because no known Discord username matched: ${handles}. ` +
-    "Only usernames seen in messages resolve, not display names; check the spelling."
+    "Only exact usernames seen in messages resolve (case-sensitive), not display names; write the username exactly as shown and check the spelling."
   );
 }

@@ -250,11 +250,11 @@ test("resolves username mentions to user IDs", () => {
   assert.deepEqual(result.unresolvedUsernames, []);
 });
 
-test("resolves username mentions case-insensitively through the resolver", () => {
-  const result = resolveDiscordUsernameMentions("@Satsuki @KLEIN", resolveMentionUser);
+test("resolves username mentions case-sensitively", () => {
+  const result = resolveDiscordUsernameMentions("@Satsuki @KLEIN @satsuki", resolveMentionUser);
 
-  assert.equal(result.content, "<@123456789012345678> <@987654321098765432>");
-  assert.deepEqual(result.unresolvedUsernames, []);
+  assert.equal(result.content, "@Satsuki @KLEIN <@123456789012345678>");
+  assert.deepEqual(result.unresolvedUsernames, ["Satsuki", "KLEIN"]);
 });
 
 test("keeps unknown handles literal and lists them once in encounter order", () => {

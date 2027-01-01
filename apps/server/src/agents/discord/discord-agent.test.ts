@@ -1083,7 +1083,7 @@ test("resolves username mentions in discord_send through the discord user direct
     watchCheckRunner: silentWatchCheckRunner,
   });
 
-  await executeToolByName(tools, "discord_send", { content: "@Satsuki ありがとう" });
+  await executeToolByName(tools, "discord_send", { content: "@satsuki ありがとう" });
 
   assert.equal(sentContent, "<@123456789012345678> ありがとう");
 });
@@ -1135,7 +1135,7 @@ test("remembers users seen through discord_read and discord_channel_history for 
 
   await executeToolByName(tools, "discord_read", { messageId: "message-456" });
   await executeToolByName(tools, "discord_channel_history", { channelId: "channel-123" });
-  await executeToolByName(tools, "discord_send", { content: "@Satsuki と @haruka" });
+  await executeToolByName(tools, "discord_send", { content: "@satsuki と @haruka" });
 
   assert.deepEqual(sent, ["<@123456789012345678> と <@222222222222222222>"]);
 });

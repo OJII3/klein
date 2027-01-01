@@ -148,7 +148,7 @@ export function resolveDiscordUsernameMentions(
       }
 
       const user = resolveUser(handle);
-      if (user) {
+      if (user && user.username === handle) {
         result += `<@${user.id}>${rawHandle.slice(handle.length)}`;
         index += 1 + rawHandle.length;
         continue;
