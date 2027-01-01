@@ -17,7 +17,7 @@ export function createDiscordConversationSessionKey(
 
 export const CHANNEL_ROTATION_IDLE_MS = 60 * 60 * 1_000;
 
-const CHANNEL_ROTATION_INTERVAL_HOURS = 4;
+const CHANNEL_ROTATION_INTERVAL_HOURS = 6;
 
 export function getChannelRotationBucket(timestamp: number): string {
   const { hour } = japanLocalParts(timestamp);
