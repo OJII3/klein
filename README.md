@@ -16,7 +16,7 @@ cp .env.example .env
 
 Set `DISCORD_BOT_TOKEN`, `DISCORD_APPLICATION_ID`, and provider API keys in `.env`, then configure access rules and models in `config/config.jsonc`.
 
-Klein does not connect to Slack; the lab Slack connection lives in the `OJII3/Research` repo under `.agents/skills/slack/`, and `slack-watch` posts its hourly digest to Discord directly.
+Slack is reachable by the agent through the Slack MCP server configured in the agent directory (`<runtime.agentDir>/mcp.json`, owner-only by default); the legacy lab Slack skill lives in the `OJII3/Research` repo under `.agents/skills/slack/`, and `slack-watch` posts its hourly digest to Discord directly.
 
 ```sh
 bun run start
