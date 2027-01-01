@@ -280,10 +280,7 @@ test("preserves existing mention markup and everyone and here", () => {
     resolveMentionUser,
   );
 
-  assert.equal(
-    result.content,
-    "<@123> <@!456> <@&789> @everyone @here <@123456789012345678>",
-  );
+  assert.equal(result.content, "<@123> <@!456> <@&789> @everyone @here <@123456789012345678>");
   assert.deepEqual(result.unresolvedUsernames, []);
 });
 
@@ -330,20 +327,14 @@ test("resolves usernames containing dots and underscores", () => {
 });
 
 test("does not resolve a known prefix of a longer unknown handle", () => {
-  const result = resolveDiscordUsernameMentions(
-    "@satsukifoo @satsuki.b",
-    resolveMentionUser,
-  );
+  const result = resolveDiscordUsernameMentions("@satsukifoo @satsuki.b", resolveMentionUser);
 
   assert.equal(result.content, "@satsukifoo @satsuki.b");
   assert.deepEqual(result.unresolvedUsernames, ["satsukifoo", "satsuki.b"]);
 });
 
 test("does not resolve a handle immediately after a slash", () => {
-  const result = resolveDiscordUsernameMentions(
-    "example.com/@satsuki",
-    resolveMentionUser,
-  );
+  const result = resolveDiscordUsernameMentions("example.com/@satsuki", resolveMentionUser);
 
   assert.equal(result.content, "example.com/@satsuki");
   assert.deepEqual(result.unresolvedUsernames, []);
