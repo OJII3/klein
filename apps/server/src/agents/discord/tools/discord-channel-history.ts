@@ -8,7 +8,7 @@ import type {
   DiscordChannelHistoryOrder,
 } from "@shared/model/discord/message";
 import { formatDiscordChannelHistoryMessage } from "@modules/discord";
-import type { DiscordChannelApi } from "@modules/discord";
+import type { DiscordChannelApi, DiscordUserDirectory } from "@modules/discord";
 import { isRecord } from "@shared/kernel/type-guards";
 
 const DEFAULT_CHANNEL_HISTORY_LIMIT = 30;
@@ -77,6 +77,7 @@ export function createDiscordChannelHistoryTool(
   currentChannelId: string,
   store: DiscordChannelHistoryStore,
   requester?: Parameters<DiscordChannelApi["readMessages"]>[1],
+  directory?: Pick<DiscordUserDirectory, "remember">,
 ) {
   return defineTool({
     name: "discord_channel_history",
@@ -141,6 +142,8 @@ export function createDiscordChannelHistoryTool(
       } catch (error) {
         throw new Error(describeDiscordChannelHistoryError(error, channelId), { cause: error });
       }
+
+      for (const message of messages) directory?.remember(message.author);
 
       const orderedMessages = order === "oldest" ? messages.toReversed() : messages;
       const responseId = store.save({ channelId, order, messages: orderedMessages });

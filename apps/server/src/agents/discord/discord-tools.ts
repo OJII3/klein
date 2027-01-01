@@ -3,7 +3,7 @@ import type { Logger } from "pino";
 
 import type { AgentImageAnalyzer } from "@agents/core/agent-factory";
 import type { WorkerControl } from "@modules/worker";
-import type { DiscordChannelApi, DiscordUserResolver } from "@modules/discord";
+import type { DiscordChannelApi, DiscordUserDirectory } from "@modules/discord";
 import type { ScheduledTaskStore, WatchCheckRunner } from "@modules/scheduling";
 import type { TextToSpeech } from "@modules/voice";
 import type { UserMemoryStore } from "@modules/user-memory";
@@ -62,7 +62,7 @@ export interface DiscordAgentToolsOptions {
   readonly scheduledTaskStore?: ScheduledTaskStore;
   readonly watchCheckRunner: WatchCheckRunner;
   readonly userMemoryStore?: UserMemoryStore;
-  readonly discordUserDirectory?: DiscordUserResolver;
+  readonly discordUserDirectory?: Pick<DiscordUserDirectory, "resolve" | "remember">;
   readonly workers?: WorkerControl;
   readonly sessionFilePath?: () => string | undefined;
   readonly proactive?: ProactiveToolOperations;
@@ -135,12 +135,14 @@ export function createDiscordAgentTools(
         options.channelId,
         createDiscordImageAnalysis(options.analyzeImage),
         ownerUserId !== undefined ? { userId: ownerUserId } : undefined,
+        options.discordUserDirectory,
       ),
       createDiscordChannelHistoryTool(
         options.channelApi,
         options.channelId,
         channelHistoryStore,
         ownerUserId !== undefined ? { userId: ownerUserId } : undefined,
+        options.discordUserDirectory,
       ),
       createDiscordChannelHistoryContentTool(channelHistoryStore),
     ],
@@ -161,6 +163,7 @@ export function createDiscordAgentTools(
               options.channelId,
               promiseGuard,
               options.onMessageSent,
+              options.discordUserDirectory,
             ),
           ],
     () => [createDiscordSilentTool()],
@@ -173,6 +176,7 @@ export function createDiscordAgentTools(
         options.channelId,
         promiseGuard,
         options.onMessageSent,
+        options.discordUserDirectory,
       ),
     ],
     whenAvailable(

@@ -21,7 +21,7 @@ import {
   userAccessScope,
   type AccessScope,
 } from "@shared/model/access";
-import type { DiscordUserResolver } from "@modules/discord/ports/discord-user-resolver";
+import { DiscordUserDirectory } from "@modules/discord";
 import type { LocationReader } from "@modules/location/ports/location-store";
 import type { RouteMapService } from "@modules/map/ports/map-sources";
 import type { UserMemoryStore } from "@modules/user-memory/ports/user-memory-store";
@@ -41,6 +41,8 @@ const silentWatchCheckRunner: WatchCheckRunner = {
     return { output: "", decision: "silent", exitCode: 0, durationMs: 0, state: {} };
   },
 };
+
+type DiscordUserDirectoryStub = Pick<DiscordUserDirectory, "resolve" | "remember">;
 
 const message: DiscordMessage = {
   author: {
@@ -72,6 +74,7 @@ function createToolsFor(
     readonly accessScope?: AccessScope;
     readonly scheduledTaskStore?: ScheduledTaskStore;
     readonly speak?: (text: string, toolCallId?: string) => Promise<void>;
+    readonly discordUserDirectory?: DiscordUserDirectoryStub;
   } = {},
 ) {
   return (toolContext: AgentToolContext) =>
@@ -85,6 +88,7 @@ function createToolsFor(
       requesterUserId: toolContext.requesterId,
       scheduledTaskStore: options.scheduledTaskStore,
       speak: options.speak,
+      discordUserDirectory: options.discordUserDirectory,
       watchCheckRunner: silentWatchCheckRunner,
     });
 }
@@ -253,10 +257,11 @@ test("exposes user_memory_get only for owner and requester-scoped sessions", () 
       throw new Error("Unexpected update call in test stub");
     },
   };
-  const discordUserDirectory: DiscordUserResolver = {
+  const discordUserDirectory: DiscordUserDirectoryStub = {
     resolve() {
       return undefined;
     },
+    remember() {},
   };
   const build = (options: {
     readonly accessScope?: AccessScope;
@@ -918,10 +923,11 @@ const stubUserMemoryStore: UserMemoryStore = {
   },
 };
 
-const stubDiscordUserDirectory: DiscordUserResolver = {
+const stubDiscordUserDirectory: DiscordUserDirectoryStub = {
   resolve() {
     return undefined;
   },
+  remember() {},
 };
 
 test("composes the full owner tool set in a stable order", () => {
@@ -1041,4 +1047,95 @@ test("exposes location tools only for an owner session and route_map only with a
   assert.ok(withMap.has("route_map"));
   assert.ok(!withoutOwnerId.has("location_read"));
   assert.ok(!withoutOwnerId.has("route_map"));
+});
+
+test("resolves username mentions in discord_send through the discord user directory", async () => {
+  let sentContent: string | undefined;
+  const channelApi = createStubDiscordChannelApi({
+    async sendTyping() {
+      throw new Error("typing failed");
+    },
+    async sendMessage(_channelId, content) {
+      sentContent = content;
+    },
+  });
+  const discordUserDirectory: DiscordUserDirectoryStub = {
+    resolve(username) {
+      return username.toLowerCase() === "satsuki"
+        ? {
+            bot: false,
+            id: "123456789012345678",
+            username: "satsuki",
+            displayName: "さつき",
+            firstSeenAt: "2026-10-14T09:30:42.123Z",
+            lastSeenAt: "2026-10-14T09:30:42.123Z",
+          }
+        : undefined;
+    },
+    remember() {},
+  };
+  const tools = createDiscordAgentTools({
+    analyzeImage: async () => "",
+    channelApi,
+    channelId: "channel-123",
+    discordUserDirectory,
+    ownerFeaturesAllowed: false,
+    watchCheckRunner: silentWatchCheckRunner,
+  });
+
+  await executeToolByName(tools, "discord_send", { content: "@Satsuki ありがとう" });
+
+  assert.equal(sentContent, "<@123456789012345678> ありがとう");
+});
+
+test("remembers users seen through discord_read and discord_channel_history for discord_send", async () => {
+  const sent: string[] = [];
+  const channelApi = createStubDiscordChannelApi({
+    async readMessage() {
+      return message;
+    },
+    async readMessages() {
+      return [
+        {
+          attachments: [],
+          author: {
+            bot: false,
+            id: "222222222222222222",
+            username: "haruka",
+            displayName: "はるか",
+          },
+          channelId: "channel-123",
+          content: "こんにちは",
+          id: "message-1",
+          occurredAt: "2026-10-14T09:30:42.123Z",
+        },
+      ];
+    },
+    async sendTyping() {
+      throw new Error("typing failed");
+    },
+    async sendMessage(_channelId, content) {
+      sent.push(content);
+    },
+  });
+  const discordUserDirectory = new DiscordUserDirectory({
+    async load() {
+      return [];
+    },
+    async save() {},
+  });
+  const tools = createDiscordAgentTools({
+    analyzeImage: async () => "",
+    channelApi,
+    channelId: "channel-123",
+    discordUserDirectory,
+    ownerFeaturesAllowed: false,
+    watchCheckRunner: silentWatchCheckRunner,
+  });
+
+  await executeToolByName(tools, "discord_read", { messageId: "message-456" });
+  await executeToolByName(tools, "discord_channel_history", { channelId: "channel-123" });
+  await executeToolByName(tools, "discord_send", { content: "@Satsuki と @haruka" });
+
+  assert.deepEqual(sent, ["<@123456789012345678> と <@222222222222222222>"]);
 });

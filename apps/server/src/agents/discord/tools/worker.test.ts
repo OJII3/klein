@@ -251,3 +251,56 @@ test("wires image analysis into the worker's discord_read tool", async () => {
     },
   ]);
 });
+
+test("remembers the author read through the worker's discord_read tool", async () => {
+  const remembered: string[] = [];
+  const tools = createWorkerTools(
+    {
+      async getChannelLocation(channelId) {
+        return { channelId };
+      },
+      async readMessage() {
+        return {
+          author: {
+            bot: false,
+            id: "123456789012345678",
+            username: "satsuki",
+            displayName: "さつき",
+          },
+          channelId: "channel-a",
+          content: "読み取った本文",
+          id: "message-1",
+          occurredAt: "2026-10-14T09:30:42.123Z",
+          images: [],
+        };
+      },
+    },
+    "channel-a",
+    "public",
+    "worker-1",
+    new InMemoryScheduledTaskStore(),
+    runner,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    false,
+    {
+      remember(user) {
+        remembered.push(user.username);
+      },
+    },
+  );
+  const readTool = tools.find((tool) => tool.name === "discord_read");
+  assert.ok(readTool);
+
+  await readTool.execute(
+    "tool-call",
+    { messageId: "message-1" },
+    undefined,
+    undefined,
+    await createStubExtensionToolContext(),
+  );
+
+  assert.deepEqual(remembered, ["satsuki"]);
+});

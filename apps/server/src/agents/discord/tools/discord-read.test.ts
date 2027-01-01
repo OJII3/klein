@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { ImageAnalysisError } from "@agents/core/image-analysis";
 import { createStubExtensionToolContext } from "../../../testing/test-stubs";
-import type { DiscordMessage } from "@shared/model/discord/message";
+import type { DiscordMessage, DiscordUser } from "@shared/model/discord/message";
 import { createDiscordReadTool } from "./discord-read";
 
 const message: DiscordMessage = {
@@ -211,4 +211,42 @@ test("reads a message from the explicitly provided channel", async () => {
     channelId: "linked-channel",
     messageId: "linked-message",
   });
+});
+
+test("remembers the author and reply author of a read message", async () => {
+  const remembered: DiscordUser[] = [];
+  const replyAuthor: DiscordUser = {
+    bot: false,
+    id: "987654321098765432",
+    username: "klein",
+    displayName: "クライン",
+  };
+  const tool = createDiscordReadTool(
+    {
+      async readMessage() {
+        return {
+          ...message,
+          replyTo: { id: "message-123", author: replyAuthor, content: "返信元" },
+        };
+      },
+    },
+    "current-channel",
+    undefined,
+    undefined,
+    {
+      remember(user) {
+        remembered.push(user);
+      },
+    },
+  );
+
+  await tool.execute(
+    "tool-call",
+    { messageId: "message-456" },
+    undefined,
+    undefined,
+    await createStubExtensionToolContext(),
+  );
+
+  assert.deepEqual(remembered, [message.author, replyAuthor]);
 });

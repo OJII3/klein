@@ -5,7 +5,7 @@ import type { AgentImageAnalyzer } from "@agents/core/agent-factory";
 import { toImageAnalysisFailure, type ImageAnalysisFailure } from "@agents/core/image-analysis";
 import type { DiscordMessage } from "@shared/model/discord/message";
 import { formatDiscordMessage } from "@modules/discord";
-import type { DiscordChannelApi } from "@modules/discord";
+import type { DiscordChannelApi, DiscordUserDirectory } from "@modules/discord";
 
 export type DiscordImageAnalysis = (
   message: DiscordMessage,
@@ -30,6 +30,7 @@ export function createDiscordReadTool(
   currentChannelId: string,
   analyzeImages?: DiscordImageAnalysis,
   requester?: Parameters<DiscordChannelApi["readMessage"]>[1],
+  directory?: Pick<DiscordUserDirectory, "remember">,
 ) {
   return defineTool({
     name: "discord_read",
@@ -56,6 +57,8 @@ export function createDiscordReadTool(
         },
         requester,
       );
+      directory?.remember(message.author);
+      if (message.replyTo?.author) directory?.remember(message.replyTo.author);
       const formattedMessage = formatDiscordMessage(message);
       let imageAnalysis: string | undefined;
       let imageAnalysisFailure: ImageAnalysisFailure | undefined;

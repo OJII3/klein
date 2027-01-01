@@ -29,6 +29,7 @@ export {
   formatDiscordUser,
   isDiscordMessageAddressedToCharacter,
   resolveDiscordMentions,
+  resolveDiscordUsernameMentions,
 } from "./domain/discord-message-format";
 export { DiscordOperatingState, type DiscordOperatingMode } from "./domain/discord-operating-state";
 export type { DiscordReactionEvent } from "./domain/discord-reaction";

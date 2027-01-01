@@ -1,7 +1,7 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 
 import type { AgentImageAnalyzer } from "@agents/core/agent-factory";
-import type { DiscordChannelApi } from "@modules/discord";
+import type { DiscordChannelApi, DiscordUserDirectory } from "@modules/discord";
 import type { ScheduledTaskStore, WatchCheckRunner } from "@modules/scheduling";
 import type { AccessScope } from "@shared/model/access";
 import type { CodingBackendLookup } from "@modules/coding";
@@ -25,6 +25,7 @@ export function createWorkerTools(
   codingBackends?: CodingBackendLookup,
   userProfiles?: DiscordUserProfileToolDependencies,
   ownerFeaturesAllowed = false,
+  discordUserDirectory?: Pick<DiscordUserDirectory, "remember">,
 ): readonly ToolDefinition[] {
   return [
     createDiscordReadTool(
@@ -32,6 +33,7 @@ export function createWorkerTools(
       channelId,
       createDiscordImageAnalysis(analyzeImage),
       requester,
+      discordUserDirectory,
     ),
     ...(userProfiles ? [createDiscordUserProfileTool(channelApi, channelId, userProfiles)] : []),
     ...createWatchTools(

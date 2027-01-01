@@ -3,9 +3,14 @@ import { basename, extname, isAbsolute } from "node:path";
 
 import { Type } from "typebox";
 
-import type { DiscordChannelApi } from "@modules/discord";
+import {
+  resolveDiscordUsernameMentions,
+  type DiscordChannelApi,
+  type DiscordUserResolver,
+} from "@modules/discord";
 import { optionalSingleTextField } from "@agents/core/surface-text-adapter";
 import { PROMISE_BLOCK_ERROR, type PromiseGuard } from "@agents/tools/promise-guard";
+import { appendUnresolvedMentionNote } from "./discord-mention-note";
 import { defineSurfaceTool } from "./surface-tool";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -15,6 +20,7 @@ export function createDiscordSendImageTool(
   channelId: string,
   guard?: PromiseGuard,
   onMessageSent?: () => void,
+  discordUserResolver?: DiscordUserResolver,
 ) {
   return defineSurfaceTool(
     {
@@ -23,7 +29,9 @@ export function createDiscordSendImageTool(
       exposure: "direct",
       description:
         "Send an image attachment to the current Discord conversation. " +
-        "Source must be an https URL, a data: URI, or an absolute local file path.",
+        "Source must be an https URL, a data: URI, or an absolute local file path. " +
+        "In the caption, write @username to mention a Discord user whose username you have seen in messages; " +
+        "only usernames resolve (not display names), and unknown handles stay plain text.",
       parameters: Type.Object({
         source: Type.String({
           minLength: 1,
@@ -31,12 +39,24 @@ export function createDiscordSendImageTool(
             "An https URL, a data: URI, or an absolute path to a local PNG, JPEG, GIF, or WebP image.",
         }),
         caption: Type.Optional(
-          Type.String({ minLength: 1, description: "Optional text to post with the image." }),
+          Type.String({
+            minLength: 1,
+            description:
+              "Optional text to post with the image. Use @username to mention a known Discord user.",
+          }),
         ),
       }),
       async execute(_toolCallId, params) {
         const source = params.source.trim();
-        const caption = params.caption?.trim() || undefined;
+        const rawCaption = params.caption?.trim() || undefined;
+        const mentions = rawCaption
+          ? discordUserResolver
+            ? resolveDiscordUsernameMentions(rawCaption, (username) =>
+                discordUserResolver.resolve(username),
+              )
+            : { content: rawCaption, unresolvedUsernames: [] }
+          : { content: undefined, unresolvedUsernames: [] };
+        const caption = mentions.content;
         await channelApi.sendTyping(channelId);
 
         const bytes = await readImageBytes(source);
@@ -68,12 +88,20 @@ export function createDiscordSendImageTool(
           content: [
             {
               type: "text",
-              text: `Sent image ${filename} (${bytes.byteLength} bytes) to Discord${
-                caption ? ` with caption: ${caption}` : ""
-              }.`,
+              text: appendUnresolvedMentionNote(
+                `Sent image ${filename} (${bytes.byteLength} bytes) to Discord${
+                  caption ? ` with caption: ${caption}` : ""
+                }.`,
+                mentions.unresolvedUsernames,
+              ),
             },
           ],
-          details: messageIds.length > 0 ? { messageIds } : {},
+          details: {
+            ...(messageIds.length > 0 ? { messageIds } : {}),
+            ...(mentions.unresolvedUsernames.length > 0
+              ? { unresolvedUsernames: mentions.unresolvedUsernames }
+              : {}),
+          },
         };
       },
     },

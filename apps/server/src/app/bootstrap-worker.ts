@@ -57,7 +57,7 @@ import {
   type AccessScope,
 } from "@shared/model/access";
 import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/io/user-environment";
-import type { DiscordUserResolver } from "@modules/discord";
+import type { DiscordUserDirectory } from "@modules/discord";
 import {
   type ScheduledTaskStore,
   type WatchCheckRunner,
@@ -96,7 +96,7 @@ export interface WorkerRuntimeDependencies {
   readonly maxWorkers?: number;
   readonly scheduledTaskStore: ScheduledTaskStore;
   readonly watchCheckRunner: WatchCheckRunner;
-  readonly discordUserDirectory: DiscordUserResolver;
+  readonly discordUserDirectory: Pick<DiscordUserDirectory, "resolve" | "remember">;
   readonly ownerUserId: string | undefined;
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly browserDisplay: BrowserDisplay | undefined;
@@ -333,6 +333,7 @@ export async function createWorkerRuntime(dependencies: WorkerRuntimeDependencie
         ownerRequester ? codingBackends : undefined,
         { users: discordUserDirectory, profiles: discordService },
         ownerFeaturesAllowed,
+        discordUserDirectory,
       );
       const execution = createWorkerExecution(workerId, accessScope, ownerFeaturesAllowed);
       if (!execution) return workerTools;

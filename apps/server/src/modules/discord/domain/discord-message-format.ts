@@ -75,6 +75,111 @@ export function resolveDiscordMentions(
   });
 }
 
+export function resolveDiscordUsernameMentions(
+  content: string,
+  resolveUser: (username: string) => DiscordUser | undefined,
+): { readonly content: string; readonly unresolvedUsernames: readonly string[] } {
+  const unresolvedUsernames: string[] = [];
+  const unresolvedKeys = new Set<string>();
+  const urlPattern = /(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S*/giu;
+  let result = "";
+  let index = 0;
+
+  while (index < content.length) {
+    const char = content.charAt(index);
+
+    if (char === "`" || (char === "~" && content.startsWith("~~~", index))) {
+      const runLength = countCharacterRun(content, index, char);
+      const marker = char.repeat(runLength);
+      const end = content.indexOf(marker, index + marker.length);
+      if (end < 0) {
+        result += content.slice(index);
+        break;
+      }
+      const endIndex = end + marker.length;
+      result += content.slice(index, endIndex);
+      index = endIndex;
+      continue;
+    }
+
+    if (/[a-z]/iu.test(char)) {
+      urlPattern.lastIndex = index;
+      const urlMatch = urlPattern.exec(content);
+      if (urlMatch && urlMatch.index === index) {
+        result += urlMatch[0];
+        index += urlMatch[0].length;
+        continue;
+      }
+    }
+
+    if (char === "@") {
+      const previous = index > 0 ? content[index - 1] : undefined;
+      if (
+        previous === "<" ||
+        previous === "@" ||
+        previous === "/" ||
+        previous === "\\" ||
+        isEmailLocalCharacter(previous)
+      ) {
+        result += char;
+        index += 1;
+        continue;
+      }
+
+      if (content[index + 1] === "@") {
+        result += "@@";
+        index += 2;
+        continue;
+      }
+
+      const rawHandle = /^[A-Za-z0-9._]+/u.exec(content.slice(index + 1))?.[0] ?? "";
+      const handle = rawHandle.replace(/\.+$/u, "");
+      if (handle.length === 0) {
+        result += char;
+        index += 1;
+        continue;
+      }
+
+      const key = handle.toLowerCase();
+      if (key === "everyone" || key === "here") {
+        result += `@${rawHandle}`;
+        index += 1 + rawHandle.length;
+        continue;
+      }
+
+      const user = resolveUser(handle);
+      if (user) {
+        result += `<@${user.id}>${rawHandle.slice(handle.length)}`;
+        index += 1 + rawHandle.length;
+        continue;
+      }
+
+      if (!unresolvedKeys.has(key)) {
+        unresolvedKeys.add(key);
+        unresolvedUsernames.push(handle);
+      }
+      result += `@${rawHandle}`;
+      index += 1 + rawHandle.length;
+      continue;
+    }
+
+    result += char;
+    index += 1;
+  }
+
+  return { content: result, unresolvedUsernames };
+}
+
+function countCharacterRun(content: string, start: number, character: string): number {
+  let end = start;
+  while (content[end] === character) end += 1;
+  return end - start;
+}
+
+function isEmailLocalCharacter(character: string | undefined): boolean {
+  return character !== undefined && /[A-Za-z0-9._%+-]/u.test(character);
+}
+
 export function isDiscordMessageAddressedToCharacter(
   message: Pick<DiscordMessage, "guildId" | "author" | "mentionsSelf" | "content">,
   characterName?: string,

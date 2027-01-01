@@ -9,6 +9,7 @@ import type {
   DiscordChannelHistoryPageRequest,
 } from "@shared/model/discord/message";
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
+import type { DiscordUserDirectory } from "@modules/discord";
 import { isRecord } from "@shared/kernel/type-guards";
 import {
   createDiscordChannelHistoryContentTool,
@@ -39,12 +40,22 @@ function historyMessage(
 
 type ReadMessages = Pick<DiscordChannelApi, "readMessages">["readMessages"];
 
-function createHistoryTool(readMessages: ReadMessages, currentChannelId = "current-channel") {
+function createHistoryTool(
+  readMessages: ReadMessages,
+  currentChannelId = "current-channel",
+  directory?: Pick<DiscordUserDirectory, "remember">,
+) {
   const store = new DiscordChannelHistoryStore();
   return {
     contentTool: createDiscordChannelHistoryContentTool(store),
     store,
-    tool: createDiscordChannelHistoryTool({ readMessages }, currentChannelId, store),
+    tool: createDiscordChannelHistoryTool(
+      { readMessages },
+      currentChannelId,
+      store,
+      undefined,
+      directory,
+    ),
   };
 }
 
@@ -298,6 +309,33 @@ test("returns a note when the channel has no messages", async () => {
 
   assert.match(textOf(result), /count=0/);
   assert.match(textOf(result), /No messages found\./);
+});
+
+test("remembers every author returned from channel history", async () => {
+  const remembered: string[] = [];
+  const botAuthor = {
+    bot: true,
+    id: "987654321098765432",
+    username: "klein",
+    displayName: "クライン",
+  };
+  const { tool } = createHistoryTool(
+    async () => [
+      historyMessage({ id: "message-1", author: user }),
+      historyMessage({ id: "message-2", author: botAuthor }),
+      historyMessage({ id: "message-3", author: user }),
+    ],
+    "current-channel",
+    {
+      remember(author) {
+        remembered.push(author.username);
+      },
+    },
+  );
+
+  await execute(tool, { channelId: "current-channel" });
+
+  assert.deepEqual(remembered, ["satsuki", "klein", "satsuki"]);
 });
 
 for (const [name, error, expected] of [

@@ -4,12 +4,27 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
+import type { DiscordUserResolver } from "@modules/discord";
+import type { DiscordUser } from "@shared/model/discord/message";
 import { createStubExtensionToolContext } from "../../../testing/test-stubs";
 import type { PromiseGuard } from "../../tools/promise-guard";
 import { createDiscordSendImageTool } from "./discord-send-image";
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01, 0x02]);
 const GIF = Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x00, 0x01]);
+
+const satsuki: DiscordUser = {
+  bot: false,
+  id: "123456789012345678",
+  username: "satsuki",
+  displayName: "さつき",
+};
+
+const mentionResolver: DiscordUserResolver = {
+  resolve(username) {
+    return username.toLowerCase() === satsuki.username ? satsuki : undefined;
+  },
+};
 
 test("downloads an https image and sends it with the caption", async () => {
   const originalFetch = globalThis.fetch;
@@ -312,4 +327,86 @@ test("blocks a caption that promises an untracked follow-up", async () => {
   assert.equal(checkedCaption, "後で報告します");
   assert.equal(typingCount, 1);
   assert.equal(sent, false);
+});
+
+test("resolves caption mentions before the guard, send, and result", async () => {
+  let guardedCaption: string | undefined;
+  let sentCaption: string | undefined;
+  const guard: PromiseGuard = {
+    async check(content) {
+      guardedCaption = content;
+      return { action: "allow" };
+    },
+  };
+  const tool = createDiscordSendImageTool(
+    {
+      async sendTyping() {},
+      async sendImage(_channelId, _bytes, _filename, caption) {
+        sentCaption = caption;
+        return [];
+      },
+    },
+    "current-channel",
+    guard,
+    undefined,
+    mentionResolver,
+  );
+  const dataUri = `data:image/png;base64,${Buffer.from(PNG).toString("base64")}`;
+
+  const result = await tool.execute(
+    "tool-call",
+    { source: dataUri, caption: "@Satsuki 見て" },
+    undefined,
+    undefined,
+    await createStubExtensionToolContext(),
+  );
+
+  const expected = "<@123456789012345678> 見て";
+  assert.equal(guardedCaption, expected);
+  assert.equal(sentCaption, expected);
+  assert.deepEqual(result.content, [
+    {
+      type: "text",
+      text: `Sent image image.png (${PNG.byteLength} bytes) to Discord with caption: ${expected}.`,
+    },
+  ]);
+  assert.deepEqual(result.details, {});
+});
+
+test("appends a note when caption mentions stay plain text", async () => {
+  let sentCaption: string | undefined;
+  const tool = createDiscordSendImageTool(
+    {
+      async sendTyping() {},
+      async sendImage(_channelId, _bytes, _filename, caption) {
+        sentCaption = caption;
+        return [];
+      },
+    },
+    "current-channel",
+    undefined,
+    undefined,
+    mentionResolver,
+  );
+  const dataUri = `data:image/png;base64,${Buffer.from(PNG).toString("base64")}`;
+
+  const result = await tool.execute(
+    "tool-call",
+    { source: dataUri, caption: "@unknown 見て" },
+    undefined,
+    undefined,
+    await createStubExtensionToolContext(),
+  );
+
+  assert.equal(sentCaption, "@unknown 見て");
+  assert.deepEqual(result.content, [
+    {
+      type: "text",
+      text:
+        `Sent image image.png (${PNG.byteLength} bytes) to Discord with caption: @unknown 見て.\n` +
+        "Note: these handles stayed plain text because no known Discord username matched: @unknown. " +
+        "Only usernames seen in messages resolve, not display names; check the spelling.",
+    },
+  ]);
+  assert.deepEqual(result.details, { unresolvedUsernames: ["unknown"] });
 });

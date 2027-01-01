@@ -14,6 +14,7 @@ import {
   formatDiscordUser,
   isDiscordMessageAddressedToCharacter,
   resolveDiscordMentions,
+  resolveDiscordUsernameMentions,
 } from "./discord-message-format";
 
 const user: DiscordUser = {
@@ -34,6 +35,41 @@ const role: DiscordRole = {
   id: "111111111111111111",
   name: "開発チーム",
 };
+
+const aliceDotted: DiscordUser = {
+  bot: false,
+  id: "222222222222222222",
+  username: "alice.b",
+  displayName: "Alice B",
+};
+
+const aliceUnderscored: DiscordUser = {
+  bot: false,
+  id: "333333333333333333",
+  username: "alice_b",
+  displayName: "Alice B",
+};
+
+const displayNameAlice: DiscordUser = {
+  bot: false,
+  id: "444444444444444444",
+  username: "satsuki2",
+  displayName: "alice",
+};
+
+const mentionUsers: readonly DiscordUser[] = [
+  user,
+  bot,
+  aliceDotted,
+  aliceUnderscored,
+  displayNameAlice,
+];
+
+function resolveMentionUser(username: string): DiscordUser | undefined {
+  return mentionUsers.find(
+    (candidate) => candidate.username.toLowerCase() === username.toLowerCase(),
+  );
+}
 
 const historyMessage: DiscordChannelHistoryMessage = {
   attachments: [],
@@ -202,6 +238,115 @@ test("resolves role mentions without changing unrelated numbers", () => {
     }),
     "@開発チーム の番号は123456です。<@&999999999999999999>",
   );
+});
+
+test("resolves username mentions to user IDs", () => {
+  const result = resolveDiscordUsernameMentions(
+    "こんにちは @satsuki と @klein",
+    resolveMentionUser,
+  );
+
+  assert.equal(result.content, "こんにちは <@123456789012345678> と <@987654321098765432>");
+  assert.deepEqual(result.unresolvedUsernames, []);
+});
+
+test("resolves username mentions case-insensitively through the resolver", () => {
+  const result = resolveDiscordUsernameMentions("@Satsuki @KLEIN", resolveMentionUser);
+
+  assert.equal(result.content, "<@123456789012345678> <@987654321098765432>");
+  assert.deepEqual(result.unresolvedUsernames, []);
+});
+
+test("keeps unknown handles literal and lists them once in encounter order", () => {
+  const result = resolveDiscordUsernameMentions(
+    "@nobody hi @nobody and @someone",
+    resolveMentionUser,
+  );
+
+  assert.equal(result.content, "@nobody hi @nobody and @someone");
+  assert.deepEqual(result.unresolvedUsernames, ["nobody", "someone"]);
+});
+
+test("does not resolve a display name as a username", () => {
+  const result = resolveDiscordUsernameMentions("@alice さん", resolveMentionUser);
+
+  assert.equal(result.content, "@alice さん");
+  assert.deepEqual(result.unresolvedUsernames, ["alice"]);
+});
+
+test("preserves existing mention markup and everyone and here", () => {
+  const result = resolveDiscordUsernameMentions(
+    "<@123> <@!456> <@&789> @everyone @here @satsuki",
+    resolveMentionUser,
+  );
+
+  assert.equal(
+    result.content,
+    "<@123> <@!456> <@&789> @everyone @here <@123456789012345678>",
+  );
+  assert.deepEqual(result.unresolvedUsernames, []);
+});
+
+test("does not resolve mentions in code, emails, URLs, escapes, or doubled at signs", () => {
+  const result = resolveDiscordUsernameMentions(
+    "`@satsuki` ``@satsuki`` ```\n@satsuki\n``` foo@satsuki.com " +
+      "https://example.com/@satsuki \\@satsuki @@satsuki @satsuki",
+    resolveMentionUser,
+  );
+
+  assert.equal(
+    result.content,
+    "`@satsuki` ``@satsuki`` ```\n@satsuki\n``` foo@satsuki.com " +
+      "https://example.com/@satsuki \\@satsuki @@satsuki <@123456789012345678>",
+  );
+  assert.deepEqual(result.unresolvedUsernames, []);
+});
+
+test("keeps sentence and Japanese punctuation after a handle", () => {
+  const result = resolveDiscordUsernameMentions(
+    "@satsuki. @satsuki, @satsuki)) 「@satsuki」 @satsuki。 @satsuki、",
+    resolveMentionUser,
+  );
+
+  assert.equal(
+    result.content,
+    "<@123456789012345678>. <@123456789012345678>, <@123456789012345678>)) " +
+      "「<@123456789012345678>」 <@123456789012345678>。 <@123456789012345678>、",
+  );
+  assert.deepEqual(result.unresolvedUsernames, []);
+});
+
+test("resolves usernames containing dots and underscores", () => {
+  const result = resolveDiscordUsernameMentions(
+    "@alice.b と @alice_b。@alice.b.",
+    resolveMentionUser,
+  );
+
+  assert.equal(
+    result.content,
+    "<@222222222222222222> と <@333333333333333333>。<@222222222222222222>.",
+  );
+  assert.deepEqual(result.unresolvedUsernames, []);
+});
+
+test("does not resolve a known prefix of a longer unknown handle", () => {
+  const result = resolveDiscordUsernameMentions(
+    "@satsukifoo @satsuki.b",
+    resolveMentionUser,
+  );
+
+  assert.equal(result.content, "@satsukifoo @satsuki.b");
+  assert.deepEqual(result.unresolvedUsernames, ["satsukifoo", "satsuki.b"]);
+});
+
+test("does not resolve a handle immediately after a slash", () => {
+  const result = resolveDiscordUsernameMentions(
+    "example.com/@satsuki",
+    resolveMentionUser,
+  );
+
+  assert.equal(result.content, "example.com/@satsuki");
+  assert.deepEqual(result.unresolvedUsernames, []);
 });
 
 test("detects whether a Discord message addresses the character", () => {

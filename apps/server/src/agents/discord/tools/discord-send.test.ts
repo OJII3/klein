@@ -1,11 +1,26 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
 
+import type { DiscordUserResolver } from "@modules/discord";
+import type { DiscordUser } from "@shared/model/discord/message";
 import { createStubExtensionToolContext } from "../../../testing/test-stubs";
 import type { PromiseGuard } from "../../tools/promise-guard";
 import { createDiscordSendTool } from "./discord-send";
 
 const TYPING_INDICATOR_DELAY_MS = 1_000;
+
+const satsuki: DiscordUser = {
+  bot: false,
+  id: "123456789012345678",
+  username: "satsuki",
+  displayName: "さつき",
+};
+
+const mentionResolver: DiscordUserResolver = {
+  resolve(username) {
+    return username.toLowerCase() === satsuki.username ? satsuki : undefined;
+  },
+};
 
 function flushEventLoop(): Promise<void> {
   return new Promise<void>((resolve) => {
@@ -234,4 +249,79 @@ test("does not send a blocked promise", async () => {
     /promises a later report.*follow_up_create/u,
   );
   assert.equal(sent, false);
+});
+
+test("resolves @username mentions before the guard, send, and result", async () => {
+  let guardedContent: string | undefined;
+  let sentContent: string | undefined;
+  const guard: PromiseGuard = {
+    async check(content) {
+      guardedContent = content;
+      return { action: "allow" };
+    },
+  };
+  const tool = createDiscordSendTool(
+    {
+      async sendTyping() {},
+      async sendMessage(_channelId, content) {
+        sentContent = content;
+      },
+    },
+    "current-channel",
+    guard,
+    undefined,
+    mentionResolver,
+  );
+  const context = await createStubExtensionToolContext();
+
+  const result = await executeWithFakeTimers(() =>
+    tool.execute("tool-call", { content: "@Satsuki ありがとう" }, undefined, undefined, context),
+  );
+
+  const expected = "<@123456789012345678> ありがとう";
+  assert.equal(guardedContent, expected);
+  assert.equal(sentContent, expected);
+  assert.deepEqual(result.content, [
+    {
+      type: "text",
+      text: `The message was sent to Discord.\nSent content:\n${expected}`,
+    },
+  ]);
+  assert.deepEqual(result.details, { content: expected });
+});
+
+test("appends a note when mentions stay plain text", async () => {
+  let sentContent: string | undefined;
+  const tool = createDiscordSendTool(
+    {
+      async sendTyping() {},
+      async sendMessage(_channelId, content) {
+        sentContent = content;
+      },
+    },
+    "current-channel",
+    undefined,
+    undefined,
+    mentionResolver,
+  );
+  const context = await createStubExtensionToolContext();
+
+  const result = await executeWithFakeTimers(() =>
+    tool.execute("tool-call", { content: "@unknown さん" }, undefined, undefined, context),
+  );
+
+  assert.equal(sentContent, "@unknown さん");
+  assert.deepEqual(result.content, [
+    {
+      type: "text",
+      text:
+        "The message was sent to Discord.\nSent content:\n@unknown さん\n" +
+        "Note: these handles stayed plain text because no known Discord username matched: @unknown. " +
+        "Only usernames seen in messages resolve, not display names; check the spelling.",
+    },
+  ]);
+  assert.deepEqual(result.details, {
+    content: "@unknown さん",
+    unresolvedUsernames: ["unknown"],
+  });
 });
