@@ -1,4 +1,11 @@
-import { Client, Events, GatewayIntentBits, Partials, type ClientOptions } from "discord.js";
+import {
+  ActivityType,
+  Client,
+  Events,
+  GatewayIntentBits,
+  Partials,
+  type ClientOptions,
+} from "discord.js";
 import type { Logger } from "pino";
 
 import {
@@ -369,7 +376,8 @@ export class DiscordJsService implements DiscordGateway {
       throw new Error("Discord client is not ready");
     }
 
-    this.client.user.setActivity(name);
+    // Why: the usage reading belongs in the bot's status line, which Discord renders only for a custom-status activity.
+    this.client.user.setActivity({ name: "Custom Status", type: ActivityType.Custom, state: name });
   }
 
   setOperatingMode(mode: DiscordOperatingMode): void {

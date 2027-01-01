@@ -1,4 +1,9 @@
-import { Events, type ApplicationCommandDataResolvable, type AttachmentBuilder } from "discord.js";
+import {
+  Events,
+  type ActivityType,
+  type ApplicationCommandDataResolvable,
+  type AttachmentBuilder,
+} from "discord.js";
 
 import type { DiscordContainerMessage } from "./discord-component-message";
 import type {
@@ -133,11 +138,17 @@ export interface DiscordServiceDirectMessageChannel {
   send(payload: unknown): Promise<unknown>;
 }
 
+export interface DiscordServiceActivity {
+  readonly name: string;
+  readonly type: ActivityType;
+  readonly state?: string;
+}
+
 export interface DiscordServiceClient
   extends DiscordChoiceClient, DiscordChannelAccessClient, DiscordDmAccessClient {
   readonly user: {
     readonly id: string;
-    setActivity(name: string): unknown;
+    setActivity(activity: DiscordServiceActivity): unknown;
     setStatus(status: "online" | "idle"): unknown;
   } | null;
   readonly channels: {

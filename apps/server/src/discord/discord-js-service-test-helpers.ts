@@ -19,6 +19,7 @@ import {
   type DiscordServiceMessagePageOptions,
   type DiscordServiceSendableUser,
 } from "./discord-js-service";
+import type { DiscordServiceActivity } from "./discord-js-client-types";
 import type { DiscordServiceProfileGuild } from "./discord-js-profile-mapping";
 
 export interface FakeDiscordChannel extends DiscordServiceChannel {
@@ -101,7 +102,7 @@ export function createSecretRequestLifecycle(
 export class FakeDiscordClient extends EventEmitter implements DiscordServiceClient {
   user: {
     id: string;
-    setActivity: (name: string) => void;
+    setActivity: (activity: DiscordServiceActivity) => void;
     setStatus: (status: "online" | "idle") => void;
   } | null = null;
 
@@ -157,7 +158,7 @@ export function createLinkRequestStore() {
 
 export function createBotUser(
   overrides: {
-    setActivity?: (name: string) => void;
+    setActivity?: (activity: DiscordServiceActivity) => void;
     setStatus?: (status: "online" | "idle") => void;
   } = {},
 ) {

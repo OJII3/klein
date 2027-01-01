@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { Events } from "discord.js";
+import { ActivityType, Events } from "discord.js";
 
 import {
   FakeDiscordClient,
@@ -119,11 +119,11 @@ test("forwards image attachments, including image-only messages", async () => {
   }
 });
 
-test("sets the bot activity", async () => {
+test("sets the bot usage as a custom status", async () => {
   const fakeClient = new FakeDiscordClient();
-  const activities: string[] = [];
+  const activities: unknown[] = [];
   fakeClient.user = createBotUser({
-    setActivity: (name) => activities.push(name),
+    setActivity: (activity) => activities.push(activity),
   });
   const service = new DiscordJsService({
     token: "token",
@@ -133,7 +133,13 @@ test("sets the bot activity", async () => {
 
   try {
     service.setActivity("65.5%/month (reset in 17 days)");
-    assert.deepEqual(activities, ["65.5%/month (reset in 17 days)"]);
+    assert.deepEqual(activities, [
+      {
+        name: "Custom Status",
+        type: ActivityType.Custom,
+        state: "65.5%/month (reset in 17 days)",
+      },
+    ]);
   } finally {
     await service.stop();
   }
