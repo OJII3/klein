@@ -28,8 +28,8 @@ export function createDiscordSendTool(
       exposure: "direct",
       description:
         "Send a user-visible message to the current Discord conversation. " +
-        "Write @username exactly as shown (case-sensitive) to mention a Discord user whose username you have seen in messages; " +
-        "only usernames resolve, not display names, and unknown handles stay plain text.",
+        "Write @username to mention a Discord user whose username you have seen in messages; " +
+        "only usernames resolve (not display names), and unknown handles stay plain text.",
       parameters: Type.Object({
         content: Type.String({
           minLength: 1,

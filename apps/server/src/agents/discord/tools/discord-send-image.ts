@@ -30,8 +30,8 @@ export function createDiscordSendImageTool(
       description:
         "Send an image attachment to the current Discord conversation. " +
         "Source must be an https URL, a data: URI, or an absolute local file path. " +
-        "In the caption, write @username exactly as shown (case-sensitive) to mention a Discord user whose username you have seen in messages; " +
-        "only usernames resolve, not display names, and unknown handles stay plain text.",
+        "In the caption, write @username to mention a Discord user whose username you have seen in messages; " +
+        "only usernames resolve (not display names), and unknown handles stay plain text.",
       parameters: Type.Object({
         source: Type.String({
           minLength: 1,
