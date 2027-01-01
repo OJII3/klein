@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 
 import type { Logger } from "pino";
 
-import { ConversationInbox, FileChannelSessionStateStore } from "@application";
+import { ConversationInbox } from "@application";
 import { createDiscordStores } from "./bootstrap-discord";
 import { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import {
@@ -12,7 +12,7 @@ import {
   QuickJsWatchCheckRunner,
 } from "@modules/scheduling/composition";
 import { DiscordUserDirectory } from "@modules/discord";
-import { FileDiscordUserStore } from "@modules/discord/composition";
+import { FileChannelSessionStateStore, FileDiscordUserStore } from "@modules/discord/composition";
 import { MarkdownUserMemoryStore } from "@modules/user-memory/composition";
 import type { resolveUserMemoryConfig } from "@modules/user-memory";
 import { LocationCoordinator } from "@modules/location";
@@ -28,7 +28,7 @@ import {
   ValhallaRoutePlanner,
 } from "@modules/map/composition";
 import { Sbv2Tts } from "@modules/voice/composition";
-import type { AppConfig } from "./config/config-schema";
+import type { AppConfig } from "./config-schema";
 import { whenEnabled } from "./feature-wiring";
 
 export interface ApplicationStoreDependencies {

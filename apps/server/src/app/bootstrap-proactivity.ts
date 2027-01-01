@@ -28,7 +28,11 @@ import {
   FilePlannerStateStore,
   PiConversationTranscriptReader,
 } from "@modules/initiative/composition";
-import type { DiscordOperatingState, DiscordChannelLocation } from "@modules/discord";
+import type {
+  ChannelSessionStateStore,
+  DiscordOperatingState,
+  DiscordChannelLocation,
+} from "@modules/discord";
 import { createBotChannelLister, type DiscordChannelLinkStore } from "@modules/channel-access";
 import type { ScheduledTaskStore } from "@modules/scheduling";
 import { renderUserMemoryForContext, type UserMemoryStore } from "@modules/user-memory";
@@ -37,7 +41,7 @@ import type { ModelConfiguration } from "@shared/model/llm/model-configuration";
 import { resolveConfiguredModel } from "@runtime";
 import type { WorkerControl } from "@modules/worker";
 import type { PiModelRuntime } from "./bootstrap-model-runtime";
-import type { AgentCoordinator, ChannelSessionStateStore } from "@application";
+import type { AgentCoordinator } from "@application";
 import { whenEnabled } from "./feature-wiring";
 
 type ProactiveCheckInDiscord = ProactiveCheckInChannel & {

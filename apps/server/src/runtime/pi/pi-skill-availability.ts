@@ -1,5 +1,5 @@
 import { AGENT_BROWSER_MCP_SERVER_NAME } from "@klein/pi-agent-browser-mcp";
-import { ToolAuthorization, type ToolPermissions } from "./tool-permissions";
+import { ToolAuthorization, type ToolPermissions } from "./pi-tool-permissions";
 import type { SkillAudienceCapabilities } from "@shared/model/skills/skill-availability";
 
 export {

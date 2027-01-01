@@ -5,7 +5,7 @@ import {
   toDiscordUserProfile,
   type DiscordServiceProfileGuildMember,
   type DiscordServiceProfileUser,
-} from "./discord-js-user-profile";
+} from "./discord-js-profile-mapping";
 
 const userId = "123456789012345678";
 const guildId = "987654321098765432";

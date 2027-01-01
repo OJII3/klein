@@ -3,8 +3,9 @@ import { readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import test from "node:test";
 
-import { FileWorkerStore, type StoredWorker } from "./worker-store";
-import { createTempDir } from "../../testing/temp-dir";
+import { FileWorkerStore } from "./file-worker-store";
+import type { StoredWorker } from "../ports/worker-store";
+import { createTempDir } from "../../../testing/temp-dir";
 
 function createWorker(overrides: Partial<StoredWorker> = {}): StoredWorker {
   return {

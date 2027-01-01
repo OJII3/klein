@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { renderDiscordCommandsReference } from "./discord-command-reference.ts";
+import { renderDiscordCommandsReference } from "./discord-commands-reference.ts";
 
 const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const referencePath = join(

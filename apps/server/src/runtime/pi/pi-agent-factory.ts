@@ -24,7 +24,7 @@ import {
   renderWorkerDelegationSection,
 } from "@agents";
 import { sharedBrowserDisplayManager, type BrowserDisplay } from "@runtime/browser/display";
-import { setPiCodingAgentDir } from "@runtime/pi-coding-agent-dir";
+import { setPiCodingAgentDir } from "@runtime/pi/pi-coding-agent-dir";
 import { parseAccessScope, resolveAccessScopeUserId } from "@shared/model/access";
 import { parseDiscordChannelId } from "@modules/discord";
 import { ensureUserEnvironment, resolveUserEnvironment } from "@shared/io/user-environment";
@@ -38,8 +38,8 @@ import {
   agentBrowserSessionName,
   enablesAgentBrowser,
   migrateLegacyAgentBrowserProfile,
-} from "./agent-browser-mcp";
-import { renderWatchToolSection } from "./watch-tool-section";
+} from "./pi-agent-browser-mcp";
+import { renderWatchToolSection } from "./pi-watch-tool-section";
 import { PiImageAnalyzer } from "./pi-image-analyzer";
 import {
   resolveConfiguredImageModel,
@@ -54,16 +54,16 @@ import {
   PiSurfaceTextRewriter,
 } from "./pi-surface-text-rewriter";
 import type { PiTool } from "./pi-tool";
-import { excludedSkillNamesFor } from "./skill-availability";
-import type { SurfaceTextRewriteMode } from "./surface-text-rewrite-extension";
-import { ToolAuthorization, type ToolPermissions } from "./tool-permissions";
+import { excludedSkillNamesFor } from "./pi-skill-availability";
+import type { SurfaceTextRewriteMode } from "./pi-surface-text-rewrite-extension";
+import { ToolAuthorization, type ToolPermissions } from "./pi-tool-permissions";
 import {
   createWorkerShellBashExtension,
   hostHomeDirectory,
   resolveWorkerShell,
   workerShellCwd,
-} from "./worker-shell";
-import type { EvalFeedbackObserver } from "./session-eval-store";
+} from "./pi-worker-shell";
+import type { EvalFeedbackObserver } from "./pi-session-eval-store";
 import { createInheritedPiSessionManager, createPiSessionManager } from "./pi-session-manager";
 import { DEFAULT_SKILLS_DIRECTORIES, createResourceLoader } from "./pi-resource-loader";
 import {

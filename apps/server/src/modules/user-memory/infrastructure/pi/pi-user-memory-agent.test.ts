@@ -7,7 +7,7 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 
 import type { AgentTool } from "@agents/core/agent-tool";
 import type { UserMemory } from "@modules/user-memory/domain/user-memory";
-import { renderUserMemory } from "@modules/user-memory/infrastructure/markdown-user-memory-format";
+import { renderUserMemory } from "../../domain/markdown-user-memory-format";
 import { MarkdownUserMemoryStore } from "@modules/user-memory/infrastructure/markdown-user-memory-store";
 import { createTempDir } from "../../../../testing/temp-dir";
 import { createStubExtensionToolContext } from "@runtime/pi/pi-test-helpers";

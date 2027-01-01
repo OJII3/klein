@@ -12,11 +12,9 @@ import { DiscordOperatingState } from "@modules/discord/domain/discord-operating
 import type { DiscordChannelApi } from "@modules/discord/ports/discord-channel-api";
 import { parseAccessScope } from "@shared/model/access";
 import { AgentCoordinator } from "./agent-coordinator";
-import type { ChannelSessionStateStore } from "./ports/channel-session-state-store";
-import {
-  FileChannelSessionStateStore,
-  getChannelRotationBucket,
-} from "./channel-session-state-store";
+import type { ChannelSessionStateStore } from "@modules/discord";
+import { getChannelRotationBucket } from "@modules/discord";
+import { FileChannelSessionStateStore } from "@modules/discord/composition";
 import { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import { MemoryInbox } from "../../testing/memory-inbox";
 import { createTempDir } from "../../testing/temp-dir";

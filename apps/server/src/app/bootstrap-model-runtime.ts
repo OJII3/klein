@@ -14,7 +14,7 @@ import {
 import { PiVoiceTranscriptQueueSelector } from "@modules/voice/composition";
 import { PiMemoryRelevanceFilter } from "@modules/shared-memory/composition";
 import { PiInitiativePlanner } from "@modules/initiative/composition";
-import type { AppConfig } from "./config/config-schema";
+import type { AppConfig } from "./config-schema";
 import type { CliOptions } from "./cli-options";
 import type { LoadedProfile } from "./profile";
 import type { TaskCoordinator } from "@shared/kernel/task-coordinator";

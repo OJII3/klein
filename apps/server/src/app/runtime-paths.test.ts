@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import test from "node:test";
 
-import type { AppConfig } from "@app/config/config-schema";
+import type { AppConfig } from "@app/config-schema";
 import { resolveStateDir } from "./runtime-paths";
 
 function createConfig(runtime: Partial<AppConfig["runtime"]> = {}): AppConfig {

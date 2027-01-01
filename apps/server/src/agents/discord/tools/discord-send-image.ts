@@ -11,7 +11,7 @@ import {
 import { optionalSingleTextField } from "@agents/core/surface-text-adapter";
 import { PROMISE_BLOCK_ERROR, type PromiseGuard } from "@agents/tools/promise-guard";
 import { appendUnresolvedMentionNote } from "./discord-mention-note";
-import { defineSurfaceTool } from "./surface-tool";
+import { defineSurfaceTool } from "@agents/core/surface-tool";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 

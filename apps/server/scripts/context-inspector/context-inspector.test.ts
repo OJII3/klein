@@ -45,7 +45,7 @@ import {
   createEvalFeedbackExtension,
   SentMessageSessionIndex,
   SessionEvalCaseStore,
-} from "../../src/runtime/pi/session-eval-store";
+} from "../../src/runtime/pi/pi-session-eval-store";
 
 const SILENT_LOGGER = pino({ level: "silent" });
 

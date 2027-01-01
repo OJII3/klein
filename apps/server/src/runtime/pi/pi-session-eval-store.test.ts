@@ -25,7 +25,7 @@ import {
   SentMessageSessionIndex,
   serializeSessionEntriesToJsonl,
   SessionEvalCaseStore,
-} from "./session-eval-store";
+} from "./pi-session-eval-store";
 
 function createSampleEntries(): FileEntry[] {
   const entries: FileEntry[] = [

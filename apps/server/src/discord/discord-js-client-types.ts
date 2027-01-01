@@ -15,7 +15,7 @@ import type { DiscordAdapterMessage } from "./discord-js-message-adapter";
 import type {
   DiscordServiceProfileGuild,
   DiscordServiceProfileUser,
-} from "./discord-js-user-profile";
+} from "./discord-js-profile-mapping";
 
 export interface SendableChannel {
   send(

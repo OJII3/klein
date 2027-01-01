@@ -38,7 +38,7 @@ import {
   createStubTurnEndEvent,
   loadTestExtension,
 } from "./pi-test-helpers";
-import { ToolAuthorization } from "./tool-permissions";
+import { ToolAuthorization } from "./pi-tool-permissions";
 
 test("resolves DeepSeek V4.1 Flash from the catalog", () => {
   const model = resolveConfiguredModel("opencode-go", "deepseek-v4.1-flash");

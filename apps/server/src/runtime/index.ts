@@ -3,8 +3,8 @@ export {
   type BrowserDisplay,
   type BrowserDisplayOptions,
 } from "./browser/display";
-export { setPiCodingAgentDir } from "./pi-coding-agent-dir";
-export { agentBrowserProfileDirectory, agentBrowserSessionName } from "./pi/agent-browser-mcp";
+export { setPiCodingAgentDir } from "./pi/pi-coding-agent-dir";
+export { agentBrowserProfileDirectory, agentBrowserSessionName } from "./pi/pi-agent-browser-mcp";
 export {
   createPiAgentFactory,
   createPiModelRuntime,
@@ -24,11 +24,11 @@ export {
   SessionEvalCaseStore,
   type EvalFeedbackCase,
   type LoadedEvalFeedbackCase,
-} from "./pi/session-eval-store";
-export { resolveSkillAudienceCapabilities } from "./pi/skill-availability";
+} from "./pi/pi-session-eval-store";
+export { resolveSkillAudienceCapabilities } from "./pi/pi-skill-availability";
 export {
   createWorkerShellBashExtension,
   hostHomeDirectory,
   resolveWorkerShell,
   workerSandboxCommandOptions,
-} from "./pi/worker-shell";
+} from "./pi/pi-worker-shell";

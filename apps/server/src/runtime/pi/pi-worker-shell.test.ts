@@ -19,7 +19,7 @@ import {
   resolveWorkerShell,
   workerSandboxCommandOptions,
   workerShellUserName,
-} from "./worker-shell";
+} from "./pi-worker-shell";
 
 test("gives owner workers a host shell and other linked workers a sandbox", async () => {
   await using temp = await createTempDir("klein-worker-shell-");

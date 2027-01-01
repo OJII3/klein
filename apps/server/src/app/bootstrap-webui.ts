@@ -1,7 +1,7 @@
 import type { Logger } from "pino";
 
 import { DEFAULT_PROFILE, type LoadedProfile } from "./profile";
-import type { AppConfig } from "./config/config-schema";
+import type { AppConfig } from "./config-schema";
 import {
   resolveWebUiConfig,
   resolveWebUiStaticDirectory,
@@ -17,7 +17,7 @@ import type {
 } from "@modules/proactivity";
 import type { InitiativeGoalStore } from "@modules/initiative";
 import type { LocationStore } from "@modules/location";
-import type { ChannelSessionStateStore } from "@application";
+import type { ChannelSessionStateStore } from "@modules/discord";
 import { pickDefined } from "./feature-wiring";
 
 export interface WebUiRuntimeDependencies {

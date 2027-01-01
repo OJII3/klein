@@ -6,6 +6,7 @@ import type { Logger } from "pino";
 import type { AgentEvent } from "@shared/model/agent/agent-event";
 import type { AgentFactory, AgentToolContext, AgentRuntime } from "@agents";
 import type {
+  WorkerStore,
   WorkerControl,
   WorkerInfo,
   WorkerResult,
@@ -15,7 +16,6 @@ import type {
 } from "@modules/worker";
 import type { AccessScope } from "@shared/model/access";
 import { isSameDiscordConversationKey } from "@modules/discord";
-import type { WorkerStore } from "./worker-store";
 import type { DiscordConversationKey } from "@shared/model/discord/conversation-key";
 import type { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import { isTerminalInboxEventError } from "@application/conversation/conversation-inbox";

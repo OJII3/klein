@@ -16,7 +16,7 @@ import {
   createProactiveStub,
   eventText,
 } from "@testing/agent-coordinator-test-helpers";
-import { getChannelRotationBucket } from "./channel-session-state-store";
+import { getChannelRotationBucket } from "@modules/discord";
 import { MemoryInbox } from "../../testing/memory-inbox";
 
 test("reuses one Pi session for messages in the same Discord channel", async () => {

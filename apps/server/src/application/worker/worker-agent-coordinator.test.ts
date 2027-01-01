@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import pino from "pino";
 
-import type { WorkerScope, WorkerStartInput } from "@modules/worker";
+import type { StoredWorker, WorkerScope, WorkerStartInput, WorkerStore } from "@modules/worker";
 import type { AccessScope } from "@shared/model/access";
 import type {
   AgentCreationOptions,
@@ -20,7 +20,6 @@ import {
   type WorkerReference,
   type ClosedWorker,
 } from "./worker-agent-coordinator";
-import type { WorkerStore, StoredWorker } from "./worker-store";
 import { TaskCoordinator } from "@shared/kernel/task-coordinator";
 import { TerminalInboxEventError } from "../conversation/conversation-inbox";
 

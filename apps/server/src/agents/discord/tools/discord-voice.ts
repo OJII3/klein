@@ -3,7 +3,7 @@ import { Type } from "typebox";
 import type { DiscordChannelApi } from "@modules/discord";
 import type { TextToSpeech } from "@modules/voice";
 import { singleTextField } from "@agents/core/surface-text-adapter";
-import { defineSurfaceTool } from "./surface-tool";
+import { defineSurfaceTool } from "@agents/core/surface-tool";
 
 export function createDiscordVoiceTool(
   channelApi: Pick<DiscordChannelApi, "sendAudio" | "sendTyping">,

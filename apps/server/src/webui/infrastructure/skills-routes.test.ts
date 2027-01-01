@@ -8,7 +8,7 @@ import { isRecord, parseJson } from "@shared/kernel/type-guards";
 import { createWebUiApp } from "@klein/webui-api";
 import { createStubWebUiDependencies } from "@klein/webui-api/testing";
 
-import type { SkillAudienceCapabilities } from "@runtime/pi/skill-availability";
+import type { SkillAudienceCapabilities } from "@runtime/pi/pi-skill-availability";
 import { PiSkillReader } from "./pi/pi-skill-reader";
 import { createTempDir } from "../../testing/temp-dir";
 

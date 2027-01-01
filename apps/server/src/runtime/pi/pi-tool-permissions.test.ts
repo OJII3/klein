@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ToolAuthorization } from "./tool-permissions";
+import { ToolAuthorization } from "./pi-tool-permissions";
 
 test("permission levels distinguish public, linked-user, and owner sessions", () => {
   const permissions = {

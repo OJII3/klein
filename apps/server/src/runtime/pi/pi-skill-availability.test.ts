@@ -5,7 +5,7 @@ import {
   excludedSkillNamesFor,
   resolveSkillAudienceCapabilities,
   skillRequirements,
-} from "./skill-availability";
+} from "./pi-skill-availability";
 
 test("excludes a skill only while its required tool is unavailable", () => {
   assert.deepEqual([...excludedSkillNamesFor({ browser: false, coding: false })].toSorted(), [
