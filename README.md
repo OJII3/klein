@@ -4,7 +4,7 @@ Pi-based communication agent for Discord.
 
 ## Quick start
 
-Requires [Nix](https://nixos.org/) with flakes enabled, or Bun 1.4.4+. Sandboxed user shells also require `bwrap` (bubblewrap) and `pasta` (passt) with unprivileged user namespaces and `/dev/net/tun`; the devShell includes both.
+Requires [Nix](https://nixos.org/) with flakes enabled, or Bun 1.5.0+. Sandboxed user shells also require `bwrap` (bubblewrap) and `pasta` (passt) with unprivileged user namespaces and `/dev/net/tun`; the devShell includes both.
 
 ```sh
 nix develop          # optional: provides Bun, cloudflared, agent-browser, bubblewrap, and passt

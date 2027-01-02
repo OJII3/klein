@@ -33,7 +33,7 @@ jobs:
       - name: Format check (bun fmt)
         run: bun fmt --check
 
-      - name: Lint (oxlint)
+      - name: Lint (bun lint)
         run: bun run lint
 
       - name: Typecheck (bun check)
