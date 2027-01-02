@@ -1,16 +1,18 @@
 import {
   createProvider,
   envApiKeyAuth,
+  type AnthropicMessagesCompat,
   type Model,
   type ModelCost,
   type ModelInputLimits,
   type ModelInputModality,
-  type OpenAICompletionsCompat,
   type Provider,
+  type ProviderStreams,
   type RefreshModelsContext,
+  type StreamOptions,
   type ThinkingLevelMap,
 } from "@earendil-works/pi-ai";
-import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
 
 import {
@@ -21,7 +23,7 @@ import { isRecord } from "@shared/kernel/type-guards";
 
 export { FIREWORKS_NEXUS_PROVIDER_ID };
 export const FIREWORKS_NEXUS_API_KEY_ENV = FIREWORKS_NEXUS_ENVIRONMENT_VARIABLES[0];
-export const FIREWORKS_NEXUS_BASE_URL = "https://api.fireworks.ai/inference/v1";
+export const FIREWORKS_NEXUS_BASE_URL = "https://api.fireworks.ai/inference";
 
 const FIREWORKS_NEXUS_MODELS_URL = "https://api.fireworks.ai/v1/serverless/models?use_cases=coding";
 const FIREWORKS_NEXUS_MODEL_REQUEST_TIMEOUT_MS = 10_000;
@@ -38,11 +40,15 @@ const FIREWORKS_NEXUS_THINKING_LEVEL_MAP: ThinkingLevelMap = {
   max: "max",
 };
 
-const FIREWORKS_NEXUS_API_COMPAT: OpenAICompletionsCompat = {
-  supportsStore: false,
-  supportsStrictMode: true,
+const FIREWORKS_NEXUS_API_COMPAT: AnthropicMessagesCompat = {
+  allowEmptySignature: true,
   sendSessionAffinityHeaders: true,
+  supportsEagerToolInputStreaming: false,
+  supportsCacheControlOnTools: false,
   supportsLongCacheRetention: false,
+  forceAdaptiveThinking: true,
+  supportsMidConvoSystemMessages: true,
+  supportsMidConvoToolChanges: true,
 };
 
 const FIREWORKS_NEXUS_IMAGE_INPUT_LIMITS: ModelInputLimits = {
@@ -51,11 +57,11 @@ const FIREWORKS_NEXUS_IMAGE_INPUT_LIMITS: ModelInputLimits = {
   },
 };
 
-const FIREWORKS_NEXUS_BUNDLED_MODELS: readonly Model<"openai-completions">[] = [
+const FIREWORKS_NEXUS_BUNDLED_MODELS: readonly Model<"anthropic-messages">[] = [
   {
     id: "auto",
     name: "Nexus Auto",
-    api: "openai-completions",
+    api: "anthropic-messages",
     provider: FIREWORKS_NEXUS_PROVIDER_ID,
     baseUrl: FIREWORKS_NEXUS_BASE_URL,
     reasoning: true,
@@ -64,12 +70,12 @@ const FIREWORKS_NEXUS_BUNDLED_MODELS: readonly Model<"openai-completions">[] = [
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: 1_048_575,
     maxTokens: 131_072,
-    compat: { sendSessionAffinityHeaders: true },
+    compat: FIREWORKS_NEXUS_API_COMPAT,
   },
   {
     id: "accounts/fireworks/models/deepseek-v4p1-flash-1214",
     name: "DeepSeek V4.1 Flash 1214",
-    api: "openai-completions",
+    api: "anthropic-messages",
     provider: FIREWORKS_NEXUS_PROVIDER_ID,
     baseUrl: FIREWORKS_NEXUS_BASE_URL,
     reasoning: true,
@@ -78,13 +84,13 @@ const FIREWORKS_NEXUS_BUNDLED_MODELS: readonly Model<"openai-completions">[] = [
     cost: { input: 0.15, output: 0.6, cacheRead: 0.003, cacheWrite: 0 },
     contextWindow: 1_048_576,
     maxTokens: 384_000,
-    compat: { sendSessionAffinityHeaders: true },
+    compat: FIREWORKS_NEXUS_API_COMPAT,
     inputLimits: FIREWORKS_NEXUS_IMAGE_INPUT_LIMITS,
   },
   {
     id: "accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast",
     name: "DeepSeek V4.1 Flash 1214 Ultra-fast",
-    api: "openai-completions",
+    api: "anthropic-messages",
     provider: FIREWORKS_NEXUS_PROVIDER_ID,
     baseUrl: FIREWORKS_NEXUS_BASE_URL,
     reasoning: true,
@@ -93,34 +99,46 @@ const FIREWORKS_NEXUS_BUNDLED_MODELS: readonly Model<"openai-completions">[] = [
     cost: { input: 0.375, output: 1.5, cacheRead: 0.0075, cacheWrite: 0 },
     contextWindow: 1_048_576,
     maxTokens: 384_000,
-    compat: { sendSessionAffinityHeaders: true },
+    compat: FIREWORKS_NEXUS_API_COMPAT,
     inputLimits: FIREWORKS_NEXUS_IMAGE_INPUT_LIMITS,
   },
 ];
 
-function toFireworksNexusModel(model: Model<"openai-completions">): Model<"openai-completions"> {
+function isAnthropicMessagesModel(
+  model: Model<"openai-completions" | "anthropic-messages">,
+): model is Model<"anthropic-messages"> {
+  return model.api === "anthropic-messages";
+}
+
+function toFireworksNexusModel(
+  model: Model<"openai-completions" | "anthropic-messages">,
+): Model<"anthropic-messages"> {
+  const builtinCompat = isAnthropicMessagesModel(model) ? model.compat : undefined;
   return {
     ...model,
+    api: "anthropic-messages",
     provider: FIREWORKS_NEXUS_PROVIDER_ID,
     baseUrl: FIREWORKS_NEXUS_BASE_URL,
+    compat: {
+      ...builtinCompat,
+      ...FIREWORKS_NEXUS_API_COMPAT,
+    },
   };
 }
 
-const FIREWORKS_NEXUS_BUILTIN_MODELS: readonly Model<"openai-completions">[] = getBuiltinModels(
+const FIREWORKS_NEXUS_BUILTIN_MODELS: readonly Model<"anthropic-messages">[] = getBuiltinModels(
   "fireworks",
-)
-  .filter((model): model is Model<"openai-completions"> => model.api === "openai-completions")
-  .map((model) => toFireworksNexusModel(model));
+).map((model) => toFireworksNexusModel(model));
 
 const FIREWORKS_NEXUS_BUILTIN_BY_ID = new Map(
   FIREWORKS_NEXUS_BUILTIN_MODELS.map((model) => [model.id, model]),
 );
 
 function mergeModels(
-  preferred: readonly Model<"openai-completions">[],
-  fallback: readonly Model<"openai-completions">[],
-): Model<"openai-completions">[] {
-  const merged = new Map<string, Model<"openai-completions">>();
+  preferred: readonly Model<"anthropic-messages">[],
+  fallback: readonly Model<"anthropic-messages">[],
+): Model<"anthropic-messages">[] {
+  const merged = new Map<string, Model<"anthropic-messages">>();
   for (const model of preferred) {
     if (!merged.has(model.id)) merged.set(model.id, model);
   }
@@ -240,11 +258,11 @@ function parseApiEntry(value: Record<string, unknown>): FireworksNexusApiEntry |
   };
 }
 
-function buildApiModel(id: string, entry: FireworksNexusApiEntry): Model<"openai-completions"> {
+function buildApiModel(id: string, entry: FireworksNexusApiEntry): Model<"anthropic-messages"> {
   return {
     id,
     name: entry.name,
-    api: "openai-completions",
+    api: "anthropic-messages",
     provider: FIREWORKS_NEXUS_PROVIDER_ID,
     baseUrl: FIREWORKS_NEXUS_BASE_URL,
     reasoning: true,
@@ -265,13 +283,13 @@ function entryModeRank(value: Record<string, unknown>): number {
   return 1;
 }
 
-function parseCatalog(value: unknown): Model<"openai-completions">[] {
+function parseCatalog(value: unknown): Model<"anthropic-messages">[] {
   if (!isRecord(value) || !Array.isArray(value.data)) return [];
   const entries = value.data
     .filter((item): item is Record<string, unknown> => isRecord(item))
     .map((item, index) => ({ item, index, rank: entryModeRank(item) }))
     .toSorted((left, right) => left.rank - right.rank || left.index - right.index);
-  const models = new Map<string, Model<"openai-completions">>();
+  const models = new Map<string, Model<"anthropic-messages">>();
   for (const { item } of entries) {
     const entry = parseApiEntry(item);
     if (!entry) continue;
@@ -286,7 +304,7 @@ function parseCatalog(value: unknown): Model<"openai-completions">[] {
   return [...models.values()];
 }
 
-async function fetchCatalog(context: RefreshModelsContext): Promise<Model<"openai-completions">[]> {
+async function fetchCatalog(context: RefreshModelsContext): Promise<Model<"anthropic-messages">[]> {
   const apiKey = context.credential?.type === "api_key" ? context.credential.key : undefined;
   const signal = AbortSignal.any([
     context.signal,
@@ -316,6 +334,118 @@ async function fetchCatalog(context: RefreshModelsContext): Promise<Model<"opena
   }
 }
 
+const FIREWORKS_NEXUS_DEFERRED_PLACEHOLDER_TOOL = "__pi_deferred_placeholder__";
+const FIREWORKS_NEXUS_INLINE_TOOLS_BETA = "inline-tools-2026-09-15";
+const FIREWORKS_NEXUS_MID_CONVO_TOOL_CHANGES_BETA = "mid-conversation-tool-changes-2026-07-01";
+
+export function rewriteFireworksNexusPayload(payload: unknown): unknown {
+  if (!isRecord(payload)) return payload;
+
+  const deferredTools: Record<string, unknown>[] = [];
+  const seenDeferredToolNames = new Set<string>();
+
+  let messages = payload.messages;
+  if (Array.isArray(payload.messages)) {
+    const sourceMessages: unknown[] = payload.messages;
+    const rewrittenMessages: unknown[] = [];
+    for (const message of sourceMessages) {
+      if (!isRecord(message) || message.role !== "system" || !Array.isArray(message.content)) {
+        rewrittenMessages.push(message);
+        continue;
+      }
+      const sourceContent: unknown[] = message.content;
+      const content: unknown[] = [];
+      let changed = false;
+      for (const block of sourceContent) {
+        if (
+          !isRecord(block) ||
+          block.type !== "tool_addition" ||
+          !isRecord(block.tool) ||
+          block.tool.type !== "tool_definition"
+        ) {
+          content.push(block);
+          continue;
+        }
+        const definition = isRecord(block.tool.definition) ? block.tool.definition : {};
+        const name = definition.name;
+        if (typeof name !== "string" || name.length === 0) {
+          content.push(block);
+          continue;
+        }
+        if (!seenDeferredToolNames.has(name)) {
+          seenDeferredToolNames.add(name);
+          deferredTools.push({
+            name,
+            description: typeof definition.description === "string" ? definition.description : "",
+            input_schema: isRecord(definition.input_schema)
+              ? definition.input_schema
+              : { type: "object", properties: {} },
+            defer_loading: true,
+          });
+        }
+        changed = true;
+        content.push({ ...block, tool: { type: "tool_reference", name } });
+      }
+      rewrittenMessages.push(changed ? { ...message, content } : message);
+    }
+    messages = rewrittenMessages;
+  }
+
+  const hasTools = Array.isArray(payload.tools);
+  const existingTools: unknown[] = Array.isArray(payload.tools) ? payload.tools : [];
+  const declaredToolNames = new Set<string>();
+  const retainedTools = existingTools.filter((tool) => {
+    if (isRecord(tool) && tool.name === FIREWORKS_NEXUS_DEFERRED_PLACEHOLDER_TOOL) return false;
+    if (isRecord(tool) && typeof tool.name === "string") declaredToolNames.add(tool.name);
+    return true;
+  });
+  const additions = deferredTools.filter((tool) => {
+    const name = tool.name;
+    if (typeof name !== "string" || declaredToolNames.has(name)) return false;
+    declaredToolNames.add(name);
+    return true;
+  });
+  const tools = [...retainedTools, ...additions];
+
+  const existingBetas = Array.isArray(payload.betas)
+    ? payload.betas.filter((beta): beta is string => typeof beta === "string")
+    : [];
+  const betas = [
+    ...new Set([
+      ...existingBetas.filter((beta) => beta !== FIREWORKS_NEXUS_INLINE_TOOLS_BETA),
+      FIREWORKS_NEXUS_MID_CONVO_TOOL_CHANGES_BETA,
+    ]),
+  ];
+
+  return {
+    ...payload,
+    ...(hasTools || tools.length > 0 ? { tools } : {}),
+    ...(Array.isArray(payload.messages) ? { messages } : {}),
+    betas,
+  };
+}
+
+function withFireworksNexusPayloadRewrite(options: StreamOptions | undefined): StreamOptions {
+  const callerOnPayload = options?.onPayload;
+  const onPayload: NonNullable<StreamOptions["onPayload"]> = async (payload, model) => {
+    const rewritten = rewriteFireworksNexusPayload(payload);
+    if (!callerOnPayload) return rewritten;
+    const callerResult = await callerOnPayload(rewritten, model);
+    return callerResult === undefined ? rewritten : rewriteFireworksNexusPayload(callerResult);
+  };
+  return { ...options, onPayload };
+}
+
+function createFireworksNexusApi(): ProviderStreams {
+  const api = anthropicMessagesApi();
+  return {
+    stream: (model, context, options) =>
+      api.stream(model, context, withFireworksNexusPayloadRewrite(options)),
+    streamSimple: (model, context, options) =>
+      api.streamSimple(model, context, withFireworksNexusPayloadRewrite(options)),
+  };
+}
+
 export function createFireworksNexusProvider(): Provider {
   return createProvider({
     id: FIREWORKS_NEXUS_PROVIDER_ID,
@@ -325,7 +455,7 @@ export function createFireworksNexusProvider(): Provider {
       apiKey: envApiKeyAuth("Fireworks Nexus API key", FIREWORKS_NEXUS_ENVIRONMENT_VARIABLES),
     },
     models: FIREWORKS_NEXUS_STATIC_MODELS,
-    api: openAICompletionsApi(),
+    api: createFireworksNexusApi(),
     fetchModels: fetchCatalog,
   });
 }
