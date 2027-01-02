@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { hasApi, normalizeContext, type RefreshModelsContext } from "@earendil-works/pi-ai";
+import {
+  hasApi,
+  normalizeContext,
+  type Api,
+  type Model,
+  type RefreshModelsContext,
+} from "@earendil-works/pi-ai";
 
 import { isRecord } from "@shared/kernel/type-guards";
 
@@ -700,4 +706,38 @@ test("wires the payload rewrite into the provider streamSimple", async () => {
   const betas: unknown[] = Array.isArray(captured.betas) ? captured.betas : [];
   assert.equal(betas.includes("mid-conversation-tool-changes-2026-07-01"), true);
   assert.equal(betas.includes("inline-tools-2026-09-15"), false);
+});
+
+test("normalizes a legacy custom model baseUrl and api before requesting", async () => {
+  const provider = createFireworksNexusProvider();
+  const model = provider.getModels().find((candidate) => candidate.id === "auto");
+  assert.ok(model);
+  const legacyModel: Model<Api> = {
+    ...model,
+    api: "openai-completions",
+    baseUrl: "https://api.fireworks.ai/inference/v1",
+  };
+
+  const originalFetch = globalThis.fetch;
+  let requestedUrl: string | undefined;
+  globalThis.fetch = async (input: string | URL | Request) => {
+    requestedUrl =
+      typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    return new Response(JSON.stringify({ error: { message: "stop" } }), {
+      status: 404,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const context = normalizeContext({
+      systemPrompt: "You are a test assistant.",
+      messages: [{ role: "user", content: "hello", timestamp: 1 }],
+    });
+    const stream = provider.streamSimple(legacyModel, context, { apiKey: "test" });
+    await stream.result();
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.equal(requestedUrl?.split("?")[0], "https://api.fireworks.ai/inference/v1/messages");
 });

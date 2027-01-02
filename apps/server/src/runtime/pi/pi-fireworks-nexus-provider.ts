@@ -1,6 +1,7 @@
 import {
   createProvider,
   envApiKeyAuth,
+  type Api,
   type AnthropicMessagesCompat,
   type Model,
   type ModelCost,
@@ -436,13 +437,34 @@ function withFireworksNexusPayloadRewrite(options: StreamOptions | undefined): S
   return { ...options, onPayload };
 }
 
+// Why: custom models in models.json can carry the legacy openai-completions baseUrl (/inference/v1) and partial compat.
+function normalizeFireworksNexusRequestModel(model: Model<Api>): Model<Api> {
+  return {
+    ...model,
+    api: "anthropic-messages",
+    baseUrl: FIREWORKS_NEXUS_BASE_URL,
+    compat: {
+      ...model.compat,
+      ...FIREWORKS_NEXUS_API_COMPAT,
+    },
+  };
+}
+
 function createFireworksNexusApi(): ProviderStreams {
   const api = anthropicMessagesApi();
   return {
     stream: (model, context, options) =>
-      api.stream(model, context, withFireworksNexusPayloadRewrite(options)),
+      api.stream(
+        normalizeFireworksNexusRequestModel(model),
+        context,
+        withFireworksNexusPayloadRewrite(options),
+      ),
     streamSimple: (model, context, options) =>
-      api.streamSimple(model, context, withFireworksNexusPayloadRewrite(options)),
+      api.streamSimple(
+        normalizeFireworksNexusRequestModel(model),
+        context,
+        withFireworksNexusPayloadRewrite(options),
+      ),
   };
 }
 
